@@ -4,8 +4,10 @@ import { motion, AnimatePresence } from 'framer-motion';
 // A boxed, auto-rotating carousel used inside dark welcome banners. Each slide
 // gets an icon + label header and a story-style progress bar (not just a dot),
 // so it reads as its own highlight card and the rotation itself is noticeable.
+// The card is a fixed size (capped width, fixed height) so the banner doesn't
+// grow or shrink as slides with more or less content rotate through.
 // Pauses on hover/focus; a dot/segment can also be clicked to jump straight there.
-const BannerCarousel = ({ slides, intervalMs = 6000, minHeight = 120 }) => {
+const BannerCarousel = ({ slides, intervalMs = 6000, height = 168, maxWidth = 520 }) => {
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const [cycle, setCycle] = useState(0); // bumped on every slide change, restarts the progress fill
@@ -35,16 +37,18 @@ const BannerCarousel = ({ slides, intervalMs = 6000, minHeight = 120 }) => {
 
   return (
     <div
+      className="w-full"
+      style={{ maxWidth }}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
     >
       <div
-        className="relative w-full overflow-hidden rounded-2xl bg-white/10 ring-1 ring-white/15 px-5 py-4"
-        style={{ minHeight }}
+        className="relative w-full overflow-hidden rounded-2xl bg-white/10 ring-1 ring-white/15 px-5 py-4 flex flex-col"
+        style={{ height }}
       >
-        <div className="flex items-center gap-2 mb-2.5">
+        <div className="flex items-center gap-2 mb-2.5 flex-shrink-0">
           {current.icon && (
             <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-white/15 text-white">
               {current.icon}
@@ -59,6 +63,7 @@ const BannerCarousel = ({ slides, intervalMs = 6000, minHeight = 120 }) => {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
             transition={{ duration: 0.35, ease: 'easeOut' }}
+            className="flex-1 min-h-0 flex flex-col justify-center overflow-hidden"
           >
             {current.content}
           </motion.div>
