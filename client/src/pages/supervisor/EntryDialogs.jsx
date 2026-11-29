@@ -147,9 +147,11 @@ export const EntryPanel = ({ entry, day, focus, onClose, onSaved, onFullEdit, on
     setBusy("save");
     const reason = form.reason.trim();
     let step = 0;
+    const below = new Map(); // wallets a correction left below zero (saved anyway)
+    const note = (res) => (res?.walletWarnings || []).forEach((w) => below.set(w.id, w));
     try {
       if (deptChanged) {
-        await call("PUT", `/api/servicemanagement/transactions/${entry.deptTxId}/correct`, { new_amount: dept, reason, match: "transaction" });
+        note(await call("PUT", `/api/servicemanagement/transactions/${entry.deptTxId}/correct`, { new_amount: dept, reason, match: "transaction" }));
         step += 1;
       }
       // the entry itself, only when its own fields change (a payment-only fix leaves it alone)
@@ -167,10 +169,13 @@ export const EntryPanel = ({ entry, day, focus, onClose, onSaved, onFullEdit, on
       for (const { p, i } of changedPays) {
         const body = { new_amount: Number(p.amount), reason, match: "transaction" };
         if (p.walletId !== String(original[i].walletId || "")) body.new_wallet_id = Number(p.walletId);
-        await call("PUT", `/api/servicemanagement/transactions/${p.txId}/correct`, body);
+        note(await call("PUT", `/api/servicemanagement/transactions/${p.txId}/correct`, body));
         step += 1;
       }
       toast.success(`Entry ${entry.id} saved`);
+      if (below.size) {
+        toast.warn(`${[...below.values()].map((w) => `${w.name} is now −₹${Math.abs(Number(w.balance)).toLocaleString("en-IN")}`).join(", ")}. Record the transfer or the missing credit before the evening close.`, { autoClose: 9000 });
+      }
       onSaved();
     } catch (err) {
       if (step > 0) {

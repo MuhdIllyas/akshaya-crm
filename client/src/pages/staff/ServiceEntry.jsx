@@ -1680,6 +1680,11 @@ const ServiceEntry = () => {
 
           const response = await api.post('/entry/bulk', payload);
           const createdServices = response.data.createdServices || [];
+          // saved anyway; the supervisor is alerted and the evening close asks why
+          const below = response.data.walletWarnings || [];
+          if (below.length) {
+            toast.warn(`Saved. ${below.map((w) => `${w.name} is now −₹${Math.abs(Number(w.balance)).toLocaleString('en-IN')}`).join(', ')}: ask the supervisor to record the top-up.`, { autoClose: 9000 });
+          }
 
           // Link the UPI payments the staff ticked to the new entries (one call per wallet)
           const upiByWallet = {};

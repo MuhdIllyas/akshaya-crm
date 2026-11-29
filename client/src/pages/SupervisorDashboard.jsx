@@ -583,6 +583,19 @@ const SupervisorDashboard = () => {
           </div>
         }
       >
+        {/* Wallets below zero: saved anyway (the money had moved), explained at the close */}
+        {centre && centre.walletList.some((w) => Number(w.balance) < 0) && (
+          <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-900">
+            <strong className="font-semibold">Below zero:</strong>
+            <span className="min-w-[200px] flex-1">
+              {centre.walletList.filter((w) => Number(w.balance) < 0).map((w) => `${w.name} −${rupees(Math.abs(w.balance))}`).join(" · ")}.
+              {" "}Record the transfer or the missing credit before the evening close.
+            </span>
+            <Link to={ACCOUNTS} className="inline-flex min-h-[40px] items-center rounded-lg bg-white px-3 font-semibold text-red-800 ring-1 ring-red-200 hover:bg-red-100">
+              Open Accounts
+            </Link>
+          </div>
+        )}
         {!centre ? (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-busy="true">
             {[0, 1, 2, 3].map((i) => <div key={i} className="h-28 animate-pulse rounded-xl bg-slate-100" />)}

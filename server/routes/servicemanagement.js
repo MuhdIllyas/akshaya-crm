@@ -3,6 +3,7 @@ import pool from '../db.js';
 import jwt from 'jsonwebtoken';
 import { io } from '../server.js';
 import { logActivity } from "../utils/activityLogger.js";
+import { negativeWallets } from "../utils/walletWarnings.js";
 import { triggerNotification } from '../utils/communication/notificationEngine.js';
 import crypto from 'crypto';
 import axios from "axios";
@@ -2395,11 +2396,18 @@ router.post('/entry/bulk', authenticateToken, async (req, res) => {
       }
     }
 
+    // Wallets this save left below zero (saved anyway: the money has already moved)
+    const walletWarnings = await negativeWallets(client, [
+      ...(payments || []).map((p) => p.wallet),
+      ...(services || []).map((svc) => svc.serviceWalletId),
+    ]).catch(() => []);
+
     // Return the array of created services back to React!
     res.status(201).json({
       message: 'Bulk services created successfully',
       createdServices: results,
-      serviceTask: completedServiceTask
+      serviceTask: completedServiceTask,
+      walletWarnings,
     });
 
   } catch (err) {
@@ -3108,22 +3116,10 @@ router.put('/transactions/:id/correct', authenticateToken, async (req, res) => {
       }
     }
 
-    // 🔥 BALANCE CHECK
+    // No balance refusal: like a new entry, a correction may take a wallet below
+    // zero (the books often lag the real account). The reply says which wallets
+    // ended below zero; the supervisor is alerted and the evening close asks why.
     const reverseType = original.type === 'credit' ? 'debit' : 'credit';
-
-    if (original.type === 'credit' && parseFloat(original.balance) < parseFloat(original.amount)) {
-      throw new Error(`Insufficient balance to reverse`);
-    }
-
-    if (original.type === 'debit') {
-      const walletRes = await client.query(
-        `SELECT balance FROM wallets WHERE id = $1`,
-        [finalWalletId]
-      );
-      if (parseFloat(walletRes.rows[0].balance) < finalAmount) {
-        throw new Error(`Insufficient balance in wallet`);
-      }
-    }
 
     const correctionGroupId = original.correction_group_id || crypto.randomUUID();
 
@@ -3342,11 +3338,13 @@ router.put('/transactions/:id/correct', authenticateToken, async (req, res) => {
 
     console.log(`✅ Correction successful. New transaction ID: ${newTx.rows[0].id}`);
 
+    const walletWarnings = await negativeWallets(client, [original.wallet_id, finalWalletId]).catch(() => []);
     res.json({
       success: true,
       message: 'Transaction corrected successfully',
       new_transaction_id: newTx.rows[0].id,
-      correction_group_id: correctionGroupId
+      correction_group_id: correctionGroupId,
+      walletWarnings,
     });
 
   } catch (err) {
