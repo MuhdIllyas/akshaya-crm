@@ -11,7 +11,7 @@ import {
 } from 'react-icons/fi';
 import { getCategories, getTokens } from '/src/services/serviceService';
 import { getWalletsForCentre } from '@/services/walletService';
-import { postAttendance } from '/src/services/salaryService';
+import { postAttendance, getAllAttendance } from '/src/services/salaryService';
 import QuickServiceModal from '@/components/QuickServiceModal';
 import BannerCarousel from '@/components/BannerCarousel';
 import api from '@/services/serviceService';
@@ -83,6 +83,7 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
   const centreId = localStorage.getItem('centre_id')?.trim();
   const [showQuickService, setShowQuickService] = useState(false);
   const [wallets, setWallets] = useState([]);
+  const [attendanceHistory, setAttendanceHistory] = useState(null); // this + last month's punches, for the Hours Worked banner slide
   const [onlineBookings, setOnlineBookings] = useState([]);
   const [processingBookings, setProcessingBookings] = useState([]);
   const [lastUpdated, setLastUpdated] = useState(new Date());
@@ -375,6 +376,19 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
   // Load wallets (unchanged)
   useEffect(() => {
     getWalletsForCentre().then(setWallets).catch(() => toast.error('Failed to load wallets'));
+  }, []);
+
+  // This + last month's punches (so a rolling 7-day window never falls off the edge of a month),
+  // just for the "Hours Worked" banner slide.
+  useEffect(() => {
+    const now = new Date();
+    const thisMonth = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }).slice(0, 7);
+    const prev = new Date(now);
+    prev.setMonth(prev.getMonth() - 1);
+    const prevMonth = prev.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }).slice(0, 7);
+    Promise.all([getAllAttendance(thisMonth), getAllAttendance(prevMonth)])
+      .then(([a, b]) => setAttendanceHistory([...(a || []), ...(b || [])]))
+      .catch(() => setAttendanceHistory([]));
   }, []);
 
   useEffect(() => {
@@ -812,6 +826,32 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
   const circumference = 2 * Math.PI * 15;
   const trendMonths = [...targetHistory].reverse().slice(-6); // oldest -> newest
   const trendMaxPercent = Math.max(100, ...trendMonths.map((h) => h.percent || 0));
+  const trendMaxAchieved = Math.max(1, ...trendMonths.map((h) => h.achieved || 0));
+  const lastMonthHistory = trendMonths[trendMonths.length - 1];
+  const prevMonthHistory = trendMonths[trendMonths.length - 2];
+  const chargeGrowthPct = prevMonthHistory?.achieved
+    ? Math.round(((lastMonthHistory.achieved - prevMonthHistory.achieved) / prevMonthHistory.achieved) * 100)
+    : null;
+
+  // Last 7 days of hours worked, live for today if still punched in
+  const hoursByDate = {};
+  (attendanceHistory || []).forEach((a) => { hoursByDate[a.date] = parseFloat(a.hours) || 0; });
+  const todayKeyIST = currentTime.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  if (todayAttendance?.punch_in && !todayAttendance?.punch_out) {
+    const [h, m] = todayAttendance.punch_in.split(':').map(Number);
+    const punchInAt = new Date(currentTime);
+    punchInAt.setHours(h, m, 0, 0);
+    hoursByDate[todayKeyIST] = Math.round(Math.max(0, (currentTime - punchInAt) / 36e5) * 10) / 10;
+  }
+  const last7Days = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(currentTime);
+    d.setDate(d.getDate() - (6 - i));
+    const key = d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    return { key, hours: hoursByDate[key] || 0, label: d.toLocaleDateString('en-IN', { weekday: 'short', timeZone: 'Asia/Kolkata' }) };
+  });
+  const weeklyHours = last7Days.reduce((s, d) => s + d.hours, 0);
+  const maxDailyHours = Math.max(8, ...last7Days.map((d) => d.hours));
+
   const bannerSlides = [
     {
       key: 'actions',
@@ -927,6 +967,65 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
                   <span className="text-[10px] text-white/60">
                     {new Date(h.month).toLocaleString('en-IN', { month: 'short' })}
                   </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ),
+    },
+    trendMonths.length >= 2 && {
+      key: 'charge-growth',
+      label: 'Service Charge Growth',
+      content: (
+        <div>
+          <div className="flex items-center justify-between mb-2 gap-2">
+            <p className="text-xs uppercase tracking-wider text-white/70 font-semibold">Service Charge Growth</p>
+            {chargeGrowthPct !== null && (
+              <span className={`inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-full flex-shrink-0 ${
+                chargeGrowthPct >= 0 ? 'bg-emerald-400/20 text-emerald-300' : 'bg-rose-400/20 text-rose-300'
+              }`}>
+                {chargeGrowthPct >= 0 ? '↑' : '↓'} {Math.abs(chargeGrowthPct)}% vs last month
+              </span>
+            )}
+          </div>
+          <div className="flex items-end gap-2.5" style={{ height: 56 }}>
+            {trendMonths.map((h, i) => {
+              const amt = h.achieved || 0;
+              const barHeight = Math.max(6, (amt / trendMaxAchieved) * 40);
+              const isLast = i === trendMonths.length - 1;
+              return (
+                <div key={h.month} className="flex flex-col items-center justify-end gap-1" style={{ width: 32, height: 56 }}>
+                  <span className="text-[9px] font-semibold text-white/80 whitespace-nowrap">{formatCurrency(amt)}</span>
+                  <div className={`w-full rounded-t-md ${isLast ? 'bg-white' : 'bg-white/40'}`} style={{ height: barHeight }} />
+                  <span className="text-[10px] text-white/60">
+                    {new Date(h.month).toLocaleString('en-IN', { month: 'short' })}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ),
+    },
+    attendanceHistory !== null && {
+      key: 'attendance',
+      label: 'Hours Worked',
+      content: (
+        <div>
+          <div className="flex items-center justify-between mb-2">
+            <p className="text-xs uppercase tracking-wider text-white/70 font-semibold">Hours Worked · Last 7 Days</p>
+            <span className="text-sm font-bold text-white">{weeklyHours.toFixed(1)}h total</span>
+          </div>
+          <div className="flex items-end gap-2" style={{ height: 56 }}>
+            {last7Days.map((d, i) => {
+              const barHeight = Math.max(4, (d.hours / maxDailyHours) * 40);
+              const isToday = i === last7Days.length - 1;
+              return (
+                <div key={d.key} className="flex flex-col items-center justify-end gap-1" style={{ width: 24, height: 56 }}>
+                  <span className="text-[9px] font-semibold text-white/80">{d.hours > 0 ? `${d.hours.toFixed(1)}h` : '–'}</span>
+                  <div className={`w-full rounded-t-md ${isToday ? 'bg-sky-300' : 'bg-white/40'}`} style={{ height: barHeight }} />
+                  <span className="text-[10px] text-white/60">{d.label}</span>
                 </div>
               );
             })}
