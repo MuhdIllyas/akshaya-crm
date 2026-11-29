@@ -810,6 +810,8 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
   // Rotating highlights shown inside the welcome banner: quick actions plus a few
   // real at-a-glance numbers, so the banner stays useful without a long static list.
   const circumference = 2 * Math.PI * 15;
+  const trendMonths = [...targetHistory].reverse().slice(-6); // oldest -> newest
+  const trendMaxPercent = Math.max(100, ...trendMonths.map((h) => h.percent || 0));
   const bannerSlides = [
     {
       key: 'actions',
@@ -898,6 +900,36 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
               <FiAward className="h-3.5 w-3.5" aria-hidden="true" />
               Incentive {performance.incentiveScore} · {scoreLabel}
             </div>
+          </div>
+        </div>
+      ),
+    },
+    trendMonths.length >= 2 && {
+      key: 'trend',
+      label: 'Target Trend',
+      content: (
+        <div>
+          <p className="text-xs uppercase tracking-wider text-white/70 mb-2 font-semibold">
+            Target Trend · last {trendMonths.length} months
+          </p>
+          <div className="flex items-end gap-2.5" style={{ height: 56 }}>
+            {trendMonths.map((h, i) => {
+              const pct = h.percent || 0;
+              const barHeight = Math.max(6, (pct / trendMaxPercent) * 40);
+              const isLast = i === trendMonths.length - 1;
+              return (
+                <div key={h.month} className="flex flex-col items-center justify-end gap-1" style={{ width: 26, height: 56 }}>
+                  <span className="text-[10px] font-semibold text-white/80">{Math.round(pct)}%</span>
+                  <div
+                    className={`w-full rounded-t-md ${pct >= 100 ? 'bg-emerald-400' : isLast ? 'bg-white' : 'bg-white/40'}`}
+                    style={{ height: barHeight }}
+                  />
+                  <span className="text-[10px] text-white/60">
+                    {new Date(h.month).toLocaleString('en-IN', { month: 'short' })}
+                  </span>
+                </div>
+              );
+            })}
           </div>
         </div>
       ),
