@@ -2,10 +2,11 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import {
-  FiAlertTriangle, FiArrowRight, FiBriefcase, FiCalendar, FiCheck, FiClock,
+  FiAlertTriangle, FiArrowRight, FiAward, FiBriefcase, FiCalendar, FiCheck, FiClock,
   FiRefreshCw, FiShield, FiTrendingUp, FiUserPlus, FiZap,
 } from "react-icons/fi";
 import QuickServiceModal from "@/components/QuickServiceModal";
+import BannerCarousel from "@/components/BannerCarousel";
 import { getTokens } from "/src/services/serviceService";
 import { getWalletsForCentre } from "@/services/walletService";
 import { postAttendance } from "/src/services/salaryService";
@@ -145,6 +146,19 @@ const Tile = ({ to, state, tone, label, value, sub }) => (
   </Link>
 );
 
+// A compact label/value pair used inside the welcome banner's rotating highlights
+const BannerStat = ({ label, value, dot }) => (
+  <div className="flex flex-col gap-1">
+    <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-white/60">
+      {dot && <span className={`h-1.5 w-1.5 rounded-full ${dot}`} aria-hidden="true" />}
+      {label}
+    </span>
+    <span className="text-lg font-bold text-white">{value}</span>
+  </div>
+);
+
+const WALLET_TYPE_BAR = { cash: "bg-amber-400", digital: "bg-sky-400", bank: "bg-emerald-400" };
+
 const Stat = ({ label, value }) => (
   <div className="rounded-xl bg-slate-50 p-3">
     <div className="text-xs text-slate-500">{label}</div>
@@ -251,6 +265,131 @@ const SupervisorDashboard = () => {
   const scoreLabel = score >= 80 ? "Excellent" : score >= 60 ? "Good" : score >= 40 ? "Average" : "Needs improvement";
   const target = mine?.perf?.target;
 
+  // Rotating highlights shown inside the welcome banner: quick actions plus a few
+  // real at-a-glance numbers, so the banner stays useful without a long static list.
+  const circumference = 2 * Math.PI * 15;
+  const bannerSlides = [
+    {
+      key: "actions",
+      label: "Quick Actions",
+      content: (
+        <div className="flex flex-wrap gap-2">
+          <Link to={ACCOUNTS} className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-white px-4 text-sm font-bold text-navy-700 hover:bg-slate-100">
+            <FiClock className="h-4 w-4" aria-hidden="true" /> Tonight's close
+          </Link>
+          <button type="button" onClick={() => setShowQuick(true)} className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-white/15 px-4 text-sm font-semibold hover:bg-white/25">
+            <FiZap className="h-4 w-4" aria-hidden="true" /> Quick Service
+          </button>
+          <Link to="/dashboard/staff/service_entry" className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-white/15 px-4 text-sm font-semibold hover:bg-white/25">
+            <FiUserPlus className="h-4 w-4" aria-hidden="true" /> Entry for a staff member
+          </Link>
+        </div>
+      ),
+    },
+    centre && {
+      key: "centre-status",
+      label: "Centre Status",
+      content: (
+        <div>
+          <p className="text-xs uppercase tracking-wider text-white/70 mb-2 font-semibold">Centre Status</p>
+          <div className="flex flex-wrap gap-5">
+            <BannerStat
+              dot={!y ? "bg-slate-300" : yStatus === "closed" ? (variance ? "bg-amber-400" : "bg-emerald-400") : "bg-rose-400"}
+              label={`Close · ${shortDate(centre.yesterday)}`}
+              value={!y ? "—" : CLOSE_LABEL[yStatus]}
+            />
+            <BannerStat
+              dot={centre.pending === null ? "bg-slate-300" : centre.pending.length ? "bg-amber-400" : "bg-emerald-400"}
+              label="Pending Payments"
+              value={centre.pending === null ? "—" : centre.pending.length || "None"}
+            />
+            <BannerStat
+              dot={centre.toApprove === null ? "bg-slate-300" : centre.toApprove ? "bg-amber-400" : "bg-emerald-400"}
+              label="Expenses to Approve"
+              value={centre.toApprove === null ? "—" : centre.toApprove || "None"}
+            />
+            <BannerStat
+              dot={matchUnknown ? "bg-slate-300" : toMatch ? "bg-rose-400" : "bg-emerald-400"}
+              label="UPI to Match"
+              value={matchUnknown ? "—" : toMatch || "None"}
+            />
+          </div>
+        </div>
+      ),
+    },
+    centre?.walletsLoaded && {
+      key: "centre-money",
+      label: "Centre Money",
+      content: (
+        <div>
+          <div className="mb-2 flex items-baseline justify-between">
+            <p className="text-xs uppercase tracking-wider text-white/70 font-semibold">Centre Money</p>
+            <span className="text-lg font-bold">{rupees(allTotal)}</span>
+          </div>
+          <div className="flex h-2.5 max-w-md overflow-hidden rounded-full bg-white/15">
+            {Object.entries(centre.byType).map(([k, t]) => (
+              <div key={k} className={WALLET_TYPE_BAR[k] || "bg-white/40"} style={{ width: `${allTotal ? (t.total / allTotal) * 100 : 0}%` }} />
+            ))}
+          </div>
+          <div className="mt-2 flex flex-wrap gap-4 text-xs text-white/80">
+            {Object.entries(centre.byType).map(([k, t]) => (
+              <span key={k} className="flex items-center gap-1.5">
+                <span className={`h-2 w-2 rounded-sm ${WALLET_TYPE_BAR[k] || "bg-white/40"}`} aria-hidden="true" />
+                {typeLabel[k] || k} · <strong className="font-semibold">{rupees(t.total)}</strong>
+              </span>
+            ))}
+          </div>
+        </div>
+      ),
+    },
+    mine?.perf && {
+      key: "performance",
+      label: "My Performance",
+      content: (
+        <div className="flex items-center gap-4">
+          <div className="relative h-16 w-16 flex-shrink-0">
+            <svg viewBox="0 0 36 36" className="h-16 w-16 -rotate-90">
+              <circle cx="18" cy="18" r="15" fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="4" />
+              <circle
+                cx="18" cy="18" r="15" fill="none" stroke="#fff" strokeWidth="4" strokeLinecap="round"
+                strokeDasharray={circumference}
+                strokeDashoffset={circumference * (1 - Math.min(score, 100) / 100)}
+              />
+            </svg>
+            <span className="absolute inset-0 flex items-center justify-center text-sm font-bold">{score}%</span>
+          </div>
+          <div>
+            <p className="mb-1 text-xs uppercase tracking-wider text-white/70 font-semibold">My Performance</p>
+            <p className="text-sm text-white/90">
+              Collection rate {Math.round(mine.perf.summary?.collection_rate || 0)}% · {mine.perf.summary?.total_services || 0} services
+            </p>
+            <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold">
+              <FiAward className="h-3.5 w-3.5" aria-hidden="true" /> {scoreLabel}
+            </div>
+          </div>
+        </div>
+      ),
+    },
+    mine?.events?.length > 0 && {
+      key: "upcoming",
+      label: "Upcoming",
+      content: (
+        <div>
+          <p className="text-xs uppercase tracking-wider text-white/70 mb-2 font-semibold">Upcoming</p>
+          <div className="flex w-fit items-center gap-2 rounded-xl bg-white/10 px-3 py-2">
+            <FiCalendar className="h-4 w-4 flex-shrink-0 text-white/70" aria-hidden="true" />
+            <div>
+              <p className="text-sm font-medium leading-tight">{mine.events[0].title}</p>
+              <p className="text-xs text-white/60 leading-tight">
+                {mine.events[0]._d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })}
+              </p>
+            </div>
+          </div>
+        </div>
+      ),
+    },
+  ].filter(Boolean);
+
   return (
     <div className="space-y-5">
       {/* ===== Welcome banner (navy and gold) ===== */}
@@ -269,17 +408,7 @@ const SupervisorDashboard = () => {
               )}
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <Link to={ACCOUNTS} className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-white px-4 text-sm font-bold text-navy-700 hover:bg-slate-100">
-              <FiClock className="h-4 w-4" aria-hidden="true" /> Tonight's close
-            </Link>
-            <button type="button" onClick={() => setShowQuick(true)} className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-white/15 px-4 text-sm font-semibold hover:bg-white/25">
-              <FiZap className="h-4 w-4" aria-hidden="true" /> Quick Service
-            </button>
-            <Link to="/dashboard/staff/service_entry" className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-white/15 px-4 text-sm font-semibold hover:bg-white/25">
-              <FiUserPlus className="h-4 w-4" aria-hidden="true" /> Entry for a staff member
-            </Link>
-          </div>
+          <BannerCarousel slides={bannerSlides} />
         </div>
 
         <div className="grid min-w-[260px] flex-1 grid-cols-2 gap-3 sm:max-w-[420px]">

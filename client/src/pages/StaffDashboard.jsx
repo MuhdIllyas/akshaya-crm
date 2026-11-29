@@ -13,6 +13,7 @@ import { getCategories, getTokens } from '/src/services/serviceService';
 import { getWalletsForCentre } from '@/services/walletService';
 import { postAttendance } from '/src/services/salaryService';
 import QuickServiceModal from '@/components/QuickServiceModal';
+import BannerCarousel from '@/components/BannerCarousel';
 import api from '@/services/serviceService';
 import { socket } from '@/services/socket';
 
@@ -49,6 +50,17 @@ const StatCard = ({ title, value, icon: Icon, color, subtitle, loading }) => (
       </div>
     </div>
   </motion.div>
+);
+
+// A compact label/value pair used inside the welcome banner's rotating highlights
+const BannerStat = ({ label, value, dot }) => (
+  <div className="flex flex-col gap-1">
+    <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-white/60">
+      {dot && <span className={`h-1.5 w-1.5 rounded-full ${dot}`} aria-hidden="true" />}
+      {label}
+    </span>
+    <span className="text-lg font-bold text-white">{value}</span>
+  </div>
 );
 
 // bannerSlot: extra content shown inside the welcome banner, above Quick Actions
@@ -795,6 +807,132 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
   const scrollToPerf = () =>
     document.getElementById('perf-details')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
+  // Rotating highlights shown inside the welcome banner: quick actions plus a few
+  // real at-a-glance numbers, so the banner stays useful without a long static list.
+  const circumference = 2 * Math.PI * 15;
+  const bannerSlides = [
+    {
+      key: 'actions',
+      label: 'Quick Actions',
+      content: (
+        <div>
+          <p className="text-xs uppercase tracking-wider text-white/70 mb-2 font-semibold">Quick Actions</p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={() => navigate('/dashboard/staff/token')}
+              className="px-4 py-2 bg-white/20 rounded-xl text-sm font-medium hover:bg-white/30 transition"
+            >
+              New Token
+            </button>
+            <button
+              onClick={() => setShowQuickService(true)}
+              className="px-4 py-2 bg-white/20 rounded-xl text-sm font-medium hover:bg-white/30 transition"
+            >
+              Quick Service
+            </button>
+            <button
+              onClick={() => navigate('/dashboard/staff/performance')}
+              className="px-4 py-2 bg-white/20 rounded-xl text-sm font-medium hover:bg-white/30 transition"
+            >
+              View Reports
+            </button>
+          </div>
+        </div>
+      ),
+    },
+    trackingStats.total > 0 && {
+      key: 'applications',
+      label: 'Application Status',
+      content: (
+        <div>
+          <p className="text-xs uppercase tracking-wider text-white/70 mb-2 font-semibold">
+            Application Status · {trackingStats.total} tracked
+          </p>
+          <div className="flex flex-wrap gap-5">
+            <BannerStat dot="bg-amber-400" label="Pending" value={trackingStats.pending} />
+            <BannerStat dot="bg-sky-400" label="In Progress" value={trackingStats.in_progress} />
+            <BannerStat dot="bg-emerald-400" label="Completed" value={trackingStats.completed} />
+            <BannerStat dot="bg-rose-400" label="Delayed" value={trackingStats.delayed} />
+          </div>
+        </div>
+      ),
+    },
+    statusCounts.total > 0 && {
+      key: 'mywork',
+      label: 'My Work',
+      content: (
+        <div>
+          <p className="text-xs uppercase tracking-wider text-white/70 mb-2 font-semibold">My Work</p>
+          <div className="flex flex-wrap gap-6">
+            <BannerStat label="Active Tokens" value={statusCounts.total} />
+            <BannerStat label="Completed" value={statusCounts.completed} />
+            <BannerStat label={`Collected this ${period}`} value={formatCurrency(performance.totalCollected)} />
+          </div>
+        </div>
+      ),
+    },
+    performance.monthlyTarget > 0 && {
+      key: 'target',
+      label: 'Monthly Target',
+      content: (
+        <div className="flex items-center gap-4">
+          <div className="relative w-16 h-16 flex-shrink-0">
+            <svg viewBox="0 0 36 36" className="w-16 h-16 -rotate-90">
+              <circle cx="18" cy="18" r="15" fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="4" />
+              <circle
+                cx="18" cy="18" r="15" fill="none" stroke="#fff" strokeWidth="4" strokeLinecap="round"
+                strokeDasharray={circumference}
+                strokeDashoffset={circumference * (1 - Math.min(performance.targetProgress, 100) / 100)}
+              />
+            </svg>
+            <span className="absolute inset-0 flex items-center justify-center text-sm font-bold">
+              {Math.round(performance.targetProgress)}%
+            </span>
+          </div>
+          <div>
+            <p className="text-xs uppercase tracking-wider text-white/70 font-semibold mb-1">Monthly Target</p>
+            <p className="text-sm text-white/90">
+              {formatCurrency(performance.currentAchieved)} of {formatCurrency(performance.monthlyTarget)}
+            </p>
+            <div className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-semibold bg-white/15 rounded-full px-2.5 py-1">
+              <FiAward className="h-3.5 w-3.5" aria-hidden="true" />
+              Incentive {performance.incentiveScore} · {scoreLabel}
+            </div>
+          </div>
+        </div>
+      ),
+    },
+    (nextTask || nextEvent) && {
+      key: 'upcoming',
+      label: 'Upcoming',
+      content: (
+        <div>
+          <p className="text-xs uppercase tracking-wider text-white/70 mb-2 font-semibold">Upcoming</p>
+          <div className="flex flex-wrap gap-3">
+            {nextTask && (
+              <div className="flex items-center gap-2 bg-white/10 rounded-xl px-3 py-2">
+                <FiCheckSquare className="h-4 w-4 text-white/70 flex-shrink-0" aria-hidden="true" />
+                <div>
+                  <p className="text-sm font-medium leading-tight">{nextTask.title}</p>
+                  <p className="text-xs text-white/60 leading-tight">Task · due {formatDate(nextTask.due_date)}</p>
+                </div>
+              </div>
+            )}
+            {nextEvent && (
+              <div className="flex items-center gap-2 bg-white/10 rounded-xl px-3 py-2">
+                <FiCalendar className="h-4 w-4 text-white/70 flex-shrink-0" aria-hidden="true" />
+                <div>
+                  <p className="text-sm font-medium leading-tight">{nextEvent.title}</p>
+                  <p className="text-xs text-white/60 leading-tight">{getEventDayLabel(nextEvent.date || nextEvent.start_datetime)}</p>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      ),
+    },
+  ].filter(Boolean);
+
   if (loading) return (
     <div className="min-h-screen bg-slate-50 flex items-center justify-center">
       <div className="text-center"><div className="w-12 h-12 border-[3px] border-navy-700 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div><p className="text-slate-600">Loading dashboard...</p></div>
@@ -862,29 +1000,7 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
                 </button>
               </div>
               {bannerSlot}
-              <div>
-                <p className="text-xs uppercase tracking-wider text-white/70 mb-2 font-semibold">Quick Actions</p>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    onClick={() => navigate('/dashboard/staff/token')}
-                    className="px-4 py-2 bg-white/20 rounded-xl text-sm font-medium hover:bg-white/30 transition"
-                  >
-                    New Token
-                  </button>
-                  <button
-                    onClick={() => setShowQuickService(true)}
-                    className="px-4 py-2 bg-white/20 rounded-xl text-sm font-medium hover:bg-white/30 transition"
-                  >
-                    Quick Service
-                  </button>
-                  <button
-                    onClick={() => navigate('/dashboard/staff/performance')}
-                    className="px-4 py-2 bg-white/20 rounded-xl text-sm font-medium hover:bg-white/30 transition"
-                  >
-                    View Reports
-                  </button>
-                </div>
-              </div>
+              <BannerCarousel slides={bannerSlides} />
             </div>
             <div className="flex flex-col gap-4 md:items-end md:text-right">
               <div>
