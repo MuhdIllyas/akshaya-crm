@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import {
   FiAlertTriangle, FiArrowRight, FiAward, FiBriefcase, FiCalendar, FiCheck, FiClock,
-  FiDollarSign, FiRefreshCw, FiShield, FiTrendingUp, FiUserPlus, FiZap,
+  FiRefreshCw, FiShield, FiTrendingUp, FiUserPlus, FiZap,
 } from "react-icons/fi";
 import QuickServiceModal from "@/components/QuickServiceModal";
 import BannerCarousel from "@/components/BannerCarousel";
@@ -146,14 +146,14 @@ const Tile = ({ to, state, tone, label, value, sub }) => (
   </Link>
 );
 
-// A label/value pair used inside the welcome banner's rotating highlights
+// A compact label/value pair used inside the welcome banner's rotating highlights
 const BannerStat = ({ label, value, dot }) => (
-  <div className="flex min-w-[88px] flex-1 flex-col gap-1.5">
+  <div className="flex flex-col gap-1">
     <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-white/60">
-      {dot && <span className={`h-1.5 w-1.5 rounded-full ${dot} flex-shrink-0`} aria-hidden="true" />}
+      {dot && <span className={`h-1.5 w-1.5 rounded-full ${dot}`} aria-hidden="true" />}
       {label}
     </span>
-    <span className="text-2xl font-bold text-white leading-none">{value}</span>
+    <span className="text-lg font-bold text-white">{value}</span>
   </div>
 );
 
@@ -314,16 +314,15 @@ const SupervisorDashboard = () => {
     {
       key: "actions",
       label: "Quick Actions",
-      icon: <FiZap className="h-3.5 w-3.5" aria-hidden="true" />,
       content: (
-        <div className="flex flex-wrap gap-2.5">
-          <Link to={ACCOUNTS} className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-white px-5 text-sm font-bold text-navy-700 hover:bg-slate-100">
+        <div className="flex flex-wrap gap-2">
+          <Link to={ACCOUNTS} className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-white px-4 text-sm font-bold text-navy-700 hover:bg-slate-100">
             <FiClock className="h-4 w-4" aria-hidden="true" /> Tonight's close
           </Link>
-          <button type="button" onClick={() => setShowQuick(true)} className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-white/15 px-5 text-sm font-semibold hover:bg-white/25">
+          <button type="button" onClick={() => setShowQuick(true)} className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-white/15 px-4 text-sm font-semibold hover:bg-white/25">
             <FiZap className="h-4 w-4" aria-hidden="true" /> Quick Service
           </button>
-          <Link to="/dashboard/staff/service_entry" className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-white/15 px-5 text-sm font-semibold hover:bg-white/25">
+          <Link to="/dashboard/staff/service_entry" className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-white/15 px-4 text-sm font-semibold hover:bg-white/25">
             <FiUserPlus className="h-4 w-4" aria-hidden="true" /> Entry for a staff member
           </Link>
         </div>
@@ -332,52 +331,53 @@ const SupervisorDashboard = () => {
     centre && {
       key: "centre-status",
       label: "Centre Status",
-      icon: <FiShield className="h-3.5 w-3.5" aria-hidden="true" />,
       content: (
-        <div className="flex flex-wrap gap-x-8 gap-y-3">
-          <BannerStat
-            dot={!y ? "bg-slate-300" : yStatus === "closed" ? (variance ? "bg-amber-400" : "bg-emerald-400") : "bg-rose-400"}
-            label={`Close · ${shortDate(centre.yesterday)}`}
-            value={!y ? "—" : CLOSE_LABEL[yStatus]}
-          />
-          <BannerStat
-            dot={centre.pending === null ? "bg-slate-300" : centre.pending.length ? "bg-amber-400" : "bg-emerald-400"}
-            label="Pending Payments"
-            value={centre.pending === null ? "—" : centre.pending.length || "None"}
-          />
-          <BannerStat
-            dot={centre.toApprove === null ? "bg-slate-300" : centre.toApprove ? "bg-amber-400" : "bg-emerald-400"}
-            label="Expenses to Approve"
-            value={centre.toApprove === null ? "—" : centre.toApprove || "None"}
-          />
-          <BannerStat
-            dot={matchUnknown ? "bg-slate-300" : toMatch ? "bg-rose-400" : "bg-emerald-400"}
-            label="UPI to Match"
-            value={matchUnknown ? "—" : toMatch || "None"}
-          />
+        <div>
+          <p className="text-xs uppercase tracking-wider text-white/70 mb-2 font-semibold">Centre Status</p>
+          <div className="flex flex-wrap gap-5">
+            <BannerStat
+              dot={!y ? "bg-slate-300" : yStatus === "closed" ? (variance ? "bg-amber-400" : "bg-emerald-400") : "bg-rose-400"}
+              label={`Close · ${shortDate(centre.yesterday)}`}
+              value={!y ? "—" : CLOSE_LABEL[yStatus]}
+            />
+            <BannerStat
+              dot={centre.pending === null ? "bg-slate-300" : centre.pending.length ? "bg-amber-400" : "bg-emerald-400"}
+              label="Pending Payments"
+              value={centre.pending === null ? "—" : centre.pending.length || "None"}
+            />
+            <BannerStat
+              dot={centre.toApprove === null ? "bg-slate-300" : centre.toApprove ? "bg-amber-400" : "bg-emerald-400"}
+              label="Expenses to Approve"
+              value={centre.toApprove === null ? "—" : centre.toApprove || "None"}
+            />
+            <BannerStat
+              dot={matchUnknown ? "bg-slate-300" : toMatch ? "bg-rose-400" : "bg-emerald-400"}
+              label="UPI to Match"
+              value={matchUnknown ? "—" : toMatch || "None"}
+            />
+          </div>
         </div>
       ),
     },
     centre?.walletsLoaded && {
       key: "centre-money",
       label: "Centre Money",
-      icon: <FiBriefcase className="h-3.5 w-3.5" aria-hidden="true" />,
       content: (
         <div>
           <div className="mb-2 flex items-baseline justify-between">
-            <span className="text-2xl font-bold text-white leading-none">{rupees(allTotal)}</span>
-            <span className="text-xs text-white/60">across all active wallets</span>
+            <p className="text-xs uppercase tracking-wider text-white/70 font-semibold">Centre Money</p>
+            <span className="text-lg font-bold">{rupees(allTotal)}</span>
           </div>
-          <div className="flex h-3 w-full overflow-hidden rounded-full bg-white/15">
+          <div className="flex h-2.5 max-w-md overflow-hidden rounded-full bg-white/15">
             {Object.entries(centre.byType).map(([k, t]) => (
               <div key={k} className={WALLET_TYPE_BAR[k] || "bg-white/40"} style={{ width: `${allTotal ? (t.total / allTotal) * 100 : 0}%` }} />
             ))}
           </div>
-          <div className="mt-2.5 flex flex-wrap gap-x-6 gap-y-1.5 text-xs text-white/80">
+          <div className="mt-2 flex flex-wrap gap-4 text-xs text-white/80">
             {Object.entries(centre.byType).map(([k, t]) => (
               <span key={k} className="flex items-center gap-1.5">
                 <span className={`h-2 w-2 rounded-sm ${WALLET_TYPE_BAR[k] || "bg-white/40"}`} aria-hidden="true" />
-                {typeLabel[k] || k} · <strong className="font-semibold text-white">{rupees(t.total)}</strong>
+                {typeLabel[k] || k} · <strong className="font-semibold">{rupees(t.total)}</strong>
               </span>
             ))}
           </div>
@@ -387,11 +387,10 @@ const SupervisorDashboard = () => {
     mine?.perf && {
       key: "performance",
       label: "My Performance",
-      icon: <FiAward className="h-3.5 w-3.5" aria-hidden="true" />,
       content: (
-        <div className="flex items-center gap-5">
-          <div className="relative h-20 w-20 flex-shrink-0">
-            <svg viewBox="0 0 36 36" className="h-20 w-20 -rotate-90">
+        <div className="flex items-center gap-4">
+          <div className="relative h-16 w-16 flex-shrink-0">
+            <svg viewBox="0 0 36 36" className="h-16 w-16 -rotate-90">
               <circle cx="18" cy="18" r="15" fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="4" />
               <circle
                 cx="18" cy="18" r="15" fill="none" stroke="#fff" strokeWidth="4" strokeLinecap="round"
@@ -399,14 +398,14 @@ const SupervisorDashboard = () => {
                 strokeDashoffset={circumference * (1 - Math.min(score, 100) / 100)}
               />
             </svg>
-            <span className="absolute inset-0 flex items-center justify-center text-base font-bold">{score}%</span>
+            <span className="absolute inset-0 flex items-center justify-center text-sm font-bold">{score}%</span>
           </div>
           <div>
-            <p className="text-base font-semibold text-white">
-              Collection rate {Math.round(mine.perf.summary?.collection_rate || 0)}%
+            <p className="mb-1 text-xs uppercase tracking-wider text-white/70 font-semibold">My Performance</p>
+            <p className="text-sm text-white/90">
+              Collection rate {Math.round(mine.perf.summary?.collection_rate || 0)}% · {mine.perf.summary?.total_services || 0} services
             </p>
-            <p className="text-sm text-white/70 mt-0.5">{mine.perf.summary?.total_services || 0} services this month</p>
-            <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold">
+            <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold">
               <FiAward className="h-3.5 w-3.5" aria-hidden="true" /> {scoreLabel}
             </div>
           </div>
@@ -415,51 +414,59 @@ const SupervisorDashboard = () => {
     },
     trendMonths.length >= 2 && {
       key: "trend",
-      label: `Target Trend · last ${trendMonths.length} months`,
-      icon: <FiTrendingUp className="h-3.5 w-3.5" aria-hidden="true" />,
+      label: "Target Trend",
       content: (
-        <div className="flex items-end justify-between gap-2" style={{ height: 60 }}>
-          {trendMonths.map((h, i) => {
-            const pct = h.percent || 0;
-            const barHeight = Math.max(6, (pct / trendMaxPercent) * 42);
-            const isLast = i === trendMonths.length - 1;
-            return (
-              <div key={h.month} className="flex flex-1 flex-col items-center justify-end gap-1" style={{ height: 60 }}>
-                <span className="text-[11px] font-bold text-white">{Math.round(pct)}%</span>
-                <div
-                  className={`w-full max-w-[30px] rounded-t-md ${pct >= 100 ? "bg-emerald-400" : isLast ? "bg-white" : "bg-white/40"}`}
-                  style={{ height: barHeight }}
-                />
-                <span className="text-[10.5px] text-white/65">{new Date(h.month).toLocaleString("en-IN", { month: "short" })}</span>
-              </div>
-            );
-          })}
+        <div>
+          <p className="text-xs uppercase tracking-wider text-white/70 mb-2 font-semibold">
+            Target Trend · last {trendMonths.length} months
+          </p>
+          <div className="flex items-end gap-2.5" style={{ height: 56 }}>
+            {trendMonths.map((h, i) => {
+              const pct = h.percent || 0;
+              const barHeight = Math.max(6, (pct / trendMaxPercent) * 40);
+              const isLast = i === trendMonths.length - 1;
+              return (
+                <div key={h.month} className="flex flex-col items-center justify-end gap-1" style={{ width: 26, height: 56 }}>
+                  <span className="text-[10px] font-semibold text-white/80">{Math.round(pct)}%</span>
+                  <div
+                    className={`w-full rounded-t-md ${pct >= 100 ? "bg-emerald-400" : isLast ? "bg-white" : "bg-white/40"}`}
+                    style={{ height: barHeight }}
+                  />
+                  <span className="text-[10px] text-white/60">
+                    {new Date(h.month).toLocaleString("en-IN", { month: "short" })}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
         </div>
       ),
     },
     trendMonths.length >= 2 && {
       key: "charge-growth",
       label: "Service Charge Growth",
-      icon: <FiDollarSign className="h-3.5 w-3.5" aria-hidden="true" />,
       content: (
         <div>
-          {chargeGrowthPct !== null && (
-            <span className={`mb-2 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold ${
-              chargeGrowthPct >= 0 ? "bg-emerald-400/20 text-emerald-300" : "bg-rose-400/20 text-rose-300"
-            }`}>
-              {chargeGrowthPct >= 0 ? "↑" : "↓"} {Math.abs(chargeGrowthPct)}% vs last month
-            </span>
-          )}
-          <div className="flex items-end justify-between gap-2" style={{ height: 60 }}>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <p className="text-xs uppercase tracking-wider text-white/70 font-semibold">Service Charge Growth</p>
+            {chargeGrowthPct !== null && (
+              <span className={`inline-flex flex-shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold ${
+                chargeGrowthPct >= 0 ? "bg-emerald-400/20 text-emerald-300" : "bg-rose-400/20 text-rose-300"
+              }`}>
+                {chargeGrowthPct >= 0 ? "↑" : "↓"} {Math.abs(chargeGrowthPct)}% vs last month
+              </span>
+            )}
+          </div>
+          <div className="flex items-end gap-2.5" style={{ height: 56 }}>
             {trendMonths.map((h, i) => {
               const amt = h.achieved || 0;
-              const barHeight = Math.max(6, (amt / trendMaxAchieved) * 42);
+              const barHeight = Math.max(6, (amt / trendMaxAchieved) * 40);
               const isLast = i === trendMonths.length - 1;
               return (
-                <div key={h.month} className="flex flex-1 flex-col items-center justify-end gap-1" style={{ height: 60 }}>
-                  <span className="whitespace-nowrap text-[10px] font-bold text-white">{rupees(amt)}</span>
-                  <div className={`w-full max-w-[34px] rounded-t-md ${isLast ? "bg-white" : "bg-white/40"}`} style={{ height: barHeight }} />
-                  <span className="text-[10.5px] text-white/65">{new Date(h.month).toLocaleString("en-IN", { month: "short" })}</span>
+                <div key={h.month} className="flex flex-col items-center justify-end gap-1" style={{ width: 32, height: 56 }}>
+                  <span className="whitespace-nowrap text-[9px] font-semibold text-white/80">{rupees(amt)}</span>
+                  <div className={`w-full rounded-t-md ${isLast ? "bg-white" : "bg-white/40"}`} style={{ height: barHeight }} />
+                  <span className="text-[10px] text-white/60">{new Date(h.month).toLocaleString("en-IN", { month: "short" })}</span>
                 </div>
               );
             })}
@@ -469,20 +476,22 @@ const SupervisorDashboard = () => {
     },
     attendanceHistory !== null && {
       key: "attendance",
-      label: "Hours Worked · Last 7 Days",
-      icon: <FiClock className="h-3.5 w-3.5" aria-hidden="true" />,
+      label: "Hours Worked",
       content: (
         <div>
-          <p className="mb-2 text-base font-semibold text-white">{weeklyHours.toFixed(1)}h this week</p>
-          <div className="flex items-end justify-between gap-2" style={{ height: 60 }}>
+          <div className="mb-2 flex items-center justify-between">
+            <p className="text-xs uppercase tracking-wider text-white/70 font-semibold">Hours Worked · Last 7 Days</p>
+            <span className="text-sm font-bold text-white">{weeklyHours.toFixed(1)}h total</span>
+          </div>
+          <div className="flex items-end gap-2" style={{ height: 56 }}>
             {last7Days.map((d, i) => {
-              const barHeight = Math.max(4, (d.hours / maxDailyHours) * 42);
+              const barHeight = Math.max(4, (d.hours / maxDailyHours) * 40);
               const isToday = i === last7Days.length - 1;
               return (
-                <div key={d.key} className="flex flex-1 flex-col items-center justify-end gap-1" style={{ height: 60 }}>
-                  <span className="text-[10px] font-bold text-white">{d.hours > 0 ? `${d.hours.toFixed(1)}h` : "–"}</span>
-                  <div className={`w-full max-w-[28px] rounded-t-md ${isToday ? "bg-sky-300" : "bg-white/40"}`} style={{ height: barHeight }} />
-                  <span className="text-[10.5px] text-white/65">{d.label}</span>
+                <div key={d.key} className="flex flex-col items-center justify-end gap-1" style={{ width: 24, height: 56 }}>
+                  <span className="text-[9px] font-semibold text-white/80">{d.hours > 0 ? `${d.hours.toFixed(1)}h` : "–"}</span>
+                  <div className={`w-full rounded-t-md ${isToday ? "bg-sky-300" : "bg-white/40"}`} style={{ height: barHeight }} />
+                  <span className="text-[10px] text-white/60">{d.label}</span>
                 </div>
               );
             })}
@@ -493,15 +502,17 @@ const SupervisorDashboard = () => {
     mine?.events?.length > 0 && {
       key: "upcoming",
       label: "Upcoming",
-      icon: <FiCalendar className="h-3.5 w-3.5" aria-hidden="true" />,
       content: (
-        <div className="flex w-full items-center gap-2.5 rounded-xl bg-white/10 px-4 py-3">
-          <FiCalendar className="h-4 w-4 flex-shrink-0 text-white/70" aria-hidden="true" />
-          <div>
-            <p className="text-sm font-semibold leading-tight">{mine.events[0].title}</p>
-            <p className="text-xs text-white/60 leading-tight mt-0.5">
-              {mine.events[0]._d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })}
-            </p>
+        <div>
+          <p className="text-xs uppercase tracking-wider text-white/70 mb-2 font-semibold">Upcoming</p>
+          <div className="flex w-fit items-center gap-2 rounded-xl bg-white/10 px-3 py-2">
+            <FiCalendar className="h-4 w-4 flex-shrink-0 text-white/70" aria-hidden="true" />
+            <div>
+              <p className="text-sm font-medium leading-tight">{mine.events[0].title}</p>
+              <p className="text-xs text-white/60 leading-tight">
+                {mine.events[0]._d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })}
+              </p>
+            </div>
           </div>
         </div>
       ),
