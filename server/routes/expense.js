@@ -459,10 +459,11 @@ router.put("/:id/approve", async (req, res) => {
   try {
     await client.query("BEGIN");
 
+    // the Approve button sends no body: on Express 5 req.body is then undefined
     const {
       team_id,
       assignment_notes
-    } = req.body;
+    } = req.body || {};
 
     const expRes = await client.query(
       `SELECT * FROM expenses WHERE id = $1 AND status = 'pending' FOR UPDATE`,
