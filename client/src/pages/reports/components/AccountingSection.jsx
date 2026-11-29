@@ -165,6 +165,9 @@ const NightlyAccountingChecklist = ({ date, onComplete, existingData, expectedCa
   const [books, setBooks] = useState(null); // result of the books check (today only)
   const [booksReason, setBooksReason] = useState('');
   const booksMismatch = isToday && books && !books.ok;
+  // wallets below zero today: a transfer or credit is missing; the close asks why
+  const negativeWallets = isToday && Array.isArray(books?.negativeWallets) ? books.negativeWallets : [];
+  const [negativeReason, setNegativeReason] = useState('');
   const [checklist, setChecklist] = useState(
     existingData?.checklist || {
       incomeEntryVerified: false,
@@ -230,6 +233,10 @@ const NightlyAccountingChecklist = ({ date, onComplete, existingData, expectedCa
       toast.error('Books check failed — fix the wallet balance first, or write why you are closing anyway');
       return;
     }
+    if (negativeWallets.length && negativeReason.trim().length < 10) {
+      toast.error('A wallet is below zero — record the transfer or the missing credit, or write why (at least 10 characters)');
+      return;
+    }
 
     // + = cash short, − = cash excess
     const variance = Math.round((parseFloat(closingCash) - parseFloat(actualCashCount)) * 100) / 100;
@@ -242,7 +249,8 @@ const NightlyAccountingChecklist = ({ date, onComplete, existingData, expectedCa
       cash_variance: variance,
       checklist: checklist,
       notes: notes,
-      ...(booksMismatch ? { books_override_reason: booksReason.trim() } : {})
+      ...(booksMismatch ? { books_override_reason: booksReason.trim() } : {}),
+      ...(negativeWallets.length ? { negative_wallets_reason: negativeReason.trim() } : {})
     };
     
     try {
@@ -292,6 +300,26 @@ const NightlyAccountingChecklist = ({ date, onComplete, existingData, expectedCa
                   onChange={(e) => setBooksReason(e.target.value)}
                   className={inputCls}
                   placeholder="e.g. SBI corrected in DB, Counter Cash adjusted"
+                />
+              </div>
+            )}
+            {negativeWallets.length > 0 && (
+              <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3">
+                <p className="text-sm font-semibold text-red-900">
+                  Below zero: {negativeWallets.map((w) => `${w.name} −₹${Math.abs(Number(w.balance)).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`).join(' · ')}
+                </p>
+                <p className="mt-1 text-sm text-red-900">
+                  A transfer or a credit is missing from the books. Record it (Wallet Recon / Bank Statement), or write why you are closing anyway.
+                </p>
+                <label htmlFor="neg-wallet-reason" className="mt-2 mb-1 block text-xs font-medium text-slate-700">
+                  Why is it below zero? <span className="font-normal text-slate-500">(saved with the close)</span>
+                </label>
+                <input
+                  id="neg-wallet-reason"
+                  value={negativeReason}
+                  onChange={(e) => setNegativeReason(e.target.value)}
+                  className={inputCls}
+                  placeholder="e.g. Passport fee paid from SBI; customer's UPI not in the statement yet"
                 />
               </div>
             )}

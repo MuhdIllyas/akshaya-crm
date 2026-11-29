@@ -11,8 +11,9 @@ import {
 } from 'react-icons/fi';
 import { getCategories, getTokens } from '/src/services/serviceService';
 import { getWalletsForCentre } from '@/services/walletService';
-import { postAttendance } from '/src/services/salaryService';
+import { postAttendance, getAllAttendance } from '/src/services/salaryService';
 import QuickServiceModal from '@/components/QuickServiceModal';
+import BannerCarousel from '@/components/BannerCarousel';
 import api from '@/services/serviceService';
 import { socket } from '@/services/socket';
 
@@ -51,7 +52,20 @@ const StatCard = ({ title, value, icon: Icon, color, subtitle, loading }) => (
   </motion.div>
 );
 
-const StaffDashboard = () => {
+// A compact label/value pair used inside the welcome banner's rotating highlights
+const BannerStat = ({ label, value, dot }) => (
+  <div className="flex flex-col gap-1">
+    <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-white/60">
+      {dot && <span className={`h-1.5 w-1.5 rounded-full ${dot}`} aria-hidden="true" />}
+      {label}
+    </span>
+    <span className="text-lg font-bold text-white">{value}</span>
+  </div>
+);
+
+// bannerSlot: extra content shown inside the welcome banner, above Quick Actions
+// (the supervisor home puts its centre accounts chips there)
+const StaffDashboard = ({ bannerSlot = null } = {}) => {
   const navigate = useNavigate();
   const [tokens, setTokens] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -69,6 +83,7 @@ const StaffDashboard = () => {
   const centreId = localStorage.getItem('centre_id')?.trim();
   const [showQuickService, setShowQuickService] = useState(false);
   const [wallets, setWallets] = useState([]);
+  const [attendanceHistory, setAttendanceHistory] = useState(null); // this + last month's punches, for the Hours Worked banner slide
   const [onlineBookings, setOnlineBookings] = useState([]);
   const [processingBookings, setProcessingBookings] = useState([]);
   const [lastUpdated, setLastUpdated] = useState(new Date());
@@ -361,6 +376,19 @@ const StaffDashboard = () => {
   // Load wallets (unchanged)
   useEffect(() => {
     getWalletsForCentre().then(setWallets).catch(() => toast.error('Failed to load wallets'));
+  }, []);
+
+  // This + last month's punches (so a rolling 7-day window never falls off the edge of a month),
+  // just for the "Hours Worked" banner slide.
+  useEffect(() => {
+    const now = new Date();
+    const thisMonth = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }).slice(0, 7);
+    const prev = new Date(now);
+    prev.setMonth(prev.getMonth() - 1);
+    const prevMonth = prev.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }).slice(0, 7);
+    Promise.all([getAllAttendance(thisMonth), getAllAttendance(prevMonth)])
+      .then(([a, b]) => setAttendanceHistory([...(a || []), ...(b || [])]))
+      .catch(() => setAttendanceHistory([]));
   }, []);
 
   useEffect(() => {
@@ -793,6 +821,249 @@ const StaffDashboard = () => {
   const scrollToPerf = () =>
     document.getElementById('perf-details')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
+  // Rotating highlights shown inside the welcome banner: quick actions plus a few
+  // real at-a-glance numbers, so the banner stays useful without a long static list.
+  const circumference = 2 * Math.PI * 15;
+  const trendMonths = [...targetHistory].reverse().slice(-6); // oldest -> newest
+  const trendMaxPercent = Math.max(100, ...trendMonths.map((h) => h.percent || 0));
+  const trendMaxAchieved = Math.max(1, ...trendMonths.map((h) => h.achieved || 0));
+  const lastMonthHistory = trendMonths[trendMonths.length - 1];
+  const prevMonthHistory = trendMonths[trendMonths.length - 2];
+  const chargeGrowthPct = prevMonthHistory?.achieved
+    ? Math.round(((lastMonthHistory.achieved - prevMonthHistory.achieved) / prevMonthHistory.achieved) * 100)
+    : null;
+
+  // Last 7 days of hours worked, live for today if still punched in
+  const hoursByDate = {};
+  (attendanceHistory || []).forEach((a) => { hoursByDate[a.date] = parseFloat(a.hours) || 0; });
+  const todayKeyIST = currentTime.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  if (todayAttendance?.punch_in && !todayAttendance?.punch_out) {
+    const [h, m] = todayAttendance.punch_in.split(':').map(Number);
+    const punchInAt = new Date(currentTime);
+    punchInAt.setHours(h, m, 0, 0);
+    hoursByDate[todayKeyIST] = Math.round(Math.max(0, (currentTime - punchInAt) / 36e5) * 10) / 10;
+  }
+  const last7Days = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(currentTime);
+    d.setDate(d.getDate() - (6 - i));
+    const key = d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    return { key, hours: hoursByDate[key] || 0, label: d.toLocaleDateString('en-IN', { weekday: 'short', timeZone: 'Asia/Kolkata' }) };
+  });
+  const weeklyHours = last7Days.reduce((s, d) => s + d.hours, 0);
+  const maxDailyHours = Math.max(8, ...last7Days.map((d) => d.hours));
+
+  const bannerSlides = [
+    {
+      key: 'actions',
+      label: 'Quick Actions',
+      content: (
+        <div>
+          <p className="text-xs uppercase tracking-wider text-white/70 mb-2 font-semibold">Quick Actions</p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={() => navigate('/dashboard/staff/token')}
+              className="px-4 py-2 bg-white/20 rounded-xl text-sm font-medium hover:bg-white/30 transition"
+            >
+              New Token
+            </button>
+            <button
+              onClick={() => setShowQuickService(true)}
+              className="px-4 py-2 bg-white/20 rounded-xl text-sm font-medium hover:bg-white/30 transition"
+            >
+              Quick Service
+            </button>
+            <button
+              onClick={() => navigate('/dashboard/staff/performance')}
+              className="px-4 py-2 bg-white/20 rounded-xl text-sm font-medium hover:bg-white/30 transition"
+            >
+              View Reports
+            </button>
+          </div>
+        </div>
+      ),
+    },
+    trackingStats.total > 0 && {
+      key: 'applications',
+      label: 'Application Status',
+      content: (
+        <div>
+          <p className="text-xs uppercase tracking-wider text-white/70 mb-2 font-semibold">
+            Application Status · {trackingStats.total} tracked
+          </p>
+          <div className="flex flex-wrap gap-5">
+            <BannerStat dot="bg-amber-400" label="Pending" value={trackingStats.pending} />
+            <BannerStat dot="bg-sky-400" label="In Progress" value={trackingStats.in_progress} />
+            <BannerStat dot="bg-emerald-400" label="Completed" value={trackingStats.completed} />
+            <BannerStat dot="bg-rose-400" label="Delayed" value={trackingStats.delayed} />
+          </div>
+        </div>
+      ),
+    },
+    statusCounts.total > 0 && {
+      key: 'mywork',
+      label: 'My Work',
+      content: (
+        <div>
+          <p className="text-xs uppercase tracking-wider text-white/70 mb-2 font-semibold">My Work</p>
+          <div className="flex flex-wrap gap-6">
+            <BannerStat label="Active Tokens" value={statusCounts.total} />
+            <BannerStat label="Completed" value={statusCounts.completed} />
+            <BannerStat label={`Collected this ${period}`} value={formatCurrency(performance.totalCollected)} />
+          </div>
+        </div>
+      ),
+    },
+    performance.monthlyTarget > 0 && {
+      key: 'target',
+      label: 'Monthly Target',
+      content: (
+        <div className="flex items-center gap-4">
+          <div className="relative w-16 h-16 flex-shrink-0">
+            <svg viewBox="0 0 36 36" className="w-16 h-16 -rotate-90">
+              <circle cx="18" cy="18" r="15" fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="4" />
+              <circle
+                cx="18" cy="18" r="15" fill="none" stroke="#fff" strokeWidth="4" strokeLinecap="round"
+                strokeDasharray={circumference}
+                strokeDashoffset={circumference * (1 - Math.min(performance.targetProgress, 100) / 100)}
+              />
+            </svg>
+            <span className="absolute inset-0 flex items-center justify-center text-sm font-bold">
+              {Math.round(performance.targetProgress)}%
+            </span>
+          </div>
+          <div>
+            <p className="text-xs uppercase tracking-wider text-white/70 font-semibold mb-1">Monthly Target</p>
+            <p className="text-sm text-white/90">
+              {formatCurrency(performance.currentAchieved)} of {formatCurrency(performance.monthlyTarget)}
+            </p>
+            <div className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-semibold bg-white/15 rounded-full px-2.5 py-1">
+              <FiAward className="h-3.5 w-3.5" aria-hidden="true" />
+              Incentive {performance.incentiveScore} · {scoreLabel}
+            </div>
+          </div>
+        </div>
+      ),
+    },
+    trendMonths.length >= 2 && {
+      key: 'trend',
+      label: 'Target Trend',
+      content: (
+        <div>
+          <p className="text-xs uppercase tracking-wider text-white/70 mb-2 font-semibold">
+            Target Trend · last {trendMonths.length} months
+          </p>
+          <div className="flex items-end gap-2.5" style={{ height: 56 }}>
+            {trendMonths.map((h, i) => {
+              const pct = h.percent || 0;
+              const barHeight = Math.max(6, (pct / trendMaxPercent) * 40);
+              const isLast = i === trendMonths.length - 1;
+              return (
+                <div key={h.month} className="flex flex-col items-center justify-end gap-1" style={{ width: 26, height: 56 }}>
+                  <span className="text-[10px] font-semibold text-white/80">{Math.round(pct)}%</span>
+                  <div
+                    className={`w-full rounded-t-md ${pct >= 100 ? 'bg-emerald-400' : isLast ? 'bg-white' : 'bg-white/40'}`}
+                    style={{ height: barHeight }}
+                  />
+                  <span className="text-[10px] text-white/60">
+                    {new Date(h.month).toLocaleString('en-IN', { month: 'short' })}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ),
+    },
+    trendMonths.length >= 2 && {
+      key: 'charge-growth',
+      label: 'Service Charge Growth',
+      content: (
+        <div>
+          <div className="flex items-center justify-between mb-2 gap-2">
+            <p className="text-xs uppercase tracking-wider text-white/70 font-semibold">Service Charge Growth</p>
+            {chargeGrowthPct !== null && (
+              <span className={`inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-full flex-shrink-0 ${
+                chargeGrowthPct >= 0 ? 'bg-emerald-400/20 text-emerald-300' : 'bg-rose-400/20 text-rose-300'
+              }`}>
+                {chargeGrowthPct >= 0 ? '↑' : '↓'} {Math.abs(chargeGrowthPct)}% vs last month
+              </span>
+            )}
+          </div>
+          <div className="flex items-end gap-2.5" style={{ height: 56 }}>
+            {trendMonths.map((h, i) => {
+              const amt = h.achieved || 0;
+              const barHeight = Math.max(6, (amt / trendMaxAchieved) * 40);
+              const isLast = i === trendMonths.length - 1;
+              return (
+                <div key={h.month} className="flex flex-col items-center justify-end gap-1" style={{ width: 32, height: 56 }}>
+                  <span className="text-[9px] font-semibold text-white/80 whitespace-nowrap">{formatCurrency(amt)}</span>
+                  <div className={`w-full rounded-t-md ${isLast ? 'bg-white' : 'bg-white/40'}`} style={{ height: barHeight }} />
+                  <span className="text-[10px] text-white/60">
+                    {new Date(h.month).toLocaleString('en-IN', { month: 'short' })}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ),
+    },
+    attendanceHistory !== null && {
+      key: 'attendance',
+      label: 'Hours Worked',
+      content: (
+        <div>
+          <div className="flex items-center justify-between mb-2">
+            <p className="text-xs uppercase tracking-wider text-white/70 font-semibold">Hours Worked · Last 7 Days</p>
+            <span className="text-sm font-bold text-white">{weeklyHours.toFixed(1)}h total</span>
+          </div>
+          <div className="flex items-end gap-2" style={{ height: 56 }}>
+            {last7Days.map((d, i) => {
+              const barHeight = Math.max(4, (d.hours / maxDailyHours) * 40);
+              const isToday = i === last7Days.length - 1;
+              return (
+                <div key={d.key} className="flex flex-col items-center justify-end gap-1" style={{ width: 24, height: 56 }}>
+                  <span className="text-[9px] font-semibold text-white/80">{d.hours > 0 ? `${d.hours.toFixed(1)}h` : '–'}</span>
+                  <div className={`w-full rounded-t-md ${isToday ? 'bg-sky-300' : 'bg-white/40'}`} style={{ height: barHeight }} />
+                  <span className="text-[10px] text-white/60">{d.label}</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ),
+    },
+    (nextTask || nextEvent) && {
+      key: 'upcoming',
+      label: 'Upcoming',
+      content: (
+        <div>
+          <p className="text-xs uppercase tracking-wider text-white/70 mb-2 font-semibold">Upcoming</p>
+          <div className="flex flex-wrap gap-3">
+            {nextTask && (
+              <div className="flex items-center gap-2 bg-white/10 rounded-xl px-3 py-2">
+                <FiCheckSquare className="h-4 w-4 text-white/70 flex-shrink-0" aria-hidden="true" />
+                <div>
+                  <p className="text-sm font-medium leading-tight">{nextTask.title}</p>
+                  <p className="text-xs text-white/60 leading-tight">Task · due {formatDate(nextTask.due_date)}</p>
+                </div>
+              </div>
+            )}
+            {nextEvent && (
+              <div className="flex items-center gap-2 bg-white/10 rounded-xl px-3 py-2">
+                <FiCalendar className="h-4 w-4 text-white/70 flex-shrink-0" aria-hidden="true" />
+                <div>
+                  <p className="text-sm font-medium leading-tight">{nextEvent.title}</p>
+                  <p className="text-xs text-white/60 leading-tight">{getEventDayLabel(nextEvent.date || nextEvent.start_datetime)}</p>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      ),
+    },
+  ].filter(Boolean);
+
   if (loading) return (
     <div className="min-h-screen bg-slate-50 flex items-center justify-center">
       <div className="text-center"><div className="w-12 h-12 border-[3px] border-navy-700 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div><p className="text-slate-600">Loading dashboard...</p></div>
@@ -809,8 +1080,9 @@ const StaffDashboard = () => {
     </div>
   );
 
-  // Find the wallet assigned to the logged-in staff member
-  const myWallet = wallets.find(w => String(w.assigned_staff_id) === String(staffId));
+  // Wallets assigned to the logged-in staff member (there can be more than one)
+  const myWallets = wallets.filter(w => String(w.assigned_staff_id) === String(staffId));
+  const myWalletsTotal = myWallets.reduce((sum, w) => sum + (Number(w.balance) || 0), 0);
 
   return (
     <div className="min-h-screen bg-slate-50 sd-root">
@@ -858,33 +1130,47 @@ const StaffDashboard = () => {
                   View Profile
                 </button>
               </div>
-              <div>
-                <p className="text-xs uppercase tracking-wider text-white/70 mb-2 font-semibold">Quick Actions</p>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    onClick={() => navigate('/dashboard/staff/token')}
-                    className="px-4 py-2 bg-white/20 rounded-xl text-sm font-medium hover:bg-white/30 transition"
-                  >
-                    New Token
-                  </button>
-                  <button
-                    onClick={() => setShowQuickService(true)}
-                    className="px-4 py-2 bg-white/20 rounded-xl text-sm font-medium hover:bg-white/30 transition"
-                  >
-                    Quick Service
-                  </button>
-                  <button
-                    onClick={() => navigate('/dashboard/staff/performance')}
-                    className="px-4 py-2 bg-white/20 rounded-xl text-sm font-medium hover:bg-white/30 transition"
-                  >
-                    View Reports
-                  </button>
-                </div>
-              </div>
+              {bannerSlot}
+              <BannerCarousel slides={bannerSlides} />
             </div>
-            <div className="md:text-right">
-              <p className="text-3xl font-light tracking-tight">{formatCurrentTime(currentTime)}</p>
-              <p className="text-white/80 text-sm mt-1">{formatCurrentDate(currentTime)}</p>
+            <div className="flex flex-col gap-4 md:items-end md:text-right">
+              <div>
+                <p className="text-3xl font-light tracking-tight">{formatCurrentTime(currentTime)}</p>
+                <p className="text-white/80 text-sm mt-1">{formatCurrentDate(currentTime)}</p>
+              </div>
+              {/* The staff member's own wallets (only when some are assigned to them) */}
+              {myWallets.length === 1 && (
+                <div className="inline-flex items-center gap-3 self-start md:self-end rounded-xl bg-white/10 ring-1 ring-white/20 px-4 py-3 text-left">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/15">
+                    <FiBriefcase className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                  <span className="flex flex-col">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-white/70">My wallet · {myWallets[0].name}</span>
+                    <span className="text-xl font-bold leading-tight">{formatCurrency(myWallets[0].balance)}</span>
+                  </span>
+                </div>
+              )}
+              {myWallets.length > 1 && (
+                <div className="flex flex-col gap-2 self-start md:self-end min-w-[240px] rounded-xl bg-white/10 ring-1 ring-white/20 px-4 py-3 text-left">
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/15">
+                      <FiBriefcase className="h-4 w-4" aria-hidden="true" />
+                    </span>
+                    <span className="flex flex-col">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-white/70">My wallets · {myWallets.length}</span>
+                      <span className="text-xl font-bold leading-tight">{formatCurrency(myWalletsTotal)}</span>
+                    </span>
+                  </div>
+                  <ul className="flex flex-col gap-1 border-t border-white/15 pt-2 text-sm">
+                    {myWallets.map(w => (
+                      <li key={w.id} className="flex items-center justify-between gap-4">
+                        <span className="text-white/80 truncate">{w.name}</span>
+                        <span className="font-semibold">{formatCurrency(w.balance)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
           </div>
           <div className="mt-5 pt-5 border-t border-white/20 text-sm text-white/70 italic">
@@ -1294,7 +1580,7 @@ const StaffDashboard = () => {
                 <FiPlus className="h-6 w-6" />
               </button>
 
-              {/* Search & Filter Bar + Wallet Pill */}
+              {/* Search & Filter Bar */}
               <div className="flex flex-wrap gap-4 mb-6 items-center">
                 <div className="relative flex-1 max-w-md">
                   <FiSearch className="absolute left-3 top-1/2 transform -translate-y-1/2 text-slate-500" />
@@ -1313,24 +1599,7 @@ const StaffDashboard = () => {
                   <option value="week">This Week</option>
                   <option value="all">All Time</option>
                 </select>
-
-                {/* ----- Ultra‑Compact Wallet Pill ----- */}
-                {myWallet && (
-                  <motion.div
-                    whileHover={{ y: -1 }}
-                    className="inline-flex items-center gap-2 bg-white border border-slate-300 rounded-full px-3 py-2 shadow-sm hover:shadow-md transition-shadow cursor-pointer"
-                  >
-                    <div className="p-1 bg-slate-200 rounded-full">
-                      <FiBriefcase className="h-3.5 w-3.5 text-navy-700" />
-                    </div>
-                    <span className="text-sm font-medium text-slate-700">
-                      {myWallet.name}
-                    </span>
-                    <span className="text-sm font-bold text-slate-900">
-                      {formatCurrency(myWallet.balance)}
-                    </span>
-                  </motion.div>
-                )}
+                {/* The staff member's own wallet is shown in the welcome banner */}
               </div>
 
               <div className="flex flex-col gap-6">

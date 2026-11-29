@@ -3,6 +3,7 @@ import pool from '../db.js';
 import jwt from 'jsonwebtoken';
 import { io } from '../server.js';
 import { logActivity } from "../utils/activityLogger.js";
+import { negativeWallets } from "../utils/walletWarnings.js";
 import { triggerNotification } from '../utils/communication/notificationEngine.js';
 import crypto from 'crypto';
 import axios from "axios";
@@ -13,6 +14,7 @@ import { aadhaarColumns } from '../utils/aadhaar.js';
 import { todayIST, istParts } from '../utils/dates.js';
 import { lockServiceTask, completeServiceTask, afterServiceTaskCompleted } from '../services/serviceTaskLink.js';
 import { scheduleUpiMatch } from "../services/upiMatcher.js";
+import { isStaffLike, staffLimitsApply, ENTRY_MANAGERS } from "../utils/roles.js";
 
 const router = express.Router();
 
@@ -1167,6 +1169,269 @@ router.get('/categories', authenticateToken, async (req, res) => {
   }
 });
 
+/* GET /api/servicemanagement/supervisor/day?date=YYYY-MM-DD   (supervisor, admin; superadmin with ?centre_id)
+   One day's service entries for the whole centre (today by default) for the
+   supervisor's "Today's entries" page: each entry with what has been paid,
+   the charges set for that service at this centre, and a check:
+     check = 'swapped'    service charge and department fee look swapped
+                          (entered SC = usual dept AND entered dept = usual SC)
+             'sc_low'     service charge is below the usual one (more is fine:
+                          a printout with more pages costs more)
+             null         fine, or the service has no set charge (bills, transfers…)
+   plus a per-staff collection summary and day totals. */
+router.get('/supervisor/day', authenticateToken, async (req, res) => {
+  const role = req.user.role;
+  if (!['supervisor', 'admin', 'superadmin'].includes(role)) {
+    return res.status(403).json({ error: 'Access denied' });
+  }
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(req.query.date || '') ? req.query.date : todayIST();
+  const centreId = role === 'superadmin' ? Number(req.query.centre_id || req.user.centre_id) : Number(req.user.centre_id);
+  if (!centreId) return res.status(400).json({ error: 'centre_id is required' });
+
+  const client = await pool.connect();
+  try {
+    // Charge tables are optional on older databases: use the ones that exist
+    const reg = await client.query(
+      `SELECT to_regclass('public.subcategory_configurations') AS sub, to_regclass('public.service_configurations') AS svc`
+    );
+    const hasSub = !!reg.rows[0].sub;
+    const hasSvc = !!reg.rows[0].svc;
+    const confSc = ['scc.service_charge', 'sub.service_charges', hasSvc ? 'vc.service_charge' : null].filter(Boolean);
+    const confDept = ['scc.department_charge', 'sub.department_charges', hasSvc ? 'vc.department_charge' : null].filter(Boolean);
+    if (!hasSub) { confSc.shift(); confDept.shift(); }
+
+    const { rows } = await client.query(
+      `SELECT se.id, se.created_at, se.customer_name, se.phone, se.token_id, se.expiry_date,
+              se.service_charges, se.department_charges, se.total_charges, se.status, se.is_edited,
+              (to_jsonb(se) ->> 'service_wallet_id')::int AS service_wallet_id, se.category_id, se.subcategory_id,
+              se.staff_id, st.name AS staff_name,
+              s.name AS service_name, sub.name AS subcategory_name,
+              COALESCE(${confSc.join(', ')}) AS conf_sc,
+              COALESCE(${confDept.join(', ')}) AS conf_dept,
+              (SELECT wt.id FROM wallet_transactions wt
+                WHERE wt.reference_id = se.id AND wt.category = 'Department Payment'
+                  AND COALESCE(wt.is_reversal, FALSE) = FALSE
+                ORDER BY wt.id DESC LIMIT 1) AS dept_tx_id,
+              COALESCE((
+                SELECT SUM(p.amount) FROM payments p
+                WHERE p.service_entry_id = se.id AND p.status = 'received'
+                  AND COALESCE(p.is_reversal, FALSE) = FALSE
+                  AND NOT EXISTS (SELECT 1 FROM wallet_transactions wt
+                                  WHERE wt.reference_payment_id = p.id AND COALESCE(wt.is_reversal, FALSE) = TRUE)
+              ), 0) AS received
+       FROM service_entries se
+       JOIN staff st ON st.id = se.staff_id
+       LEFT JOIN services s ON s.id = se.category_id::integer
+       LEFT JOIN subcategories sub ON sub.id = se.subcategory_id::integer
+       ${hasSub ? 'LEFT JOIN subcategory_configurations scc ON scc.subcategory_id = se.subcategory_id::integer AND scc.centre_id = st.centre_id' : ''}
+       ${hasSvc ? 'LEFT JOIN service_configurations vc ON vc.service_id = se.category_id::integer AND vc.centre_id = st.centre_id' : ''}
+       WHERE st.centre_id = $1 AND se.created_at::date = $2::date
+       ORDER BY se.created_at DESC`,
+      [centreId, date]
+    );
+
+    const r2 = (n) => Math.round(Number(n || 0) * 100) / 100;
+    const ids = rows.map((e) => e.id);
+
+    // live payments of each entry, with the wallet transaction a correction works on
+    const payRes = ids.length ? await client.query(
+      `SELECT p.id, p.service_entry_id, p.wallet_id, w.name AS wallet_name, p.amount, p.created_at,
+              (SELECT wt.id FROM wallet_transactions wt
+                WHERE wt.reference_payment_id = p.id AND COALESCE(wt.is_reversal, FALSE) = FALSE
+                ORDER BY wt.id DESC LIMIT 1) AS tx_id,
+              (SELECT wt.description FROM wallet_transactions wt
+                WHERE wt.reference_payment_id = p.id AND wt.description LIKE 'Corrected:%'
+                ORDER BY wt.id DESC LIMIT 1) AS correction_desc,
+              col.name AS collected_by_name
+       FROM payments p
+       LEFT JOIN wallets w ON w.id = p.wallet_id
+       LEFT JOIN staff col ON col.id = (to_jsonb(p) ->> 'collected_by')::int
+       WHERE p.service_entry_id = ANY($1::int[]) AND p.status = 'received'
+         AND COALESCE(p.is_reversal, FALSE) = FALSE
+         AND NOT EXISTS (SELECT 1 FROM wallet_transactions wt
+                         WHERE wt.reference_payment_id = p.id AND COALESCE(wt.is_reversal, FALSE) = TRUE)
+       ORDER BY p.id`,
+      [ids]
+    ) : { rows: [] };
+    const paymentsOf = new Map();
+    for (const p of payRes.rows) {
+      const list = paymentsOf.get(p.service_entry_id) || [];
+      list.push({ id: p.id, walletId: p.wallet_id, walletName: p.wallet_name, amount: r2(p.amount), createdAt: p.created_at, txId: p.tx_id || null });
+      paymentsOf.set(p.service_entry_id, list);
+    }
+
+    // history lines per entry: { at, by, text, reason }
+    const historyOf = new Map();
+    const addHistory = (id, item) => {
+      const list = historyOf.get(id) || [];
+      list.push(item);
+      historyOf.set(id, list);
+    };
+    for (const e of rows) addHistory(e.id, { at: e.created_at, by: e.staff_name, text: 'Entry made', first: true });
+    const inr = (n) => '₹' + Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+    for (const p of payRes.rows) {
+      if (p.correction_desc) {
+        // "Corrected: <reason> (Was: ₹5.00 from Counter Cash)"
+        const m = /^Corrected: (.*) \(Was: ₹([\d.]+) from (.*)\)$/.exec(p.correction_desc) || [];
+        const moved = m[3] && p.wallet_name && m[3] !== p.wallet_name;
+        const sameAmount = m[2] !== undefined && Number(m[2]) === Number(p.amount);
+        let text = m[2] === undefined ? `Payment corrected to ${inr(p.amount)}`
+          : sameAmount && moved ? `Payment ${inr(p.amount)} moved`
+          : `Payment ${inr(m[2])} → ${inr(p.amount)}`;
+        if (moved) text += sameAmount ? ` from ${m[3]} to ${p.wallet_name}` : ` (${m[3]} → ${p.wallet_name})`;
+        addHistory(p.service_entry_id, { at: p.created_at, by: null, text, reason: m[1] || null, payCorrection: true });
+        continue;
+      }
+      addHistory(p.service_entry_id, {
+        at: p.created_at,
+        by: p.collected_by_name || null,
+        text: `${inr(p.amount)} received in ${p.wallet_name || 'a wallet'}`,
+      });
+    }
+
+    // edit history: entry saved again (audit log) or money corrected (reversal transactions)
+    const editedOf = new Map();
+    const note = (id, at, by) => {
+      const cur = editedOf.get(id);
+      if (!cur || new Date(at) > new Date(cur.at)) editedOf.set(id, { at, by: by || (cur && cur.by) || null });
+    };
+    if (ids.length) {
+      const auditRes = await client.query(
+        `SELECT a.action, a.details, a.performed_by, a.created_at, st.name AS performer_name,
+                COALESCE(substring(a.details from '^Updated service entry ID ([0-9]+)'),
+                         substring(a.details from ' [|] Entry #([0-9]+)$'))::int AS entry_id
+         FROM audit_logs a
+         LEFT JOIN staff st ON st.username = a.performed_by
+         WHERE a.action IN ('Service Entry Updated', 'Transaction Corrected') AND a.created_at >= $2::date
+           AND COALESCE(substring(a.details from '^Updated service entry ID ([0-9]+)'),
+                        substring(a.details from ' [|] Entry #([0-9]+)$'))::int = ANY($1::int[])
+         ORDER BY a.created_at`,
+        [ids, date]
+      );
+      const walletIds = new Set();
+      for (const a of auditRes.rows) {
+        const m = /\| Wallet: (\d+) → (\d+)/.exec(a.details || '');
+        if (m) { walletIds.add(Number(m[1])); walletIds.add(Number(m[2])); }
+      }
+      const walletNames = new Map();
+      if (walletIds.size) {
+        const wn = await client.query('SELECT id, name FROM wallets WHERE id = ANY($1::int[])', [[...walletIds]]);
+        for (const w of wn.rows) walletNames.set(Number(w.id), w.name);
+      }
+      const label = { 'Department Payment': 'Department fee', 'Service Payment': 'Payment', 'Service Charge': 'Service charge' };
+      for (const a of auditRes.rows) {
+        const by = a.performer_name || a.performed_by;
+        note(a.entry_id, a.created_at, by);
+        const details = String(a.details || '');
+        const reason = (/\| Reason: (.*?)(?: \| Entry #\d+)?$/.exec(details) || [])[1] || null;
+        let text;
+        if (a.action === 'Service Entry Updated') {
+          const what = (/^Updated service entry ID \d+: (.*?)(?: \| Reason: .*)?$/.exec(details) || [])[1];
+          text = what || 'Entry details saved';
+        } else {
+          const m = /\(([^)]+)\): ₹([\d.]+) → ₹([\d.]+) \| Wallet: (\d+) → (\d+)/.exec(details);
+          if (!m) continue;
+          if (m[1] === 'Service Payment') {
+            // the line is already there from the payment itself: add who did it
+            const line = (historyOf.get(a.entry_id) || []).find((h) => h.payCorrection && !h.by && Math.abs(new Date(h.at) - new Date(a.created_at)) < 60000);
+            if (line) { line.by = by; continue; }
+          }
+          const fmt = (n) => '₹' + Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+          const wFrom = walletNames.get(Number(m[4])) || 'wallet', wTo = walletNames.get(Number(m[5])) || 'wallet';
+          text = Number(m[2]) === Number(m[3]) && m[4] !== m[5]
+            ? `${label[m[1]] || m[1]} ${fmt(m[3])} moved from ${wFrom} to ${wTo}`
+            : `${label[m[1]] || m[1]} ${fmt(m[2])} → ${fmt(m[3])}${m[4] !== m[5] ? ` (${wFrom} → ${wTo})` : ''}`;
+        }
+        addHistory(a.entry_id, { at: a.created_at, by, text, reason });
+      }
+      const revRes = await client.query(
+        `SELECT reference_id, MAX(created_at) AS at FROM wallet_transactions
+         WHERE reference_id = ANY($1::int[]) AND COALESCE(is_reversal, FALSE) = TRUE
+           AND description LIKE 'Correction reversal%'
+         GROUP BY reference_id`,
+        [ids]
+      );
+      for (const r of revRes.rows) note(Number(r.reference_id), r.at, null);
+    }
+
+    const entries = rows.map((e) => {
+      const sc = r2(e.service_charges), dept = r2(e.department_charges);
+      const csc = r2(e.conf_sc), cdept = r2(e.conf_dept);
+      const total = r2(e.total_charges), received = r2(e.received);
+      let check = null;
+      if (csc > 0 && cdept > 0 && csc !== cdept && sc === cdept && dept === csc) check = 'swapped';
+      else if (csc > 0 && sc < csc) check = 'sc_low';
+      return {
+        id: e.id,
+        createdAt: e.created_at,
+        customerName: e.customer_name,
+        phone: e.phone,
+        tokenId: e.token_id,
+        expiryDate: e.expiry_date,
+        staffId: e.staff_id,
+        staffName: e.staff_name,
+        serviceName: e.service_name,
+        subcategoryName: e.subcategory_name,
+        categoryId: e.category_id,
+        subcategoryId: e.subcategory_id,
+        serviceWalletId: e.service_wallet_id,
+        status: e.status,
+        isEdited: e.is_edited,
+        edited: !!e.is_edited || editedOf.has(e.id),
+        editedAt: editedOf.get(e.id)?.at || null,
+        editedBy: editedOf.get(e.id)?.by || null,
+        payments: paymentsOf.get(e.id) || [],
+        history: (historyOf.get(e.id) || [])
+          // newest first; "Entry made" always last (its payment is saved in the same moment)
+          .sort((x, y) => (new Date(y.at) - (y.first ? 1e7 : 0)) - (new Date(x.at) - (x.first ? 1e7 : 0)))
+          .map(({ payCorrection, first, ...h }) => h), // eslint-disable-line no-unused-vars
+        serviceCharge: sc,
+        departmentCharge: dept,
+        totalCharge: total,
+        received,
+        pending: Math.max(r2(total - received), 0),
+        usualServiceCharge: csc || null,
+        usualDepartmentCharge: cdept || null,
+        deptTxId: e.dept_tx_id || null, // the live department debit (corrected when the department fee changes)
+        check,
+      };
+    });
+
+    const byStaff = new Map();
+    for (const e of entries) {
+      const s = byStaff.get(e.staffId) || { staffId: e.staffId, staffName: e.staffName, entries: 0, serviceCharge: 0, departmentCharge: 0, total: 0, collected: 0, pending: 0, checks: 0, swapped: 0 };
+      s.entries += 1;
+      s.serviceCharge = r2(s.serviceCharge + e.serviceCharge);
+      s.departmentCharge = r2(s.departmentCharge + e.departmentCharge);
+      s.total = r2(s.total + e.totalCharge);
+      s.collected = r2(s.collected + Math.min(e.received, e.totalCharge));
+      s.pending = r2(s.pending + e.pending);
+      if (e.check) s.checks += 1;
+      if (e.check === 'swapped') s.swapped += 1;
+      byStaff.set(e.staffId, s);
+    }
+    const staff = [...byStaff.values()].sort((a, b) => b.total - a.total);
+    const totals = staff.reduce((t, s) => ({
+      entries: t.entries + s.entries,
+      serviceCharge: r2(t.serviceCharge + s.serviceCharge),
+      departmentCharge: r2(t.departmentCharge + s.departmentCharge),
+      total: r2(t.total + s.total),
+      collected: r2(t.collected + s.collected),
+      pending: r2(t.pending + s.pending),
+      checks: t.checks + s.checks,
+    }), { entries: 0, serviceCharge: 0, departmentCharge: 0, total: 0, collected: 0, pending: 0, checks: 0 });
+
+    // the check is "off" only when none of the day's entries has a usual charge to compare with
+    const chargeCheck = entries.length === 0 || entries.some((e) => e.usualServiceCharge !== null);
+    res.json({ date, centreId, totals, staff, entries, chargeCheck });
+  } catch (err) {
+    console.error('Supervisor day error:', err);
+    res.status(500).json({ error: 'Failed to load the day\'s entries' });
+  } finally {
+    client.release();
+  }
+});
+
 // GET /api/servicemanagement/entries
 router.get('/entries', authenticateToken, async (req, res) => {
   const { today, staff_id, limit, startDate, endDate } = req.query; 
@@ -1210,7 +1475,7 @@ router.get('/entries', authenticateToken, async (req, res) => {
     }
 
     // 1. Staff can ONLY ever see their own entries (highest security)
-    if (req.user.role === 'staff') {
+    if (isStaffLike(req.user.role)) {
       conditions.push(`se.staff_id = $${values.length + 1}`);
       values.push(parseInt(req.user.id));
     } 
@@ -1832,13 +2097,39 @@ router.post('/entry', authenticateToken, async (req, res) => {
 // ============================================================================
 // 🔥 POST /api/servicemanagement/entry/bulk (WATERFALL CART CHECKOUT)
 // ============================================================================
+/* Whose entry is this? Normally the person saving it. An admin, superadmin or
+   supervisor may save it for another active staff member of their centre
+   (evening accounts, when that staff member isn't there): the entry, its
+   charges and payments, and the application all go to that staff member.
+   Returns { staffId, onBehalf, staffName }. */
+async function resolveEntryStaff(client, user, requestedStaffId) {
+  const me = parseInt(user.id, 10);
+  const target = requestedStaffId ? parseInt(requestedStaffId, 10) : me;
+  if (Number.isNaN(target)) throw httpErr(400, 'staffId must be valid');
+  if (target === me) return { staffId: me, onBehalf: false, staffName: null };
+
+  if (!ENTRY_MANAGERS.includes(String(user.role).toLowerCase())) {
+    throw httpErr(403, 'You can only add service entries for yourself');
+  }
+  const { rows } = await client.query(
+    `SELECT id, name, centre_id, LOWER(COALESCE(status, 'active')) AS status FROM staff WHERE id = $1`,
+    [target]
+  );
+  if (!rows.length) throw httpErr(400, 'That staff member was not found');
+  if (rows[0].status !== 'active') throw httpErr(400, `${rows[0].name} is not active`);
+  if (user.role !== 'superadmin' && Number(rows[0].centre_id) !== Number(user.centre_id)) {
+    throw httpErr(403, 'That staff member belongs to another centre');
+  }
+  return { staffId: target, onBehalf: true, staffName: rows[0].name };
+}
+
 router.post('/entry/bulk', authenticateToken, async (req, res) => {
   const {
     tokenId,
     customerServiceId,
     customerName,
     phone,
-    staffId,
+    staffId: requestedStaffId,
     services,
     payments,
     serviceTaskId
@@ -1850,9 +2141,15 @@ router.post('/entry/bulk', authenticateToken, async (req, res) => {
 
   const client = await pool.connect();
   let completedServiceTask = null;
+  let onBehalf = null;
 
   try {
     await client.query('BEGIN');
+
+    // Whose entry: the saver, or the staff member an admin/supervisor picked
+    const entryStaff = await resolveEntryStaff(client, req.user, requestedStaffId);
+    const staffId = entryStaff.staffId;
+    if (entryStaff.onBehalf) onBehalf = entryStaff;
 
     // 0. Service task: check it before any money moves (locked until COMMIT)
     const serviceTask = serviceTaskId ? await lockServiceTask(client, serviceTaskId, req.user) : null;
@@ -1975,7 +2272,7 @@ router.post('/entry/bulk', authenticateToken, async (req, res) => {
       await client.query(`
         INSERT INTO service_tracking (service_entry_id, assigned_to, status, current_step, progress, updated_at)
         VALUES ($1, $2, 'pending', 'Application Received', 0, NOW())
-      `, [newEntryId, req.user.id]);
+      `, [newEntryId, staffId]);
 
       // Fetch Service Name for Logging
       const serviceName = serviceNameById.get(Number(svc.categoryId)) || 'Service';
@@ -2071,11 +2368,46 @@ router.post('/entry/bulk', authenticateToken, async (req, res) => {
 
     if (completedServiceTask) await afterServiceTaskCompleted(completedServiceTask, req.user);
 
+    if (onBehalf) {
+      try {
+        const who = await pool.query('SELECT name FROM staff WHERE id = $1', [req.user.id]);
+        const byName = who.rows[0]?.name || 'Someone';
+        const what = `${results.length} service${results.length === 1 ? '' : 's'} for ${customerName}`;
+        await logActivity({
+          centre_id: req.user.centre_id, related_type: 'service_entry', related_id: results[0]?.serviceEntryId,
+          action: 'Entry Added For Staff',
+          description: `${byName} added ${what} on behalf of ${onBehalf.staffName}`,
+          performed_by: req.user.id, performed_by_role: req.user.role
+        });
+        await notificationService.createBulkNotifications({
+          recipientStaffIds: [onBehalf.staffId],
+          senderStaffId: req.user.id,
+          relatedEntityType: 'service_entry',
+          relatedEntityId: results[0]?.serviceEntryId,
+          type: 'service_entry',
+          category: 'work',
+          title: '📝 Service added for you',
+          message: `${byName} added ${what} under your name.`,
+          priority: 'normal',
+          metadata: { 'Customer': customerName, 'Services': String(results.length) }
+        });
+      } catch (e) {
+        console.error('Non-fatal: on-behalf entry log/notification failed', e);
+      }
+    }
+
+    // Wallets this save left below zero (saved anyway: the money has already moved)
+    const walletWarnings = await negativeWallets(client, [
+      ...(payments || []).map((p) => p.wallet),
+      ...(services || []).map((svc) => svc.serviceWalletId),
+    ]).catch(() => []);
+
     // Return the array of created services back to React!
     res.status(201).json({
       message: 'Bulk services created successfully',
       createdServices: results,
-      serviceTask: completedServiceTask
+      serviceTask: completedServiceTask,
+      walletWarnings,
     });
 
   } catch (err) {
@@ -2139,7 +2471,8 @@ router.put('/entry/:id', authenticateToken, async (req, res) => {
     if (subcategoryId !== undefined && parseInt(subcategoryId) !== parseInt(existingEntry.subcategory_id)) isFinancialEdit = true;
 
     // Block if they are trying to do a financial edit but have already used their 1 allowed edit
-    if (req.user.role === 'staff' && isFinancialEdit && existingEntry.is_edited) {
+    const limited = staffLimitsApply(req.user, existingEntry.staff_id);
+    if (limited && isFinancialEdit && existingEntry.is_edited) {
       await client.query('ROLLBACK');
       return res.status(403).json({ error: 'You have already used your one-time edit for financial details. You can only edit name, phone, and expiry dates.' });
     }
@@ -2201,6 +2534,11 @@ router.put('/entry/:id', authenticateToken, async (req, res) => {
     }
 
     let finalStaffId = existingEntry.staff_id;
+    // Moving an entry to another staff member: admin, superadmin or supervisor only
+    if (staffId && parseInt(staffId) !== Number(existingEntry.staff_id) && !ENTRY_MANAGERS.includes(req.user.role)) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ error: 'Only an admin or supervisor can move an entry to another staff member' });
+    }
     if (staffId) {
       const staffResult = await client.query('SELECT id, centre_id FROM staff WHERE id = $1', [parseInt(staffId)]);
       if (staffResult.rows.length === 0) {
@@ -2237,7 +2575,7 @@ router.put('/entry/:id', authenticateToken, async (req, res) => {
     updateFields.push(`updated_at = CURRENT_TIMESTAMP`);
     
     // Only lock the entry if they actually changed financial data
-    if (req.user.role === 'staff' && isFinancialEdit && !existingEntry.is_edited) {
+    if (limited && isFinancialEdit && !existingEntry.is_edited) {
       updateFields.push(`is_edited = true`);
     }
     
@@ -2310,7 +2648,20 @@ router.put('/entry/:id', authenticateToken, async (req, res) => {
       }
     }
 
-    await client.query(`INSERT INTO audit_logs (action, performed_by, details, centre_id, created_at) VALUES ($1, $2, $3, $4, NOW())`, ['Service Entry Updated', req.user.username, `Updated service entry ID ${id}`, centreId]);
+    // What changed, for the entry's history ("Service charge ₹5 → ₹100; Phone … | Reason: …")
+    const money = (n) => `₹${Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+    const diffs = [];
+    const was = existingEntry, now = updatedEntry;
+    if (String(was.customer_name || '') !== String(now.customer_name || '')) diffs.push(`Customer ${was.customer_name || '-'} → ${now.customer_name || '-'}`);
+    if (String(was.phone || '') !== String(now.phone || '')) diffs.push(`Phone ${was.phone || '-'} → ${now.phone || '-'}`);
+    if (Number(was.service_charges) !== Number(now.service_charges)) diffs.push(`Service charge ${money(was.service_charges)} → ${money(now.service_charges)}`);
+    if (Number(was.department_charges) !== Number(now.department_charges)) diffs.push(`Department ${money(was.department_charges)} → ${money(now.department_charges)}`);
+    if (String(was.category_id) !== String(now.category_id) || String(was.subcategory_id) !== String(now.subcategory_id)) diffs.push('Service changed');
+    if (String(was.status || '') !== String(now.status || '')) diffs.push(`Status ${was.status || '-'} → ${now.status || '-'}`);
+    if (Number(was.staff_id) !== Number(now.staff_id)) diffs.push('Staff member changed');
+    const editReason = String(req.body.reason || '').trim().slice(0, 300);
+    const editDetails = `Updated service entry ID ${id}${diffs.length ? `: ${diffs.join('; ')}` : ''}${editReason ? ` | Reason: ${editReason}` : ''}`;
+    await client.query(`INSERT INTO audit_logs (action, performed_by, details, centre_id, created_at) VALUES ($1, $2, $3, $4, NOW())`, ['Service Entry Updated', req.user.username, editDetails, centreId]);
 
     const paymentsResult = await client.query(`
       SELECT DISTINCT ON (p.correction_group_id) p.id, p.wallet_id, p.amount, p.status, w.name AS wallet_name, w.wallet_type
@@ -2398,7 +2749,7 @@ router.delete('/entry/:id/force', authenticateToken, async (req, res) => {
 
     // 1. Fetch entry to check permissions
     const entryRes = await client.query(`
-      SELECT se.id, se.token_id, se.customer_name, st.centre_id
+      SELECT se.id, se.token_id, se.customer_name, se.staff_id, st.centre_id
       FROM service_entries se
       LEFT JOIN staff st ON se.staff_id = st.id
       WHERE se.id = $1
@@ -2411,15 +2762,26 @@ router.delete('/entry/:id/force', authenticateToken, async (req, res) => {
 
     const entry = entryRes.rows[0];
 
-    // 2. Security Check: Only Admins/Superadmins can force delete
-    if (req.user.role === 'staff') {
+    // 2. Security Check: admins/superadmins, and supervisors for other staff's
+    //    entries in their centre (with a reason, kept in the audit log)
+    const isSupervisor = req.user.role === 'supervisor';
+    const deleteReason = String(req.body?.reason || '').trim();
+    if (!['admin', 'superadmin', 'supervisor'].includes(req.user.role)) {
        await client.query('ROLLBACK');
-       return res.status(403).json({ 
-         error: 'Staff are not authorized to hard-delete entries. Please contact an admin.' 
+       return res.status(403).json({
+         error: 'Staff are not authorized to hard-delete entries. Please contact an admin.'
        });
     }
+    if (isSupervisor && Number(entry.staff_id) === Number(req.user.id)) {
+       await client.query('ROLLBACK');
+       return res.status(403).json({ error: 'Your own entries are deleted by the admin' });
+    }
+    if (isSupervisor && deleteReason.length < 5) {
+       await client.query('ROLLBACK');
+       return res.status(400).json({ error: 'Give a reason (at least 5 characters)' });
+    }
 
-    if (req.user.role === 'admin' && entry.centre_id !== req.user.centre_id) {
+    if ((req.user.role === 'admin' || isSupervisor) && entry.centre_id !== req.user.centre_id) {
        await client.query('ROLLBACK');
        return res.status(403).json({ error: 'Unauthorized to delete this entry' });
     }
@@ -2521,7 +2883,7 @@ router.delete('/entry/:id/force', authenticateToken, async (req, res) => {
     `, [
       'Deep Delete Executed',
       req.user.username,
-      `Deep deleted service entry #${id} (${entry.customer_name || 'Unknown'}). Reverted ${txRes.rows.length} financial transactions.`,
+      `Deep deleted service entry #${id} (${entry.customer_name || 'Unknown'}). Reverted ${txRes.rows.length} financial transactions.${deleteReason ? ` Reason (${req.user.role}): ${deleteReason.slice(0, 300)}` : ''}`,
       entry.centre_id
     ]);
 
@@ -2592,7 +2954,12 @@ router.get('/transactions/:id/correction-status', authenticateToken, async (req,
     );
     const correctionCount = parseInt(countRes.rows[0].correction_count);
     const correctionsUsed = correctionCount - 1;
-    const canCorrect = req.user.role === 'staff' ? correctionsUsed < 2 : true;
+    let ownerId = null;
+    if (tx.reference_id) {
+      const ownerRes = await client.query('SELECT staff_id FROM service_entries WHERE id = $1', [tx.reference_id]);
+      ownerId = ownerRes.rows[0]?.staff_id ?? null;
+    }
+    const canCorrect = staffLimitsApply(req.user, ownerId) ? correctionsUsed < 2 : true;
     
     res.json({ transaction_id: tx.id, correction_group_id: groupId, total_entries: correctionCount, corrections_used: correctionsUsed, max_corrections_staff: 2, can_correct: canCorrect, role: req.user.role, category: tx.category, type: tx.type, reference_id: tx.reference_id });
   } catch (err) {
@@ -2665,10 +3032,11 @@ router.put('/transactions/:id/correct', authenticateToken, async (req, res) => {
       `SELECT wt.*, w.name as wallet_name, w.balance, w.centre_id
        FROM wallet_transactions wt
        JOIN wallets w ON wt.wallet_id = w.id
-       WHERE wt.id = $1 
-          OR wt.reference_payment_id = $1
+       WHERE wt.id = $1
+          OR ($2::boolean = FALSE AND wt.reference_payment_id = $1)
+       ORDER BY (wt.id = $1) DESC
        LIMIT 1`,
-      [transactionId]
+      [transactionId, req.body.match === 'transaction']
     );
 
     if (baseRes.rows.length === 0) {
@@ -2743,24 +3111,15 @@ router.put('/transactions/:id/correct', authenticateToken, async (req, res) => {
         [finalWalletId]
       );
       if (newWalletRes.rows.length === 0) throw new Error('New wallet not found');
-    }
-
-    // 🔥 BALANCE CHECK
-    const reverseType = original.type === 'credit' ? 'debit' : 'credit';
-
-    if (original.type === 'credit' && parseFloat(original.balance) < parseFloat(original.amount)) {
-      throw new Error(`Insufficient balance to reverse`);
-    }
-
-    if (original.type === 'debit') {
-      const walletRes = await client.query(
-        `SELECT balance FROM wallets WHERE id = $1`,
-        [finalWalletId]
-      );
-      if (parseFloat(walletRes.rows[0].balance) < finalAmount) {
-        throw new Error(`Insufficient balance in wallet`);
+      if (user.role !== 'superadmin' && Number(newWalletRes.rows[0].centre_id) !== Number(original.centre_id)) {
+        throw new Error('That wallet belongs to another centre');
       }
     }
+
+    // No balance refusal: like a new entry, a correction may take a wallet below
+    // zero (the books often lag the real account). The reply says which wallets
+    // ended below zero; the supervisor is alerted and the evening close asks why.
+    const reverseType = original.type === 'credit' ? 'debit' : 'credit';
 
     const correctionGroupId = original.correction_group_id || crypto.randomUUID();
 
@@ -2776,8 +3135,8 @@ router.put('/transactions/:id/correct', authenticateToken, async (req, res) => {
       }
     }
 
-    // 🔥 STAFF LIMIT
-    if (user.role === 'staff') {
+    // 🔥 STAFF LIMIT (a supervisor correcting someone else's entry acts for the centre)
+    if (staffLimitsApply(user, trueStaffId)) {
       const countRes = await client.query(
         `SELECT COUNT(*) FROM wallet_transactions 
          WHERE correction_group_id = $1 
@@ -2956,7 +3315,7 @@ router.put('/transactions/:id/correct', authenticateToken, async (req, res) => {
     }
 
     // Audit logging
-    const auditDetails = `Corrected txn #${original.id} (${original.category}): ₹${parseFloat(original.amount).toFixed(2)} → ₹${finalAmount.toFixed(2)} | Wallet: ${original.wallet_id} → ${finalWalletId} | Reason: ${reason}`;
+    const auditDetails = `Corrected txn #${original.id} (${original.category}): ₹${parseFloat(original.amount).toFixed(2)} → ₹${finalAmount.toFixed(2)} | Wallet: ${original.wallet_id} → ${finalWalletId} | Reason: ${reason}${original.reference_id ? ` | Entry #${original.reference_id}` : ''}`;
     
     await client.query(
       `INSERT INTO audit_logs (action, performed_by, details, centre_id, created_at) 
@@ -2979,11 +3338,13 @@ router.put('/transactions/:id/correct', authenticateToken, async (req, res) => {
 
     console.log(`✅ Correction successful. New transaction ID: ${newTx.rows[0].id}`);
 
+    const walletWarnings = await negativeWallets(client, [original.wallet_id, finalWalletId]).catch(() => []);
     res.json({
       success: true,
       message: 'Transaction corrected successfully',
       new_transaction_id: newTx.rows[0].id,
-      correction_group_id: correctionGroupId
+      correction_group_id: correctionGroupId,
+      walletWarnings,
     });
 
   } catch (err) {
@@ -3600,7 +3961,7 @@ router.get('/staff/campaign-tokens', authenticateToken, async (req, res) => {
   
   try {
     // Only staff and admin/superadmin can access
-    if (req.user.role !== 'staff' && req.user.role !== 'admin' && req.user.role !== 'superadmin') {
+    if (!isStaffLike(req.user.role) && req.user.role !== 'admin' && req.user.role !== 'superadmin') {
       return res.status(403).json({ error: 'Access denied' });
     }
 
@@ -3701,10 +4062,13 @@ router.get('/staff', authenticateToken, async (req, res) => {
   const { centre_id } = req.query;
 
   try {
+    // Salary and personal details only for admin/superadmin: staff and supervisors
+    // use this list for names (pickers, notes, tokens, Service Logs)
+    const fullDetails = ['admin', 'superadmin'].includes(req.user.role);
     let query = `
       SELECT id, username, name, role, department, email, phone,
              status, join_date, photo, employee_id, employment_type,
-             reports_to, salary, dob, gender, emergency_contact, emergency_relationship
+             reports_to${fullDetails ? ', salary, dob, gender, emergency_contact, emergency_relationship' : ''}
       FROM staff
     `;
     const values = [];
@@ -4052,7 +4416,7 @@ router.put('/tokens/:tokenId/cancel', authenticateToken, async (req, res) => {
     let isAuthorised = false;
     if (user.role === 'superadmin') isAuthorised = true;
     else if (user.role === 'admin' && centreId === user.centre_id) isAuthorised = true;
-    else if (user.role === 'staff' && centreId === user.centre_id) isAuthorised = true;
+    else if (isStaffLike(user.role) && centreId === user.centre_id) isAuthorised = true;
 
     if (!isAuthorised) {
       return res.status(403).json({ error: 'Not authorised to cancel this token' });
@@ -4493,12 +4857,16 @@ router.get("/pending-payments", authenticateToken, async (req, res) => {
     let values = [];
     let idx = 1;
 
-    if (role === "staff") {
+    // ?scope=centre: a supervisor's Accounts view lists the whole centre;
+    // their own Pending Payments page (no scope) still lists only theirs
+    const centreWide = role === "supervisor" && req.query.scope === "centre";
+
+    if (isStaffLike(role) && !centreWide) {
       conditions.push(`se.staff_id = $${idx++}`);
       values.push(userId);
     }
 
-    if (role === "admin" || role === "superadmin") {
+    if (role === "admin" || role === "superadmin" || centreWide) {
       conditions.push(`st.centre_id = $${idx++}`);
       values.push(CentreId);
     }
@@ -4623,7 +4991,7 @@ router.post("/pending-payments/:id/receive-payment", authenticateToken, async (r
 
     // lock the entry: a double tap waits here, then finds nothing pending
     const serviceRes = await client.query(
-      `SELECT se.id, se.total_charges, st.centre_id
+      `SELECT se.id, se.total_charges, se.staff_id, st.centre_id
        FROM service_entries se
        JOIN staff st ON st.id = se.staff_id
        WHERE se.id = $1
@@ -4631,6 +4999,11 @@ router.post("/pending-payments/:id/receive-payment", authenticateToken, async (r
       [serviceEntryId]
     );
     if (serviceRes.rows.length === 0) throw httpErr(404, "Service entry not found");
+    // Staff collect only their own customers' payments; admin, superadmin and
+    // supervisor collect any in their centre (the money still counts for that staff member)
+    if (req.user.role === "staff" && Number(serviceRes.rows[0].staff_id) !== Number(req.user.id)) {
+      throw httpErr(403, "You can only collect payments for your own service entries");
+    }
 
     const entryCentreId = serviceRes.rows[0].centre_id;
     if (req.user.role !== "superadmin" && Number(entryCentreId) !== Number(req.user.centre_id)) {
@@ -4688,11 +5061,30 @@ router.post("/pending-payments/:id/receive-payment", authenticateToken, async (r
 
     const serviceEntry = serviceEntryResult.rows[0];
     const resolvedTeamId = serviceEntry.team_id;
+    // The money counts for the staff member who did the service, whoever collects it
+    const ownerStaffId = serviceEntry.staff_id || req.user.id;
+    const collectedForOther = Number(ownerStaffId) !== Number(req.user.id);
+    let collectorName = null;
+    if (collectedForOther) {
+      const c = await client.query("SELECT name FROM staff WHERE id = $1", [req.user.id]);
+      collectorName = c.rows[0]?.name || null;
+    }
 
     await client.query(
       `UPDATE payments SET original_payment_id = $1 WHERE id = $1`,
       [paymentId]
     );
+
+    // Who collected it (payments.collected_by, migration 2026-11-26). Inside a
+    // savepoint so a database without that column yet still saves the payment.
+    await client.query("SAVEPOINT collected_by");
+    try {
+      await client.query("UPDATE payments SET collected_by = $1 WHERE id = $2", [req.user.id, paymentId]);
+      await client.query("RELEASE SAVEPOINT collected_by");
+    } catch (e) {
+      await client.query("ROLLBACK TO SAVEPOINT collected_by");
+      console.warn("payments.collected_by not saved (run migrations/2026-11-26-payment-collected-by.sql):", e.message);
+    }
 
     await client.query(
       `UPDATE wallets SET balance = balance + $1 WHERE id = $2`,
@@ -4719,9 +5111,9 @@ router.post("/pending-payments/:id/receive-payment", authenticateToken, async (r
       `,
       [
         wallet_id,
-        req.user.id,
+        ownerStaffId,
         amount,
-        `Pending payment collected for service #${serviceEntryId}`,
+        `Pending payment collected for service #${serviceEntryId}${collectorName ? ` (collected by ${collectorName})` : ""}`,
         serviceEntryId,
         groupId,
         paymentId,
@@ -4772,12 +5164,16 @@ router.post("/pending-payments/:id/receive-payment", authenticateToken, async (r
 
     // 🔥 NOTIFICATION ENGINE TRIGGER (Notify Admins of collected payment)
     try {
-      // Find all admins for this centre to notify them of the collected revenue
+      // Admins and supervisors of this centre, plus the staff member whose
+      // customer paid; never the person who collected it
       const adminsRes = await client.query(
-        `SELECT id FROM staff WHERE centre_id = $1 AND role IN ('admin', 'superadmin')`,
+        `SELECT id FROM staff
+         WHERE centre_id = $1 AND role IN ('admin', 'superadmin', 'supervisor')
+           AND LOWER(COALESCE(status, 'active')) = 'active'`,
         [serviceEntry.centre_id] // Uses the centre_id we grabbed earlier
       );
-      const adminIds = adminsRes.rows.map(r => r.id);
+      const adminIds = [...new Set([...adminsRes.rows.map(r => r.id), Number(ownerStaffId)])]
+        .filter((id) => Number(id) !== Number(req.user.id));
 
       // Only notify if someone other than the admin is collecting it, or if you just want general alerts
       if (adminIds.length > 0) {
@@ -4844,8 +5240,8 @@ router.get("/payment-receipt/:paymentId", authenticateToken, async (req, res) =>
         se.total_charges AS total_bill,
         s.name AS service_name,
         w.name AS wallet_name,
-        st.name AS collected_by_name,
-        st.role AS collected_by_role,
+        COALESCE(cb.name, st.name) AS collected_by_name,
+        COALESCE(cb.role, st.role) AS collected_by_role,
         COALESCE(
           (
             SELECT SUM(amount) 
@@ -4862,6 +5258,8 @@ router.get("/payment-receipt/:paymentId", authenticateToken, async (req, res) =>
       LEFT JOIN wallets w ON p.wallet_id = w.id
       LEFT JOIN wallet_transactions wt ON wt.reference_payment_id = p.id AND wt.type = 'credit'
       LEFT JOIN staff st ON wt.staff_id = st.id
+      -- collected_by read through to_jsonb so this works before its migration has run
+      LEFT JOIN staff cb ON cb.id = (to_jsonb(p) ->> 'collected_by')::int
       WHERE p.id = $1
       LIMIT 1
     `;
@@ -4918,22 +5316,23 @@ router.get("/pending-payments/history", authenticateToken, async (req, res) => {
         return res.status(400).json({ error: "centreId is required for superadmin" });
       }
       CentreId = Number(queryCentreId);
-    } else if (role === "admin") {
+    } else if (role === "admin" || (role === "supervisor" && req.query.scope === "centre")) {
       CentreId = userCentreId;
     } else {
       CentreId = null;
     }
+    const centreWide = role === "supervisor" && req.query.scope === "centre";
 
     let conditions = [];
     let values = [];
     let idx = 1;
 
-    if (role === "staff") {
+    if (isStaffLike(role) && !centreWide) {
       conditions.push(`se.staff_id = $${idx++}`);
       values.push(userId);
     }
 
-    if (role === "admin" || role === "superadmin") {
+    if (role === "admin" || role === "superadmin" || centreWide) {
       conditions.push(`st.centre_id = $${idx++}`);
       values.push(CentreId);
     }
@@ -5081,7 +5480,7 @@ router.post("/pending-payments/:id/send-whatsapp",
 
       // Staff → only own entries
       if (
-        req.user.role === "staff" &&
+        isStaffLike(req.user.role) &&
         Number(access.staff_id) !== Number(req.user.id)
       ) {
         return res.status(403).json({

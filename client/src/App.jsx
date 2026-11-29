@@ -16,7 +16,10 @@ import PlatformLogin from "./pages/platform/PlatformLogin";
 import PlatformAdmin from "./pages/platform/PlatformAdmin";
 import AdminDashboard from "./pages/AdminDashboard";
 import StaffDashboard from "./pages/StaffDashboard";
+import SupervisorAccounts from "./pages/supervisor/SupervisorAccounts";
+import SupervisorEntries from "./pages/supervisor/SupervisorEntries";
 import SupervisorDashboard from "./pages/SupervisorDashboard";
+import SupervisorWorkStrip from "./components/SupervisorWorkStrip";
 import SuperadminDashboard from "./pages/SuperadminDashboard";
 import CalendarPage from "./pages/CalendarPage";
 import StaffManagement from "./pages/admin/StaffManagement";
@@ -352,12 +355,20 @@ const App = () => {
             <Route path="superadmin" element={<ProtectedRoute allowedRoles={["superadmin"]}><SuperadminDashboard /></ProtectedRoute>} />
             <Route path="admin" element={<ProtectedRoute allowedRoles={["admin"]}><AdminDashboard /></ProtectedRoute>} />
             <Route path="staff" element={<ProtectedRoute allowedRoles={["staff"]}><StaffDashboard /></ProtectedRoute>} />
+            {/* Supervisor home: centre accounts first, then their own work */}
             <Route path="supervisor" element={<ProtectedRoute allowedRoles={["supervisor"]}><SupervisorDashboard /></ProtectedRoute>} />
+            <Route path="supervisor/accounts" element={<ProtectedRoute allowedRoles={["supervisor"]}><SupervisorAccounts /></ProtectedRoute>} />
+            {/* The supervisor's own staff dashboard (token queue, online work, punch in) */}
+            <Route path="supervisor/mywork" element={<ProtectedRoute allowedRoles={["supervisor"]}><StaffDashboard bannerSlot={<SupervisorWorkStrip />} /></ProtectedRoute>} />
+            <Route path="supervisor/expenses" element={<ProtectedRoute allowedRoles={["supervisor"]}><AdminExpenseManagement /></ProtectedRoute>} />
+            <Route path="supervisor/settings" element={<ProtectedRoute allowedRoles={["supervisor"]}><AdminSettings /></ProtectedRoute>} />
+            {/* The day's entries for the whole centre, with the staff collection summary and charge checks (replaces Service Logs) */}
+            <Route path="supervisor/entries" element={<ProtectedRoute allowedRoles={["supervisor"]}><SupervisorEntries /></ProtectedRoute>} />
 
             {/* Unified My Profile route for staff, admin, superadmin */}
             <Route
               path="my-profile"
-              element={<ProtectedRoute allowedRoles={["staff", "admin", "superadmin"]}><MyProfile /></ProtectedRoute>}
+              element={<ProtectedRoute allowedRoles={["staff", "supervisor", "admin", "superadmin"]}><MyProfile /></ProtectedRoute>}
             />
 
             <Route
@@ -566,7 +577,7 @@ const App = () => {
             />
             <Route
               path="staff/leads"
-              element={<ProtectedRoute allowedRoles={["staff"]}><Leads /></ProtectedRoute>}
+              element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><Leads /></ProtectedRoute>}
             />
             <Route
               path="staff/service_checklist"
@@ -574,11 +585,11 @@ const App = () => {
             />
             <Route
               path="staff/token/:tokenId/service"
-              element={<ProtectedRoute allowedRoles={["staff"]}><ServiceEntry /></ProtectedRoute>}
+              element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><ServiceEntry /></ProtectedRoute>}
             />
             <Route
               path="staff/online-service/:customerServiceId"
-              element={<ProtectedRoute allowedRoles={["staff"]}><ServiceEntry /></ProtectedRoute>}
+              element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><ServiceEntry /></ProtectedRoute>}
             />
             <Route
               path="staff/all-entries"

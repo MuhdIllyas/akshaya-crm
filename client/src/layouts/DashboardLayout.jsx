@@ -10,6 +10,7 @@ import { toast } from 'react-toastify';
 import { customerAuthHeaders } from '@/tenancy/centres';
 import useLiveOtps from '@/hooks/useLiveOtps';
 import useUpiCreditAlerts from '@/hooks/useUpiCreditAlerts';
+import useMyQueue from '@/hooks/useMyQueue';
 import UpiChip from '@/components/upi/UpiChip';
 import { copyOtp, otpTimeLeft } from '@/utils/otpAlert';
 import { FiCopy } from 'react-icons/fi';
@@ -27,6 +28,9 @@ const DashboardLayout = () => {
   const isCollapsed = collapsedPref && isDesktop;
   const [activePath, setActivePath] = useState(window.location.pathname);
   const location = useLocation();
+  // Keep the highlighted menu item in step with the page, also when it changes
+  // without a menu click (dashboard links, the queue chip, redirects)
+  useEffect(() => { setActivePath(location.pathname); }, [location.pathname]);
   const navigate = useNavigate();
 
   // Top bar "jump to page" box (Ctrl/Cmd + K focuses it)
@@ -382,12 +386,31 @@ const DashboardLayout = () => {
       { path: "/dashboard/staff/track_service", label: "Track Service", icon: TrackServiceIcon },
       { path: "/dashboard/staff/customers", label: "Customers Profile", icon: CustomersIcon }
     ],
+    // Staff work + the centre's accounts and the settings the accounts need.
     supervisor: [
-      { path: "/dashboard/supervisor", label: "Team Overview", icon: DashboardIcon },
-      { path: "/dashboard/supervisor/team", label: "My Team", icon: TeamIcon },
-      { path: "/dashboard/supervisor/approvals", label: "Approvals", icon: ApprovalIcon },
-      { path: "/dashboard/supervisor/reports", label: "Reports", icon: ReportsIcon },
-      { path: "/dashboard/supervisor/analytics", label: "Analytics", icon: AnalyticsIcon }
+      { path: "/dashboard/supervisor", label: "Dashboard", icon: DashboardIcon },
+      { path: "/dashboard/supervisor/accounts", label: "Accounts", icon: ReportsIcon },
+      { path: "/dashboard/supervisor/expenses", label: "Expense Approvals", icon: ExpenseManagementIcon },
+      { path: "/dashboard/supervisor/entries", label: "Today's Entries", icon: ServiceLogsIcon },
+      { path: "/dashboard/supervisor/mywork", label: "My Work", icon: TasksIcon },
+      { path: "/dashboard/staff/calendar", label: "Calendar", icon: CalendarIcon },
+      { path: "/dashboard/staff/tasks", label: "My Tasks", icon: TasksIcon },
+      { path: "/dashboard/staff/notes", label: "Notes", icon: NotesIconWithBadge },
+      { path: "/dashboard/staff/performance", label: "Performance", icon: ChartIcon },
+      { path: "/dashboard/staff/attendance", label: "Salary & Attendance", icon: SalaryAttendanceIcon },
+      { path: "/dashboard/staff/service_entry", label: "Service Entry", icon: ServiceEntryIcon },
+      { path: "/dashboard/staff/leads", label: "Leads", icon: LeadsIconWithBadge },
+      { path: "/dashboard/staff/expense_entry", label: "Expense Entry", icon: ExpenseEntryIcon },
+      { path: "/dashboard/staff/pending_payments", label: "Pending Payments", icon: PendingPaymentIcon },
+      { path: "/dashboard/staff/notifications", label: "Notifications", icon: NotificationsIconWithBadge }, 
+      { path: "/dashboard/staff/teams", label: "My Team", icon: TeamIcon },
+      { path: "/dashboard/staff/messenger", label: "Messenger", icon: MessengerIconWithBadge },
+      { path: "/dashboard/staff/operationshub", label: "Knowledge Hub", icon: KnowledgeHubIcon },
+      { path: "/dashboard/staff/token", label: "Token Generator", icon: TokenGeneratorIcon },
+      { path: "/dashboard/staff/campaigns", label: "Campaigns", icon: CampaignIcon },
+      { path: "/dashboard/staff/track_service", label: "Track Service", icon: TrackServiceIcon },
+      { path: "/dashboard/staff/customers", label: "Customers Profile", icon: CustomersIcon },
+      { path: "/dashboard/supervisor/settings", label: "Settings", icon: SettingsIcon }
     ],
     customer: [
       { path: "/customer/dashboard", label: "Home", icon: DashboardIcon },
@@ -433,11 +456,18 @@ const DashboardLayout = () => {
     "Reports": "Insights", "Analytics": "Insights",
     "Settings": "System", "Profile": "System"
   };
-  const sectionOrder = ["Main", "Workspace", "Operations", "People", "Money", "Insights", "System"];
+  // Supervisor: the centre's accounts pages come first, then their own work
+  const isSupervisor = role === "supervisor";
+  const sectionFor = (label) => {
+    if (isSupervisor && ["Dashboard", "Accounts", "Expense Approvals", "Today's Entries"].includes(label)) return "Centre";
+    if (isSupervisor && label === "My Work") return "My work";
+    return sectionByLabel[label] || "Main";
+  };
+  const sectionOrder = ["Centre", "My work", "Main", "Workspace", "Operations", "People", "Money", "Insights", "System"];
   const navSections = sectionOrder
     .map((name) => ({
       name,
-      items: userNavigation.filter((item) => (sectionByLabel[item.label] || "Main") === name)
+      items: userNavigation.filter((item) => sectionFor(item.label) === name)
     }))
     .filter((section) => section.items.length > 0);
   const showSectionTitles = userNavigation.length > 6;
@@ -454,12 +484,15 @@ const DashboardLayout = () => {
   };
   const quickTokenItem = userNavigation.find((item) => item.label === "Token Generator");
   // Notification / event strip in the top bar (desktop only; not for customers or supervisors)
-  const showTicker = ["staff", "admin", "superadmin"].includes(role) && !!notificationsItem;
+  // supervisors too: they serve customers like staff, even while on the Accounts pages
+  const showTicker = ["staff", "supervisor", "admin", "superadmin"].includes(role) && !!notificationsItem;
   // OTPs from the companion phone: shown live in the top bar, never counted as unread
   const otpsPath = notificationsItem ? `${notificationsItem.path}?tab=otps` : null;
   const { otps: liveOtps } = useLiveOtps({ token, apiBase: API_BASE_URL, enabled: showTicker });
   // UPI payments caught by the companion phone: a live "₹100 received" toast
   useUpiCreditAlerts({ enabled: showTicker });
+  // Supervisor: their own waiting work, shown on every page so the accounts don't hide it
+  const { queue: myQueue, waiting: myQueueWaiting } = useMyQueue({ enabled: role === "supervisor" });
   const quickEntryItem = userNavigation.find((item) => item.label === "Service Entry");
   const userInitials = String(roleDisplayNames[role] || "U").split(" ").filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
 
@@ -471,7 +504,7 @@ const DashboardLayout = () => {
       : "";
 
   // Quick Service Entry is a pop-up (not a page): the layout owns it so "Q" works from any page (staff only)
-  const quickEnabled = role === "staff";
+  const quickEnabled = role === "staff" || role === "supervisor";
   const [quickOpen, setQuickOpen] = useState(false);
   const [quickWallets, setQuickWallets] = useState([]);
   const quickWalletsLoaded = useRef(false);
@@ -534,11 +567,11 @@ const DashboardLayout = () => {
         }`}
       >
         {/* Header Section */}
-        <div className={`rounded-2xl border border-slate-200 bg-white shadow-sm ${isCollapsed ? "p-2" : "p-3"}`}>
+        <div className={`rounded-2xl border shadow-sm border-slate-200 bg-white ${isCollapsed ? "p-2" : "p-3"}`}>
           
           <div className={`relative flex items-center ${isCollapsed ? "justify-center" : "justify-between"}`}>
             <div className="flex items-center">
-              <div className="bg-navy-700 text-white p-2 rounded-xl">
+              <div className={`p-2 rounded-xl bg-navy-700 text-white`}>
                 <svg className="h-6 w-6" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                   <path d="M20 7H4C2.89543 7 2 7.89543 2 9V19C2 20.1046 2.89543 21 4 21H20C21.1046 21 22 20.1046 22 19V9C22 7.89543 21.1046 7 20 7Z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
                   <path d="M16 21V5C16 4.46957 15.7893 3.96086 15.4142 3.58579C15.0391 3.21071 14.5304 3 14 3H10C9.46957 3 8.96086 3.21071 8.58579 3.58579C8.21071 3.96086 8 4.46957 8 5V21" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
@@ -546,11 +579,11 @@ const DashboardLayout = () => {
               </div>
               {!isCollapsed && (
                 <div className="ml-3">
-                  <h1 className="text-base font-semibold text-slate-900">
+                  <h1 className={`text-base font-semibold text-slate-900`}>
                     {role === "customer" ? "Client Suite" : "Office Suite"}
                   </h1>
-                  <p className="text-slate-500 text-xs">
-                    {role === "customer" ? "Service Portal" : "Management Portal"}
+                  <p className={isSupervisor ? "text-[11px] font-bold tracking-wider text-amber-700" : "text-slate-500 text-xs"}>
+                    {role === "customer" ? "Service Portal" : isSupervisor ? "SUPERVISOR" : "Management Portal"}
                   </p>
                 </div>
               )}
@@ -558,7 +591,7 @@ const DashboardLayout = () => {
             {!isCollapsed && (
               <button
                 onClick={toggleSidebar}
-                className="hidden md:block p-2 rounded-lg transition duration-200 text-slate-400 hover:text-slate-900 hover:bg-slate-100"
+                className={`hidden md:block p-2 rounded-lg transition duration-200 text-slate-400 hover:text-slate-900 hover:bg-slate-100`}
                 title="Collapse Sidebar"
               >
                 <CollapseIcon />
@@ -566,7 +599,7 @@ const DashboardLayout = () => {
             )}
             <button
               onClick={() => setIsMobileOpen(false)}
-              className="md:hidden grid h-11 w-11 place-items-center rounded-lg transition duration-200 text-slate-400 hover:text-slate-900 hover:bg-slate-100"
+              className={`md:hidden grid h-11 w-11 place-items-center rounded-lg transition duration-200 text-slate-400 hover:text-slate-900 hover:bg-slate-100`}
               aria-label="Close menu"
             >
               <CloseIcon />
@@ -574,21 +607,21 @@ const DashboardLayout = () => {
           </div>
           {isCollapsed && (
             <div className="mt-3 flex justify-center">
-              <span className="grid h-9 w-9 place-items-center overflow-hidden rounded-full text-xs font-semibold bg-navy-500/10 text-navy-700"><UserAvatar photo={profilePhoto} initials={userInitials} /></span>
+              <span className={`grid h-9 w-9 place-items-center overflow-hidden rounded-full text-xs font-semibold bg-navy-500/10 text-navy-700`}><UserAvatar photo={profilePhoto} initials={userInitials} /></span>
             </div>
           )}
           {!isCollapsed && (
-            <div className="relative mt-3 flex items-center gap-2.5 rounded-xl p-2 bg-slate-50 border border-slate-200">
-              <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-full text-xs font-semibold bg-navy-500/10 text-navy-700"><UserAvatar photo={profilePhoto} initials={userInitials} /></span>
+            <div className={`relative mt-3 flex items-center gap-2.5 rounded-xl p-2 border bg-slate-50 border-slate-200`}>
+              <span className={`grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-full text-xs font-semibold bg-navy-500/10 text-navy-700`}><UserAvatar photo={profilePhoto} initials={userInitials} /></span>
               <div className="min-w-0 leading-tight">
-                <p className="truncate text-sm font-semibold text-slate-900">{roleDisplayNames[role] || "User"}</p>
-                <p className="mt-0.5 flex items-center gap-1.5 whitespace-nowrap text-xs text-slate-500">
+                <p className={`truncate text-sm font-semibold text-slate-900`}>{roleDisplayNames[role] || "User"}</p>
+                <p className={`mt-0.5 flex items-center gap-1.5 whitespace-nowrap text-xs text-slate-500`}>
                   <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400"></span>
                   {role === "customer" ? "Customer" : (
                     <>
                       <span>Online</span>
                       <span className="text-slate-300">•</span>
-                      <span className="truncate font-medium text-navy-700">
+                      <span className={isSupervisor ? "truncate rounded-full bg-amber-100 px-1.5 text-[11px] font-bold text-amber-900 ring-1 ring-amber-200" : "truncate font-medium text-navy-700"}>
                         {{ superadmin: "Super Admin", admin: "Admin", staff: "Staff", supervisor: "Supervisor" }[role] || role}
                       </span>
                     </>
@@ -606,7 +639,7 @@ const DashboardLayout = () => {
                   </p>
                 )}
                 {role !== "customer" && previousSignIn && (
-                  <p className="truncate text-[11px] text-slate-400" title="Your sign-in before this one">Last sign-in: {previousSignIn}</p>
+                  <p className={`truncate text-[11px] text-slate-400`} title="Your sign-in before this one">Last sign-in: {previousSignIn}</p>
                 )}
               </div>
             </div>
@@ -614,15 +647,15 @@ const DashboardLayout = () => {
         </div>
         
         {/* Navigation Section - Custom scrollbar */}
-        <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar rounded-2xl border border-slate-200 bg-white py-2 shadow-sm">
+        <div className={`flex-1 min-h-0 overflow-y-auto custom-scrollbar rounded-2xl border py-2 shadow-sm border-slate-200 bg-white`}>
           <nav className={isCollapsed ? "px-2" : "px-3"} aria-label="Main navigation">
             {navSections.map((section) => (
               <div key={section.name} className={showSectionTitles ? "mb-2" : ""}>
                 {showSectionTitles && !isCollapsed && (
-                  <p className="px-3 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{section.name}</p>
+                  <p className={`px-3 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-wider ${isSupervisor ? "text-amber-700" : "text-slate-400"}`}>{section.name}</p>
                 )}
                 {showSectionTitles && isCollapsed && (
-                  <div className="mx-3 my-2 border-t border-slate-200"></div>
+                  <div className={`mx-3 my-2 border-t border-slate-200`}></div>
                 )}
                 <div className="space-y-0.5">
             {section.items.map((item) => {
@@ -644,7 +677,7 @@ const DashboardLayout = () => {
                     isCollapsed ? "justify-center p-3" : "px-3 py-2.5"
                   } ${
                     isActive 
-                      ? "bg-navy-700 text-white shadow-sm" 
+                      ? "bg-navy-700 text-white shadow-sm"
                       : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                   }`}
                   title={isCollapsed ? item.label : ""}
@@ -669,6 +702,11 @@ const DashboardLayout = () => {
                       isActive ? "text-white" : "text-slate-600 group-hover:text-slate-900"
                     }`}>
                       {item.label}
+                    </span>
+                  )}
+                  {!isCollapsed && item.label === "My Work" && myQueueWaiting > 0 && (
+                    <span className="ml-auto mr-5 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900 ring-1 ring-amber-200" aria-label={`${myQueueWaiting} waiting`}>
+                      {myQueueWaiting > 99 ? "99+" : myQueueWaiting}
                     </span>
                   )}
 
@@ -714,7 +752,7 @@ const DashboardLayout = () => {
                     </div>
                   )}
                   {!isCollapsed && isActive && (
-                    <div className="absolute right-3 w-2 h-2 bg-white/70 rounded-full"></div>
+                    <div className={`absolute right-3 w-2 h-2 rounded-full bg-white/70`}></div>
                   )}
                 </Link>
               );
@@ -875,7 +913,27 @@ const DashboardLayout = () => {
           )}
 
           <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
-            {(role === "staff" || role === "admin") && <UpiChip />}
+            {role === "supervisor" && myQueue && (
+              <Link
+                to="/dashboard/supervisor/mywork"
+                title="Your walk-in tokens and online bookings waiting"
+                aria-label={`My queue: ${myQueue.tokens_waiting} tokens and ${myQueue.online_waiting} online bookings waiting`}
+                className={`inline-flex h-11 items-center gap-2 rounded-xl border px-3 text-sm font-semibold transition-colors ${
+                  myQueueWaiting > 0
+                    ? "border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100"
+                    : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                }`}
+              >
+                <span className={`h-2 w-2 shrink-0 rounded-full ${myQueueWaiting > 0 ? "bg-amber-500" : "bg-emerald-500"}`} aria-hidden="true" />
+                <span className="hidden sm:inline">
+                  {myQueueWaiting > 0
+                    ? `${myQueue.tokens_waiting} waiting · ${myQueue.online_waiting} online`
+                    : "Queue clear"}
+                </span>
+                <span className="sm:hidden">{myQueueWaiting}</span>
+              </Link>
+            )}
+            {(role === "staff" || role === "supervisor" || role === "admin") && <UpiChip />}
             {showTicker && liveOtps.length > 0 && (
               <OtpPill otp={liveOtps[0]} count={liveOtps.length} onOpen={() => otpsPath && navigate(otpsPath)} />
             )}

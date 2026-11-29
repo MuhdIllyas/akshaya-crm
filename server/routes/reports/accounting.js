@@ -2,6 +2,7 @@ import express from "express";
 import jwt from "jsonwebtoken";
 import crypto from "crypto";
 import { todayIST, addDays } from "../../utils/dates.js";
+import { centreNegativeWallets } from "../../utils/walletWarnings.js";
 
 const router = express.Router();
 
@@ -24,8 +25,7 @@ router.use(authenticateToken);
 /* Who may see / change the centre's accounts.
    Staff used to be able to read the whole ledger, income, daily summary and
    all wallet balances, and save reconciliation counts (found in the staging test).
-   'supervisor' is kept because the supervisor dashboard reads the nightly close —
-   remove it if supervisors shouldn't see the accounts. */
+   A supervisor keeps their own centre's accounts (centre_id comes from their login). */
 const ACCOUNTING_ROLES = ['admin', 'superadmin', 'supervisor'];
 const requireAccounting = (req, res, next) => {
   if (!ACCOUNTING_ROLES.includes(req.user.role)) {
@@ -266,7 +266,7 @@ router.post('/daily-summary/actual-cash', requireAccounting, async (req, res) =>
 
 // ========== ADD MISCELLANEOUS INCOME / OVERAGE ==========
 router.post('/misc-income', async (req, res) => {
-  if (!['admin', 'superadmin'].includes(req.user.role)) {
+  if (!ACCOUNTING_ROLES.includes(req.user.role)) {
     return res.status(403).json({ error: 'Admin access required' });
   }
  
@@ -680,7 +680,7 @@ router.get('/wallet-reconciliations', requireAccounting, async (req, res) => {
    the count no longer change it.
    --------------------------------------------------------------------- */
 router.patch('/wallet-reconciliations/:id/settle', async (req, res) => {
-  if (!['admin', 'superadmin'].includes(req.user.role)) {
+  if (!ACCOUNTING_ROLES.includes(req.user.role)) {
     return res.status(403).json({ error: 'Admin access required' });
   }
  
@@ -949,7 +949,9 @@ router.get('/books-check', requireAccounting, async (req, res) => {
     return res.status(400).json({ error: "centreId is required" });
   }
   try {
-    res.json(await runBooksCheck(req.db, centreId));
+    // plus the wallets below zero, which the evening close asks to be explained
+    const [books, negativeWallets] = await Promise.all([runBooksCheck(req.db, centreId), centreNegativeWallets(req.db, centreId)]);
+    res.json({ ...books, negativeWallets });
   } catch (err) {
     console.error('Books check error:', err);
     res.status(500).json({ error: 'Failed to run books check' });
@@ -1001,6 +1003,28 @@ router.post('/nightly-close', requireAccounting, async (req, res) => {
     } catch (err) {
       console.error('Books check during nightly close failed:', err);
       return res.status(500).json({ error: 'Could not run the books check' });
+    }
+  }
+
+  // A wallet below zero means a transfer or a credit is missing from the books.
+  // Closing today is allowed only once it is explained (saved in the close notes).
+  if (date === todayIST()) {
+    try {
+      const negatives = await centreNegativeWallets(req.db, centreId);
+      const reason = String(req.body.negative_wallets_reason || '').trim();
+      const list = negatives.map((w) => `${w.name} −₹${Math.abs(w.balance)}`).join(', ');
+      if (negatives.length && reason.length < 10) {
+        return res.status(409).json({
+          error: `Below zero: ${list}. Record the transfer or the missing credit first, or close with a reason.`,
+          negativeWallets: negatives,
+        });
+      }
+      if (negatives.length) {
+        closeNotes = [closeNotes, `Closed with wallets below zero (${list}): ${reason}`].filter(Boolean).join('\n');
+      }
+    } catch (err) {
+      console.error('Negative wallet check during nightly close failed:', err);
+      return res.status(500).json({ error: 'Could not check the wallet balances' });
     }
   }
 
