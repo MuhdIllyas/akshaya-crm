@@ -1174,7 +1174,7 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
             </div>
           </div>
           <div className="mt-5 pt-5 border-t border-white/20 text-sm text-white/70 italic">
-            ✨ A fresh new look is here! Dashboard, Calendar, Performance and Quick Service are redesigned and now fit every screen. 🐛 More bug fixes for smoother work. Stay sharp, team! ⚡
+            ✨ New: your Supervisor can now fix wrong charges and payments for you. 🐛 More bug fixes for smoother work. Stay sharp, team! ⚡
           </div>
         </div>
       </div>
