@@ -368,7 +368,7 @@ const App = () => {
             {/* Unified My Profile route for staff, admin, superadmin */}
             <Route
               path="my-profile"
-              element={<ProtectedRoute allowedRoles={["staff", "admin", "superadmin"]}><MyProfile /></ProtectedRoute>}
+              element={<ProtectedRoute allowedRoles={["staff", "supervisor", "admin", "superadmin"]}><MyProfile /></ProtectedRoute>}
             />
 
             <Route
