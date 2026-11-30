@@ -256,6 +256,22 @@ const SupervisorDashboard = () => {
   const yStatus = y?.status || "not_closed";
   const variance = Number(y?.cash_variance || 0);
   const openDiff = Number(y?.open_short || 0) + Number(y?.open_excess || 0);
+  // Wallet count differences found that day, settled or not. A shortage booked
+  // as an expense before the count leaves cash_variance at 0, but it was still a loss.
+  const shortTotal = Number(y?.short_total || 0);
+  const excessTotal = Number(y?.excess_total || 0);
+  const countDiffs = (Array.isArray(y?.wallet_diffs) ? y.wallet_diffs : []).filter((d) => Number(d.variance));
+  const countText = countDiffs
+    .map((d) => `${d.wallet} ${Number(d.variance) < 0 ? "short" : "excess"} ${rupees(Math.abs(Number(d.variance)))}`)
+    .join(", ");
+  const hadDiff = !!variance || shortTotal > 0 || excessTotal > 0;
+  const closeLine = !y || yStatus !== "closed"
+    ? null
+    : variance
+      ? `Cash off by ${rupees(Math.abs(variance))}`
+      : countDiffs.length
+        ? `${countText}${openDiff ? "" : " (booked)"}`
+        : "No cash difference";
   const toMatch = centre?.upiUnclaimed || 0;
   const matchUnknown = centre && centre.upiUnclaimed === null;
   // Today's entries (India date) that are still unpaid, newest first: a quick view for the evening
@@ -336,7 +352,7 @@ const SupervisorDashboard = () => {
           <p className="text-xs uppercase tracking-wider text-white/70 mb-2 font-semibold">Centre Status</p>
           <div className="flex flex-wrap gap-5">
             <BannerStat
-              dot={!y ? "bg-slate-300" : yStatus === "closed" ? (variance ? "bg-amber-400" : "bg-emerald-400") : "bg-rose-400"}
+              dot={!y ? "bg-slate-300" : yStatus === "closed" ? (hadDiff ? "bg-amber-400" : "bg-emerald-400") : "bg-rose-400"}
               label={`Close · ${shortDate(centre.yesterday)}`}
               value={!y ? "—" : CLOSE_LABEL[yStatus]}
             />
@@ -603,14 +619,14 @@ const SupervisorDashboard = () => {
         ) : (
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,2fr)_minmax(0,1.1fr)]">
             {/* close */}
-            <div className={`flex flex-col gap-3 rounded-xl border p-4 ${!y ? TONE.idle : yStatus === "closed" ? (variance ? TONE.warn : TONE.ok) : TONE.bad}`}>
-              <span className={`text-xs font-bold uppercase tracking-wide ${!y ? TONE_LABEL.idle : yStatus === "closed" ? (variance ? TONE_LABEL.warn : TONE_LABEL.ok) : TONE_LABEL.bad}`}>
+            <div className={`flex flex-col gap-3 rounded-xl border p-4 ${!y ? TONE.idle : yStatus === "closed" ? (hadDiff ? TONE.warn : TONE.ok) : TONE.bad}`}>
+              <span className={`text-xs font-bold uppercase tracking-wide ${!y ? TONE_LABEL.idle : yStatus === "closed" ? (hadDiff ? TONE_LABEL.warn : TONE_LABEL.ok) : TONE_LABEL.bad}`}>
                 Close · {shortDate(centre.yesterday)}
               </span>
               <span className="text-2xl font-bold text-slate-900">{!y ? "Couldn't load" : CLOSE_LABEL[yStatus]}</span>
               <span className="text-sm text-slate-600">
                 {y && yStatus === "closed"
-                  ? `${y.closed_by_name ? `By ${y.closed_by_name}. ` : ""}${variance ? `Cash off by ${rupees(Math.abs(variance))}` : "No cash difference"}`
+                  ? `${y.closed_by_name ? `By ${y.closed_by_name}. ` : ""}${closeLine}`
                   : "Count the cash and finish the nightly checklist"}
               </span>
               <span className="text-sm text-slate-600">
@@ -641,8 +657,12 @@ const SupervisorDashboard = () => {
               <Tile to={ACCOUNTS}
                 tone={!y ? "idle" : openDiff ? "warn" : "ok"}
                 label="Wallet differences"
-                value={!y ? "Couldn't load" : openDiff ? rupees(openDiff) : "None"}
-                sub={openDiff ? `Short ${rupees(y.open_short)} · Excess ${rupees(y.open_excess)}` : "Nothing to settle"} />
+                value={!y ? "Couldn't load" : openDiff ? rupees(openDiff) : shortTotal || excessTotal ? "Settled" : "None"}
+                sub={openDiff
+                  ? `Short ${rupees(y.open_short)} · Excess ${rupees(y.open_excess)}`
+                  : shortTotal || excessTotal
+                    ? `${shortTotal ? `Short ${rupees(shortTotal)} booked as expense` : ""}${shortTotal && excessTotal ? " · " : ""}${excessTotal ? `Excess ${rupees(excessTotal)} booked as income` : ""}`
+                    : "Nothing to settle"} />
             </div>
 
             {/* money */}
