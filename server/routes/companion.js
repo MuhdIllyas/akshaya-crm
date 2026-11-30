@@ -134,6 +134,7 @@ router.post('/heartbeat', deviceAuth, async (req, res) => {
         const flag = (v) => (typeof v === "boolean" ? v : null);
         const time = (ms) => (Number(ms) > 0 ? new Date(Number(ms)) : null);
         const version = typeof req.body.appVersion === "string" ? req.body.appVersion.slice(0, 20) : null;
+        const count = (v) => (Number.isInteger(v) && v >= 0 ? v : null);
 
         await pool.query(
             `
@@ -143,13 +144,19 @@ router.post('/heartbeat', deviceAuth, async (req, res) => {
                 notification_access = COALESCE($5, notification_access),
                 reader_connected = COALESCE($6, reader_connected),
                 last_payment_notification_at = COALESCE($7, last_payment_notification_at),
-                last_any_notification_at = COALESCE($8, last_any_notification_at)
+                last_any_notification_at = COALESCE($8, last_any_notification_at),
+                socket_connected = COALESCE($9, socket_connected),
+                outbox_pending = COALESCE($10, outbox_pending),
+                recovered_payments = COALESCE($11, recovered_payments),
+                battery_unrestricted = COALESCE($12, battery_unrestricted)
             WHERE id = $3
             `,
             [
                 batteryLevel, networkStatus, req.device.id,
                 version, flag(req.body.notificationAccess), flag(req.body.readerConnected),
                 time(req.body.lastPaymentNotificationAt), time(req.body.lastAnyNotificationAt),
+                flag(req.body.socketConnected), count(req.body.outboxPending),
+                count(req.body.recoveredPayments), flag(req.body.batteryUnrestricted),
             ]
         );
         
@@ -192,7 +199,8 @@ router.get("/devices", authMiddleware(["admin", "superadmin", "supervisor"]), as
     try {
         const result = await pool.query(
             `SELECT id, device_name, app_version, battery_level, network_status, last_seen, is_active,
-                    notification_access, reader_connected, last_payment_notification_at, last_any_notification_at
+                    notification_access, reader_connected, last_payment_notification_at, last_any_notification_at,
+                    socket_connected, outbox_pending, recovered_payments, battery_unrestricted
              FROM companion_devices 
              WHERE centre_id = $1 
              ORDER BY last_seen DESC`,

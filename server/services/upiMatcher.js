@@ -12,6 +12,14 @@
 // UPI payments from 3 hours before to 3 hours after the save are considered;
 // if several fit, the closest in time wins.
 //
+// A payment far from the save (more than 15 minutes) is only linked once the
+// save is 15 minutes old: the customer's real payment usually arrives within
+// minutes of the entry, and an older payment of the same amount (another
+// customer's) must not take its place. If a much closer payment still arrives
+// after a far one was linked automatically, the link moves to the closer one
+// and the far one goes back to unlinked (see findSwaps). Links staff made by
+// hand are never moved.
+//
 // One payment can also cover several saves, e.g. two staff each entered part
 // of one customer's services and the customer paid the total once. That is
 // only linked on its own when it is clearly the same customer: 2–3 saves with
@@ -26,6 +34,9 @@ import { currentTenant, runWithTenant } from "../tenancy/context.js";
 
 export const WINDOW_MS = 3 * 60 * 60 * 1000;
 export const MULTI_SAVE_WINDOW_MS = 30 * 60 * 1000;
+export const CLOSE_MS = 15 * 60 * 1000;   // a payment this close to the save links at once
+export const SETTLE_MS = 15 * 60 * 1000;  // a farther one waits until the save is this old
+export const SWAP_MAX_MS = 60 * 60 * 1000; // a payment this close may take over a far auto-link
 const LOOKBACK = "2 days";
 const MAX_CANDIDATES = 25; // per save, closest in time first
 const LOCK_KEY = "upi_matcher";
@@ -77,6 +88,50 @@ export function findCombo(candidates, targetCents, saveTime) {
     }
   }
   return best;
+}
+
+/** The largest time gap between a save and the payments picked for it. */
+export const comboGap = (combo, saveTime) => Math.max(...combo.map((c) => Math.abs(c.t - saveTime)));
+
+/**
+ * Should this pick be linked now? Close payments: yes. A far payment only when
+ * the save is old enough that a closer one would have arrived by now.
+ */
+export function readyToLink(combo, saveTime, now = Date.now()) {
+  return comboGap(combo, saveTime) <= CLOSE_MS || now - saveTime >= SETTLE_MS;
+}
+
+/**
+ * Automatic links that a closer unlinked payment should take over.
+ * linked: one entry per auto-linked payment that alone covers one save:
+ *   [{ creditId, amountCents, t, saveKey, saveT }]
+ * unlinked: [{ id, amountCents, t }]
+ * A swap needs the same amount, the linked payment far from the save
+ * (> CLOSE_MS), and the new one within SWAP_MAX_MS and at most half as far.
+ * Returns [{ oldId, newId, saveKey }]; each payment is used once.
+ */
+export function findSwaps(linked, unlinked) {
+  const options = [];
+  for (const l of linked) {
+    const oldGap = Math.abs(l.t - l.saveT);
+    if (oldGap <= CLOSE_MS) continue;
+    for (const c of unlinked) {
+      if (c.amountCents !== l.amountCents) continue;
+      const newGap = Math.abs(c.t - l.saveT);
+      if (newGap <= SWAP_MAX_MS && newGap * 2 <= oldGap) options.push({ l, c, newGap });
+    }
+  }
+  // Closest fits first, so each payment goes where it fits best
+  options.sort((a, b) => a.newGap - b.newGap);
+  const used = new Set();
+  const swaps = [];
+  for (const { l, c } of options) {
+    if (used.has(`o${l.creditId}`) || used.has(`n${c.id}`)) continue;
+    used.add(`o${l.creditId}`);
+    used.add(`n${c.id}`);
+    swaps.push({ oldId: l.creditId, newId: c.id, saveKey: l.saveKey });
+  }
+  return swaps;
 }
 
 /** Who a save is for: the customer's phone (last 10 digits), else the name; null if mixed or unknown. */
@@ -221,6 +276,58 @@ async function releaseBrokenLinks(client) {
   return rows;
 }
 
+/**
+ * Move automatic links to closer payments (see findSwaps). Only a payment that
+ * alone covers one whole save is considered. Returns the swaps made.
+ */
+async function swapToCloser(client, walletId, unlinked) {
+  const { rows } = await client.query(
+    `SELECT u.id AS credit_id, u.amount,
+            (extract(epoch FROM u.credited_at) * 1000)::float8 AS t,
+            array_agg(DISTINCT p.created_at::text) AS save_keys,
+            min((extract(epoch FROM p.created_at::timestamptz) * 1000)::float8) AS save_t,
+            bool_and(NOT EXISTS (
+              SELECT 1 FROM upi_credit_links l2 JOIN payments p2 ON p2.id = l2.payment_id
+               WHERE p2.wallet_id = p.wallet_id AND p2.created_at = p.created_at AND l2.credit_id <> u.id
+            )) AS alone
+       FROM upi_credits u
+       JOIN upi_credit_links l ON l.credit_id = u.id
+       JOIN payments p ON p.id = l.payment_id
+      WHERE u.wallet_id = $1 AND u.status = 'matched' AND u.matched_by IS NULL
+        AND u.credited_at > NOW() - INTERVAL '${LOOKBACK}'
+      GROUP BY u.id`,
+    [walletId]
+  );
+  const linked = rows
+    .filter((r) => r.alone && r.save_keys.length === 1)
+    .map((r) => ({
+      creditId: r.credit_id, amountCents: cents(r.amount), t: Number(r.t),
+      saveKey: r.save_keys[0], saveT: Number(r.save_t),
+    }));
+  const swaps = findSwaps(linked, unlinked);
+
+  for (const sw of swaps) {
+    await client.query(`DELETE FROM upi_credit_links WHERE credit_id = $1`, [sw.oldId]);
+    await client.query(
+      `UPDATE upi_credits SET status = 'unclaimed', matched_at = NULL, matched_by = NULL, matched_payment_id = NULL
+        WHERE id = $1`,
+      [sw.oldId]
+    );
+    const [save] = await openSaves(client, walletId, { key: sw.saveKey });
+    const credit = unlinked.find((c) => String(c.id) === String(sw.newId));
+    if (!save || save.openCents !== credit.amountCents) {
+      throw new Error(`UPI swap: save ${sw.saveKey} no longer fits payment ${sw.newId}`);
+    }
+    await insertLinks(client, allocate(save.rows, [credit]));
+    await client.query(
+      `UPDATE upi_credits SET status = 'matched', matched_at = NOW(), matched_by = NULL, matched_payment_id = $2
+        WHERE id = $1`,
+      [sw.newId, save.rows[0].id]
+    );
+  }
+  return swaps;
+}
+
 /** One matching pass for the current organization. Returns centres that changed. */
 export async function runUpiMatch() {
   const client = await pool.connect();
@@ -256,12 +363,31 @@ export async function runUpiMatch() {
       let credits = creditRows.map((c) => ({ id: c.id, amountCents: cents(c.amount), t: Number(c.t) }));
       if (!credits.length) continue;
 
+      // A closer payment arrived for a save that was linked to a far one: move the link.
+      const swapped = await swapToCloser(client, wallet.id, credits);
+      if (swapped.length) {
+        const taken = new Set(swapped.map((sw) => String(sw.newId)));
+        credits = credits.filter((c) => !taken.has(String(c.id)));
+        // The far payments are free again and may fit another save below
+        const { rows: freed } = await client.query(
+          `SELECT id, amount, (extract(epoch FROM credited_at) * 1000)::float8 AS t
+             FROM upi_credits WHERE id = ANY($1::bigint[])`,
+          [swapped.map((sw) => sw.oldId)]
+        );
+        credits.push(...freed.map((c) => ({ id: c.id, amountCents: cents(c.amount), t: Number(c.t) })));
+        changedCentres.add(wallet.centre_id);
+      }
+
+      const now = Date.now();
       const saves = await openSaves(client, wallet.id);
       for (const save of saves) {
         if (!credits.length) break;
         const nearby = credits.filter((c) => Math.abs(c.t - save.t) <= WINDOW_MS);
         const combo = findCombo(nearby, save.openCents, save.t);
         if (!combo) continue;
+        // Far payment and a fresh save: wait, the real payment may still come.
+        // The every-minute run tries again.
+        if (!readyToLink(combo, save.t, now)) continue;
 
         await insertLinks(client, allocate(save.rows, combo));
         const ids = combo.map((c) => c.id);
