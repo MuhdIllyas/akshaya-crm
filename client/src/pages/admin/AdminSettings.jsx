@@ -186,6 +186,7 @@ const CompanionSetupTab = () => {
                                             {device.device_name}
                                         </div>
                                     </div>
+                                    <DeviceHealth device={device} />
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-2 gap-y-1.5 text-sm text-slate-600 mt-3">
                                         <div><strong className="text-slate-700">Battery:</strong> {device.battery_level ? `${device.battery_level}%` : 'Unknown'}</div>
                                         <div><strong className="text-slate-700">Network:</strong> {device.network_status || 'Unknown'}</div>
@@ -200,6 +201,47 @@ const CompanionSetupTab = () => {
                     )}
                 </div>
             </div>
+        </div>
+    );
+};
+
+// Is this phone actually forwarding SMS and UPI payments? The first problem found,
+// in plain words. Fields from app 1.3+ are null on older apps and are skipped.
+const minutesSince = (value) => (value ? (Date.now() - new Date(value).getTime()) / 60000 : Infinity);
+const agoText = (value) => {
+    const m = minutesSince(value);
+    if (!Number.isFinite(m)) return 'never';
+    if (m < 1) return 'just now';
+    if (m < 60) return `${Math.round(m)} min ago`;
+    if (m < 1440) return `${Math.round(m / 60)} h ago`;
+    return `${Math.round(m / 1440)} days ago`;
+};
+
+const deviceProblem = (d) => {
+    if (minutesSince(d.last_seen) > 3) return { level: 'bad', text: `Phone not reachable since ${agoText(d.last_seen)}. Open the Companion app on it.` };
+    if (d.notification_access === false) return { level: 'bad', text: 'Notification access is off: UPI app payments are not read.' };
+    if (d.reader_connected === false) return { level: 'bad', text: 'Payment reader is not connected. Open the app and tap UPI Payment Alerts.' };
+    if (d.socket_connected === false) return { level: 'bad', text: `Not connected to the server${d.outbox_pending ? `: ${d.outbox_pending} waiting on the phone` : ''}.` };
+    if (d.battery_unrestricted === false) return { level: 'warn', text: 'Battery saving is on: payments can be missed while the phone is idle. Turn on "Keep running in background" in the app.' };
+    return { level: 'ok', text: 'Forwarding SMS and UPI payments.' };
+};
+
+const DeviceHealth = ({ device }) => {
+    const p = deviceProblem(device);
+    const tone = {
+        ok: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+        warn: 'border-amber-200 bg-amber-50 text-amber-800',
+        bad: 'border-rose-200 bg-rose-50 text-rose-800',
+    }[p.level];
+    return (
+        <div className={`mt-2 rounded-lg border px-3 py-2 text-sm ${tone}`}>
+            <div>{p.text}</div>
+            {device.notification_access !== null && device.notification_access !== undefined && (
+                <div className="mt-0.5 text-xs opacity-80">
+                    Last payment read {agoText(device.last_payment_notification_at)}
+                    {device.recovered_payments ? ` · ${device.recovered_payments} missed payment(s) recovered from the notification bar` : ''}
+                </div>
+            )}
         </div>
     );
 };
