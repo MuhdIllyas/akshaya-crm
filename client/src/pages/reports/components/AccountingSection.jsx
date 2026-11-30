@@ -2570,7 +2570,7 @@ const AccountingSection = ({
   const fetchTeams = async () => {
     try {
       const res = await fetch(
-        `${import.meta.env.VITE_API_URL}/api/teams`,
+        `${import.meta.env.VITE_API_URL}/api/teams?scope=centre`, // supervisor: all centre teams
         {
           headers: {
             Authorization: `Bearer ${localStorage.getItem("token")}`
@@ -3073,7 +3073,7 @@ const handleApproveExpense = async (expenseId) => {
   useEffect(() => {
     if (readOnly) return;
     const cid = isSuperAdmin && centreId ? Number(centreId) : Number(localStorage.getItem('centre_id'));
-    fetch(`${import.meta.env.VITE_API_URL}/api/teams${cid ? `?centre_id=${cid}` : ''}`, {
+    fetch(`${import.meta.env.VITE_API_URL}/api/teams?scope=centre${cid ? `&centre_id=${cid}` : ''}`, {
       headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
     })
       .then((r) => (r.ok ? r.json() : []))

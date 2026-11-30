@@ -51,7 +51,8 @@ const resolveFinancialTeam = async ({
   client,
   staffId,
   role,
-  selectedTeamId
+  selectedTeamId,
+  centreId
 }) => {
 
   // Admin / Superadmin manual selection
@@ -60,6 +61,15 @@ const resolveFinancialTeam = async ({
     ["admin", "superadmin"].includes(role)
   ) {
     return selectedTeamId;
+  }
+
+  // Supervisor: any team of their centre (or a shared one), like the admin
+  if (selectedTeamId && role === "supervisor") {
+    const ok = await client.query(
+      `SELECT id FROM teams WHERE id = $1 AND (is_global = true OR centre_id IS NULL OR centre_id = $2)`,
+      [selectedTeamId, centreId]
+    );
+    if (ok.rows.length) return selectedTeamId;
   }
 
   // Staff automatic primary team
@@ -113,6 +123,7 @@ router.post("/", async (req, res) => {
         staffId,
         role: req.user.role,
         selectedTeamId: team_id,
+        centreId: req.user.centre_id,
     });
 
     await client.query("BEGIN");

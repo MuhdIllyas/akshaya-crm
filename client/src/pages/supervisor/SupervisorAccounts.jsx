@@ -1,14 +1,16 @@
 import React, { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { FiBook, FiClock } from "react-icons/fi";
+import { FiBook, FiClock, FiCreditCard } from "react-icons/fi";
 import AccountingSection from "../reports/components/AccountingSection";
 import PendingPaymentsSection from "../reports/components/PendingPaymentsSection";
+import WalletsSection from "../reports/components/WalletsSection";
 
 /* The supervisor's Accounts page: the same tools the admin has on
    Reports → Accounting (daily summary, cash count, nightly close, ledger,
    reconciliation, bank statements, UPI check) and Reports → Pending Payments
-   (every staff member's unpaid services, collected here for them), for the
-   supervisor's own centre. The server keeps them to that centre. */
+   (every staff member's unpaid services, collected here for them) and
+   Reports → Wallets (balances, in and out, balance history; opens on yesterday),
+   for the supervisor's own centre. The server keeps them to that centre. */
 
 const authHeaders = () => ({ Authorization: `Bearer ${localStorage.getItem("token")}` });
 const getJson = (path) =>
@@ -17,12 +19,13 @@ const getJson = (path) =>
 const TABS = [
   { id: "accounting", label: "Accounting", icon: FiBook },
   { id: "pending", label: "Pending payments", icon: FiClock },
+  { id: "wallets", label: "Wallets", icon: FiCreditCard },
 ];
 
 const SupervisorAccounts = () => {
   // The dashboard's pending-payment links open this page on the Pending payments tab
   const location = useLocation();
-  const [tab, setTab] = useState(location.state?.tab === "pending" ? "pending" : "accounting");
+  const [tab, setTab] = useState(["pending", "wallets"].includes(location.state?.tab) ? location.state.tab : "accounting");
   const [wallets, setWallets] = useState([]);
   const [staff, setStaff] = useState([]);
   const [accountingData, setAccountingData] = useState({
@@ -55,7 +58,7 @@ const SupervisorAccounts = () => {
           <FiBook className="mr-2 h-6 w-6 text-navy-700" aria-hidden="true" />
           Accounts
         </h1>
-        <p className="text-sm text-slate-500">Daily close, cash count, ledger, reconciliation, bank statements, UPI check and pending payments</p>
+        <p className="text-sm text-slate-500">Daily close, cash count, ledger, reconciliation, bank statements, UPI check, pending payments and wallets</p>
       </div>
 
       <div className="mb-5 flex gap-2 overflow-x-auto" role="tablist" aria-label="Accounts sections">
@@ -89,6 +92,7 @@ const SupervisorAccounts = () => {
         />
       )}
       {tab === "pending" && <PendingPaymentsSection />}
+      {tab === "wallets" && <WalletsSection />}
     </div>
   );
 };

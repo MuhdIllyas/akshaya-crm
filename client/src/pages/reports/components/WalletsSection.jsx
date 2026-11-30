@@ -1023,10 +1023,15 @@ const WalletsSection = ({
     totalDigitalBalance: 0,
   });
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  // Opens on yesterday: a day's wallet close runs just after midnight (12:05 am),
+  // so today's figures are still moving until then.
+  const yesterday = addDays(today, -1);
   const [dateRange, setDateRange] = useState({
-    start: today,
-    end: today,
+    start: yesterday,
+    end: yesterday,
   });
+  // the re-run touches every centre: admins only (the server refuses others)
+  const canRerunClose = ["admin", "superadmin"].includes(localStorage.getItem("role"));
 
   const [lastClosedAt, setLastClosedAt] = useState(null);
   const [closing, setClosing] = useState(false);
@@ -1163,6 +1168,7 @@ const loadWalletSummary = async () => {
               <span>Balance History</span>
             </button>
 
+            {canRerunClose && (
             <button
               onClick={handleManualDailyClose}
               disabled={closing}
@@ -1175,6 +1181,7 @@ const loadWalletSummary = async () => {
               <FiRefreshCw className={`h-4 w-4 ${closing ? "animate-spin" : ""}`} />
               <span>{closing ? "Processing…" : "Re-run Close"}</span>
             </button>
+            )}
           </div>
         </div>
 
@@ -1205,6 +1212,12 @@ const loadWalletSummary = async () => {
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              onClick={() => setDateRange({ start: yesterday, end: yesterday })}
+              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
+            >
+              Yesterday
+            </button>
             <button
               onClick={() => setDateRange({ start: today, end: today })}
               className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"

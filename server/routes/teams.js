@@ -76,8 +76,21 @@ router.get("/", async (req, res) => {
 
     const values = [];
 
+    // SUPERVISOR picking a team for an expense: every team of the centre
+    // (?scope=centre), like the admin. Other screens keep their own teams.
+    if (req.user.role === "supervisor" && req.query.scope === "centre") {
+      query += `
+        WHERE (
+          t.centre_id = $1
+          AND t.is_global = false
+        )
+      `;
+
+      values.push(req.user.centre_id);
+    }
+
     // STAFF
-    if (isStaffLike(req.user.role)) {
+    else if (isStaffLike(req.user.role)) {
       query += `
         JOIN team_members stm
           ON stm.team_id = t.id

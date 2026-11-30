@@ -387,7 +387,8 @@ const AdminExpenseManagement = () => {
       const [expRes, walletRes, teamRes] = await Promise.allSettled([
         api(`/api/expense?${buildQueryString()}`),
         isSuperAdmin && selectedCentreId ? getWalletsByCentre(selectedCentreId) : getWalletsForCentre(),
-        api(`/api/teams${selectedCentreId ? `?centre_id=${selectedCentreId}` : ""}`),
+        // scope=centre: a supervisor sees every team of the centre, like the admin
+        api(`/api/teams?scope=centre${selectedCentreId ? `&centre_id=${selectedCentreId}` : ""}`),
       ]);
       if (req !== reqRef.current) return;
       if (expRes.status === "fulfilled") setExpenses(toList(expRes.value, "expenses"));
