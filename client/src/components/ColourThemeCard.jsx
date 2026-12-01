@@ -30,8 +30,10 @@ export default function ColourThemeCard() {
               }`}
             >
               <span
-                className="grid h-8 w-8 shrink-0 place-items-center rounded-full shadow-sm"
-                style={{ backgroundColor: swatch }}
+                // Passed as a variable: themes.css recolours inline navy backgrounds (chart
+                // legend dots), which would otherwise turn Ocean's swatch into the active theme.
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--swatch)] shadow-sm"
+                style={{ '--swatch': swatch }}
                 aria-hidden="true"
               >
                 {active && <FiCheck className="h-4 w-4 text-white" />}
