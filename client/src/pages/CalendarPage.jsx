@@ -28,7 +28,7 @@ import { toast } from "react-toastify";
 import { useNavigate } from "react-router-dom";
 import { todayIST, addDays } from "@/utils/dates";
 import StaffName from '@/components/staff/StaffName';
-import { taskContext, eventContext } from '@/components/staff/staffDirectory';
+import { taskContext, eventContext, leaveContext } from '@/components/staff/staffDirectory';
 import ShareInChat from '@/components/staff/ShareInChat';
 
 // ----------------------------------------------------------------------
@@ -395,7 +395,7 @@ function AgendaView({
                   <FiUser className="h-4 w-4 text-amber-600 shrink-0" />
                   <div className="flex-1 min-w-0">
                     <span className="font-medium text-slate-800">
-                      <StaffName id={item.staff_id} name={item.staff_name} fallback="Staff" />
+                      <StaffName id={item.staff_id} name={item.staff_name} fallback="Staff" context={leaveContext(item)} />
                     </span>
                     <span className="text-xs text-slate-500 ml-1">
                       Leave: {new Date(item.from_date).toLocaleDateString()} –{" "}

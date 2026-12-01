@@ -7,7 +7,7 @@ import {
 import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "react-toastify";
 import StaffName from '@/components/staff/StaffName';
-import { taskContext } from '@/components/staff/staffDirectory';
+import { taskContext, leaveContext } from '@/components/staff/staffDirectory';
 
 // ==========================================
 // OUTSIDE HELPERS (Prevents Re-renders)
@@ -332,7 +332,7 @@ const DayDetailsModal = ({ day, onClose, onEditEvent, onDeleteEvent, centresMap 
                         </div>
                         <div>
                           <p className="font-semibold text-amber-800">
-                            <StaffName id={item.staff_id} name={item.staff_name} fallback="Unknown Staff" />
+                            <StaffName id={item.staff_id} name={item.staff_name} fallback="Unknown Staff" context={leaveContext(item)} />
                           </p>
                           <p className="text-sm text-amber-600 flex items-center gap-1">
                             <FiClock className="h-3 w-3" />

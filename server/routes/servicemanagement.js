@@ -3890,8 +3890,8 @@ router.get('/campaign-tokens/table', authenticateToken, async (req, res) => {
     const total = parseInt(countRes.rows[0].count);
 
     const dataQuery = `
-      SELECT 
-        t.token_id, t.customer_name, t.phone, t.status AS token_status,
+      SELECT
+        t.id, t.token_id, t.customer_name, t.phone, t.status AS token_status,
         t.created_at, t.campaign_id, c.name AS campaign_name,
         se.id AS service_entry_id, se.status AS service_status,
         st.id AS tracking_id, st.progress, st.application_number,
@@ -3911,6 +3911,7 @@ router.get('/campaign-tokens/table', authenticateToken, async (req, res) => {
     values.push(parseInt(limit), offset);
     const result = await client.query(dataQuery, values);
     const tokens = result.rows.map(row => ({
+      id: row.id,
       tokenCode: row.token_id,
       customerName: row.customer_name,
       phone: row.phone,

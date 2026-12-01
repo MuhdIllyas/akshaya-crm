@@ -8,6 +8,8 @@ import { toast } from 'react-toastify';
 import { getServices, createToken, getTokens, getCampaignHistory, getActiveCampaigns, getStaff, assignStaffToToken } from '/src/services/serviceService';
 // Import centralized socket and connection function
 import { socket } from '@/services/socket';
+import StaffName from '@/components/staff/StaffName';
+import { tokenContext } from '@/components/staff/staffDirectory';
 
 // ---------- helpers ----------
 const IST = 'Asia/Kolkata';
@@ -727,7 +729,7 @@ const AdminTokenManagement = () => {
                       </div>
                       <div>
                         <p className="text-xs text-slate-500">Assigned to</p>
-                        <p className="font-medium text-slate-800">{getStaffName(token.staffId, token.centreId)}</p>
+                        <p className="font-medium text-slate-800"><StaffName id={token.staffId} name={getStaffName(token.staffId, token.centreId)} fallback="Unassigned" context={tokenContext(token)} /></p>
                         <p className="text-xs text-slate-500">{token.centreName}</p>
                       </div>
                     </div>
@@ -766,7 +768,7 @@ const AdminTokenManagement = () => {
                         <div className="flex items-center gap-2.5">
                           <span className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-slate-500"><FiUser className="h-4 w-4" /></span>
                           <div>
-                            <p className="text-sm font-medium text-slate-800">{getStaffName(token.staffId, token.centreId)}</p>
+                            <p className="text-sm font-medium text-slate-800"><StaffName id={token.staffId} name={getStaffName(token.staffId, token.centreId)} fallback="Unassigned" context={tokenContext(token)} /></p>
                             <p className="text-xs text-slate-500">{token.centreName}</p>
                           </div>
                         </div>

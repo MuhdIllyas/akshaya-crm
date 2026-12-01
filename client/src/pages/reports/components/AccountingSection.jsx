@@ -20,6 +20,7 @@ import WalletReconciliation from './WalletReconciliation';
 import BankStatementSection from './BankStatementSection';
 import UpiCheckSection from './UpiCheckSection';
 import StaffName from '@/components/staff/StaffName';
+import { expenseContext } from '@/components/staff/staffDirectory';
 
 // Today's date in IST (YYYY-MM-DD)
 const todayIST = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
@@ -2114,7 +2115,7 @@ const ExpenseManagement = ({
             <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
               <span>{expense.date}</span>
               {dotSep}
-              <span><StaffName id={expense.staff_id} name={expense.staff_name} fallback="Staff" /></span>
+              <span><StaffName id={expense.staff_id} name={expense.staff_name} fallback="Staff" context={expenseContext(expense)} /></span>
               {dotSep}
               <span>{expense.wallet_name || 'Wallet'}</span>
               {expense.team_name && <>{dotSep}{teamPill(expense)}</>}
@@ -2197,7 +2198,7 @@ const ExpenseManagement = ({
                             {expense.paymentMethod}
                           </span>
                           {dotSep}
-                          <span className="text-xs text-slate-600">by <StaffName id={expense.staff_id} name={expense.staff_name} fallback="Staff" /></span>
+                          <span className="text-xs text-slate-600">by <StaffName id={expense.staff_id} name={expense.staff_name} fallback="Staff" context={expenseContext(expense)} /></span>
                           {dotSep}
                           <span className="text-xs text-slate-600">{expense.date}</span>
                           {expense.team_name && <>{dotSep}<span className="text-xs">{teamPill(expense)}</span></>}

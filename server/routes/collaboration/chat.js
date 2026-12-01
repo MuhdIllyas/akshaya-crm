@@ -1577,6 +1577,269 @@ router.get("/mentions/note/:id", authenticateToken, async (req, res) => {
   }
 });
 
+// Lead card (a "lead" mention in a chat message). Same rule as the leads list
+// (GET /api/leads): a superadmin sees every lead, everyone else only leads with
+// no centre or their own centre, regardless of who it's assigned to.
+router.get("/mentions/lead/:id", authenticateToken, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid lead id" });
+
+    const result = await pool.query(
+      `SELECT l.id, l.customer_details, l.whatsapp_name, l.phone, l.service_needed, l.status, l.centre_id,
+              l.assigned_to, a.name AS assigned_to_name, c.name AS centre_name
+         FROM leads l
+         LEFT JOIN staff a   ON a.id = l.assigned_to
+         LEFT JOIN centres c ON c.id = l.centre_id
+        WHERE l.id = $1`,
+      [id]
+    );
+    const lead = result.rows[0];
+    if (!lead) return res.status(404).json({ error: "Lead not found" });
+
+    const { role, centre_id: userCentre } = req.user;
+    const canSee = role === "superadmin" || lead.centre_id === null || String(lead.centre_id) === String(userCentre);
+    if (!canSee) return res.status(403).json({ code: "NO_ACCESS", error: "You can't see this lead" });
+
+    res.json(lead);
+  } catch (err) {
+    console.error("Lead mention lookup error:", err);
+    res.status(500).json({ error: "Failed to load lead" });
+  }
+});
+
+// Expense card (an "expense" mention in a chat message). Same centre rule as
+// the expense list (GET /api/expenses), plus the expense's own staff member
+// can always see their own, same as GET /api/expenses/my.
+router.get("/mentions/expense/:id", authenticateToken, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid expense id" });
+
+    const result = await pool.query(
+      `SELECT e.id, e.description, e.category, e.category_id, e.amount, e.status, e.centre_id,
+              e.staff_id, e.requires_approval, e.receipt_number,
+              TO_CHAR(e.expense_date, 'YYYY-MM-DD') AS expense_date,
+              s.name AS staff_name, w.name AS wallet_name, t.name AS team_name
+         FROM expenses e
+         JOIN staff s        ON s.id = e.staff_id
+         LEFT JOIN wallets w ON w.id = e.wallet_id
+         LEFT JOIN teams t   ON t.id = e.team_id
+        WHERE e.id = $1 AND COALESCE(e.is_reversal, FALSE) = FALSE`,
+      [id]
+    );
+    const exp = result.rows[0];
+    if (!exp) return res.status(404).json({ error: "Expense not found" });
+
+    const { role, centre_id: userCentre, id: userId } = req.user;
+    const isManager = ["admin", "superadmin", "supervisor"].includes(role);
+    const sameCentre = role === "superadmin" || String(exp.centre_id) === String(userCentre);
+    const canSee = sameCentre && (isManager || String(exp.staff_id) === String(userId));
+    if (!canSee) return res.status(403).json({ code: "NO_ACCESS", error: "You can't see this expense" });
+
+    res.json(exp);
+  } catch (err) {
+    console.error("Expense mention lookup error:", err);
+    res.status(500).json({ error: "Failed to load expense" });
+  }
+});
+
+// Wallet transaction card (a "transaction" mention in a chat message). Same
+// shape as GET /api/transaction/transactions, trimmed to one row — a transfer's
+// two legs are grouped the same way, so the id either leg was shown with resolves here.
+router.get("/mentions/transaction/:id", authenticateToken, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid transaction id" });
+
+    const result = await pool.query(
+      `WITH
+       normal_transactions AS (
+         SELECT
+           wt.id::INTEGER,
+           wt.wallet_id::INTEGER       AS from_wallet_id,
+           NULL::INTEGER               AS to_wallet_id,
+           wt.amount::NUMERIC,
+           wt.type::TEXT               AS transaction_type,
+           wt.category::TEXT,
+           wt.reference_id::INTEGER,
+           wt.description::TEXT,
+           wt.created_at,
+           wt.staff_id::INTEGER,
+           se.customer_name::TEXT
+         FROM wallet_transactions wt
+         LEFT JOIN service_entries se
+           ON se.id = wt.reference_id
+           AND wt.category = 'Service Payment'
+         WHERE wt.category <> 'Transfer'
+       ),
+       grouped_transfers AS (
+         SELECT
+           COALESCE(LEAST(wt.id, wt.reference_id), wt.id)::INTEGER AS id,
+           MAX(CASE WHEN wt.type = 'debit'  THEN wt.wallet_id END)::INTEGER AS from_wallet_id,
+           MAX(CASE WHEN wt.type = 'credit' THEN wt.wallet_id END)::INTEGER AS to_wallet_id,
+           MAX(wt.amount)::NUMERIC     AS amount,
+           'transfer'::TEXT            AS transaction_type,
+           'Transfer'::TEXT            AS category,
+           COALESCE(LEAST(wt.id, wt.reference_id), wt.id)::INTEGER AS reference_id,
+           'Wallet Transfer'::TEXT     AS description,
+           MAX(wt.created_at)          AS created_at,
+           MAX(wt.staff_id)::INTEGER   AS staff_id,
+           NULL::TEXT                  AS customer_name
+         FROM wallet_transactions wt
+         WHERE wt.category = 'Transfer'
+         GROUP BY COALESCE(LEAST(wt.id, wt.reference_id), wt.id)
+       ),
+       combined AS (
+         SELECT * FROM normal_transactions
+         UNION ALL
+         SELECT * FROM grouped_transfers
+       )
+       SELECT
+         c.*,
+         COALESCE(w1.centre_id, w2.centre_id) AS centre_id,
+         s.name  AS staff_name,
+         w1.name AS from_wallet_name,
+         w2.name AS to_wallet_name
+       FROM combined c
+       LEFT JOIN staff s    ON c.staff_id = s.id
+       LEFT JOIN wallets w1 ON c.from_wallet_id = w1.id
+       LEFT JOIN wallets w2 ON c.to_wallet_id = w2.id
+       WHERE c.id = $1`,
+      [id]
+    );
+    const tx = result.rows[0];
+    if (!tx) return res.status(404).json({ error: "Transaction not found" });
+
+    const { role, centre_id: userCentre } = req.user;
+    const isManager = ["admin", "superadmin", "supervisor"].includes(role);
+    const sameCentre = role === "superadmin" || String(tx.centre_id) === String(userCentre);
+    if (!isManager || !sameCentre) return res.status(403).json({ code: "NO_ACCESS", error: "You can't see this transaction" });
+
+    res.json(tx);
+  } catch (err) {
+    console.error("Transaction mention lookup error:", err);
+    res.status(500).json({ error: "Failed to load transaction" });
+  }
+});
+
+// Pending-payment card (a "payment" mention in a chat message): the balance
+// still due on a service entry. Same rule as GET /api/servicemanagement/pending-payments:
+// staff/supervisor see their own, admin/superadmin/supervisor see their centre.
+router.get("/mentions/payment/:id", authenticateToken, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid payment id" });
+
+    const result = await pool.query(
+      `SELECT se.id, se.customer_name, se.phone AS customer_phone, se.total_charges, se.centre_id,
+              se.staff_id, st.name AS staff_name, s.name AS service_name, sc.name AS subcategory_name,
+              COALESCE(SUM(p.amount) FILTER (WHERE p.status = 'received'), 0) AS paid_amount,
+              se.total_charges - COALESCE(SUM(p.amount) FILTER (WHERE p.status = 'received'), 0) AS pending_amount
+         FROM service_entries se
+         JOIN staff st ON st.id = se.staff_id
+         LEFT JOIN services s       ON s.id = se.category_id
+         LEFT JOIN subcategories sc ON sc.id = se.subcategory_id
+         LEFT JOIN payments p       ON p.service_entry_id = se.id AND COALESCE(p.is_reversal, FALSE) = FALSE
+        WHERE se.id = $1
+        GROUP BY se.id, se.customer_name, se.phone, se.total_charges, se.centre_id,
+                 se.staff_id, st.name, s.name, sc.name`,
+      [id]
+    );
+    const entry = result.rows[0];
+    if (!entry) return res.status(404).json({ error: "Payment not found" });
+
+    const { role, centre_id: userCentre, id: userId } = req.user;
+    const isManager = ["admin", "superadmin", "supervisor"].includes(role);
+    const sameCentre = role === "superadmin" || String(entry.centre_id) === String(userCentre);
+    const canSee = sameCentre && (isManager || String(entry.staff_id) === String(userId));
+    if (!canSee) return res.status(403).json({ code: "NO_ACCESS", error: "You can't see this payment" });
+
+    res.json(entry);
+  } catch (err) {
+    console.error("Payment mention lookup error:", err);
+    res.status(500).json({ error: "Failed to load payment" });
+  }
+});
+
+// Token card (a "token" mention in a chat message). Same centre rule as the
+// tokens list (GET /api/servicemanagement/tokens): anyone at the token's own
+// centre can see it, a superadmin can see any.
+router.get("/mentions/token/:id", authenticateToken, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid token id" });
+
+    const result = await pool.query(
+      `SELECT t.id, t.token_id, t.centre_id, t.customer_name, t.phone, t.status, t.type,
+              t.staff_id, t.created_at, c.name AS centre_name, s.name AS service_name,
+              sc.name AS subcategory_name, cmp.name AS campaign_name, st.name AS staff_name,
+              st_track.id AS tracking_id
+         FROM tokens t
+         JOIN centres c ON t.centre_id = c.id
+         LEFT JOIN services s       ON t.category_id = s.id
+         LEFT JOIN subcategories sc ON t.subcategory_id = sc.id
+         LEFT JOIN campaigns cmp    ON t.campaign_id = cmp.id
+         LEFT JOIN staff st        ON t.staff_id::integer = st.id
+         LEFT JOIN LATERAL (
+           SELECT trk.id
+             FROM service_entries se
+             JOIN service_tracking trk ON trk.service_entry_id = se.id
+            WHERE se.token_id = t.token_id
+            ORDER BY trk.updated_at DESC
+            LIMIT 1
+         ) st_track ON TRUE
+        WHERE t.id = $1`,
+      [id]
+    );
+    const token = result.rows[0];
+    if (!token) return res.status(404).json({ error: "Token not found" });
+
+    const { role, centre_id: userCentre } = req.user;
+    const sameCentre = role === "superadmin" || String(token.centre_id) === String(userCentre);
+    if (!sameCentre) return res.status(403).json({ code: "NO_ACCESS", error: "You can't see this token" });
+
+    res.json(token);
+  } catch (err) {
+    console.error("Token mention lookup error:", err);
+    res.status(500).json({ error: "Failed to load token" });
+  }
+});
+
+// Leave request card (a "leave" mention in a chat message). Same rule as
+// GET /api/salary/leaves: the leave's own staff member sees it, or an
+// admin/superadmin sees any leave in their centre (approval is admin-only,
+// so a supervisor sees only their own, same as the leave list itself).
+router.get("/mentions/leave/:id", authenticateToken, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid leave id" });
+
+    const result = await pool.query(
+      `SELECT l.id, l.staff_id, l.type, l.from_date, l.to_date, l.reason, l.leave_duration,
+              l.leave_time, l.status, l.applied_date,
+              s.name AS staff_name, s.department, s.centre_id
+         FROM leaves l
+         JOIN staff s ON s.id = l.staff_id
+        WHERE l.id = $1`,
+      [id]
+    );
+    const leave = result.rows[0];
+    if (!leave) return res.status(404).json({ error: "Leave request not found" });
+
+    const { role, centre_id: userCentre, id: userId } = req.user;
+    const isManager = role === "admin" || role === "superadmin";
+    const sameCentre = role === "superadmin" || String(leave.centre_id) === String(userCentre);
+    const canSee = isManager ? sameCentre : String(leave.staff_id) === String(userId);
+    if (!canSee) return res.status(403).json({ code: "NO_ACCESS", error: "You can't see this leave request" });
+
+    res.json(leave);
+  } catch (err) {
+    console.error("Leave mention lookup error:", err);
+    res.status(500).json({ error: "Failed to load leave request" });
+  }
+});
+
 /* ================================
    ASSIGN CONVERSATION (The "Baton Pass")
 ================================ */

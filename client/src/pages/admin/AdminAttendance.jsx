@@ -20,6 +20,7 @@ import {
 import { getWalletsForCentre } from "@/services/walletService";
 import CalendarView from "@/components/CalendarView";
 import StaffName from '@/components/staff/StaffName';
+import { leaveContext } from '@/components/staff/staffDirectory';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, LineElement, PointElement, ArcElement, Title, Tooltip, Legend, Filler);
 
@@ -1087,7 +1088,7 @@ const AdminAttendance = () => {
               {pendingLeaves.slice(0, 4).map((l) => (
                 <div key={l.id} className="flex items-center justify-between gap-3 py-3">
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-slate-900"><StaffName id={l.staff_id} name={l.staff_name} /></p>
+                    <p className="truncate text-sm font-medium text-slate-900"><StaffName id={l.staff_id} name={l.staff_name} context={leaveContext(l)} /></p>
                     <p className="text-xs text-slate-500">{titleCase(l.type)} · {formatDate(l.from_date)} – {formatDate(l.to_date)}</p>
                   </div>
                   <button type="button" onClick={() => setSelectedLeave(l)} className={btnPrimary}>Review</button>
@@ -1164,7 +1165,7 @@ const AdminAttendance = () => {
                 <tbody className="divide-y divide-slate-100">
                   {shownLeaves.map((l) => (
                     <tr key={l.id} className="align-top hover:bg-slate-50">
-                      <td className="px-4 py-3"><p className="text-sm font-medium text-slate-900"><StaffName id={l.staff_id} name={l.staff_name} /></p><p className="text-xs text-slate-500">{l.department}</p></td>
+                      <td className="px-4 py-3"><p className="text-sm font-medium text-slate-900"><StaffName id={l.staff_id} name={l.staff_name} context={leaveContext(l)} /></p><p className="text-xs text-slate-500">{l.department}</p></td>
                       <td className="px-4 py-3"><LeaveType l={l} /></td>
                       <td className="whitespace-nowrap px-4 py-3 text-sm text-slate-700">{formatDate(l.from_date)}</td>
                       <td className="whitespace-nowrap px-4 py-3 text-sm text-slate-700">{formatDate(l.to_date)}</td>
@@ -1181,7 +1182,7 @@ const AdminAttendance = () => {
               {shownLeaves.map((l) => (
                 <div key={l.id} className="space-y-2 p-4">
                   <div className="flex items-start justify-between gap-2">
-                    <div><p className="text-sm font-semibold text-slate-900"><StaffName id={l.staff_id} name={l.staff_name} /></p><p className="text-xs text-slate-500">{l.department}</p></div>
+                    <div><p className="text-sm font-semibold text-slate-900"><StaffName id={l.staff_id} name={l.staff_name} context={leaveContext(l)} /></p><p className="text-xs text-slate-500">{l.department}</p></div>
                     <Chip cls={LEAVE_STATUS[l.status] || LEAVE_STATUS.pending}>{titleCase(l.status)}</Chip>
                   </div>
                   <div><LeaveType l={l} /></div>

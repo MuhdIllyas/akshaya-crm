@@ -129,3 +129,58 @@ export const noteContext = (note) => {
   const title = note.title || "Untitled note";
   return { type: "note", id: Number(note.id), title, label: title, short: "this note", visibility: note.visibility };
 };
+
+// For a lead (leads row). `displayName` is the name already computed for the
+// row (leads has no single "name" column — see leadName() in Leads.jsx).
+export const leadContext = (lead, displayName) => {
+  if (!lead?.id) return null;
+  const title = [displayName, lead.service_needed].filter(Boolean).join(" — ") || `Lead #${lead.id}`;
+  return { type: "lead", id: Number(lead.id), title, label: title, short: "this lead" };
+};
+
+// For an expense (expenses row).
+export const expenseContext = (expense) => {
+  if (!expense?.id) return null;
+  const amount = expense.amount != null ? `₹${Number(expense.amount).toLocaleString("en-IN")}` : null;
+  const title = [expense.description || expense.category, amount].filter(Boolean).join(" — ") || `Expense #${expense.id}`;
+  return { type: "expense", id: Number(expense.id), title, label: title, short: "this expense" };
+};
+
+// For a wallet transaction (TransactionsSection row: id, description,
+// fromWalletName/toWalletName, amount).
+export const transactionContext = (tx) => {
+  if (!tx?.id) return null;
+  const what = tx.transactionType === "transfer" && (tx.fromWalletName || tx.toWalletName)
+    ? `${tx.fromWalletName || "?"} → ${tx.toWalletName || "?"}`
+    : tx.description || "Transaction";
+  const amount = tx.amount != null ? `₹${Number(tx.amount).toLocaleString("en-IN")}` : null;
+  const title = [what, amount].filter(Boolean).join(" — ");
+  return { type: "transaction", id: Number(tx.id), title, label: title, short: "this transaction" };
+};
+
+// For a pending payment (PendingPaymentsSection row: id = service_entry_id, due).
+export const paymentContext = (payment) => {
+  if (!payment?.id) return null;
+  const due = payment.due != null ? `₹${Number(payment.due).toLocaleString("en-IN")} due` : null;
+  const title = [payment.customer?.name, due].filter(Boolean).join(" — ") || `Payment #${payment.id}`;
+  return { type: "payment", id: Number(payment.id), title, label: title, short: "this payment" };
+};
+
+// For a referral/campaign token (tokens row: id, tokenId/tokenCode, customerName).
+export const tokenContext = (token) => {
+  if (!token?.id) return null;
+  const code = token.tokenId || token.tokenCode;
+  const title = [code, token.customerName].filter(Boolean).join(" — ") || `Token #${token.id}`;
+  return { type: "token", id: Number(token.id), title, label: title, short: "this token" };
+};
+
+// For a leave request (leaves row).
+const ymd10 = (d) => String(d || "").slice(0, 10);
+export const leaveContext = (leave) => {
+  if (!leave?.id) return null;
+  const type = leave.type ? leave.type.replace(/_/g, " ") : "Leave";
+  const from = ymd10(leave.from_date);
+  const to = ymd10(leave.to_date);
+  const title = `${type}${from ? ` — ${from}${to && to !== from ? ` to ${to}` : ""}` : ""}`;
+  return { type: "leave", id: Number(leave.id), title, label: title, short: "this leave request" };
+};
