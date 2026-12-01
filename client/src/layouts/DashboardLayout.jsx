@@ -3,7 +3,6 @@ import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { socket } from '@/services/socket';
 import { useNotifications } from '../context/NotificationContext';
 import ThemeToggle from '../components/ThemeToggle';
-import ColourThemePicker from '../components/ColourThemePicker';
 import QuickServiceModal from '@/components/QuickServiceModal';
 import StaffChatDock, { ChatBubblesButton } from '@/components/staff/StaffChatDock';
 import { getWalletsForCentre } from '@/services/walletService';
@@ -768,7 +767,6 @@ const DashboardLayout = () => {
         <div className={`rounded-2xl border border-slate-200 bg-white py-2 shadow-sm ${isCollapsed ? "px-2" : "px-3"}`}>
           <nav className="space-y-1">
             <ThemeToggle collapsed={isCollapsed} />
-            {role?.toLowerCase() !== "customer" && <ColourThemePicker collapsed={isCollapsed} />}
             {role?.toLowerCase() !== "customer" && <ChatBubblesButton collapsed={isCollapsed} />}
             <Link
               to="/dashboard/my-profile"   // Changed from "/dashboard/profile" to the unified profile route
