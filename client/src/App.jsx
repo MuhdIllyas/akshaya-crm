@@ -104,6 +104,7 @@ import Contact from './pages/Contact';
 // ---------------------------------------------------------------------
 const ProtectedRoute = ({ allowedRoles, children }) => {
   const [isAuthenticated, setIsAuthenticated] = useState(null);
+  const { adoptAccountColourTheme } = useTheme();
   const token = localStorage.getItem("token")?.trim();
   const role = localStorage.getItem("role")?.trim()?.toLowerCase();
 
@@ -120,6 +121,8 @@ const ProtectedRoute = ({ allowedRoles, children }) => {
           headers: { Authorization: `Bearer ${token}` },
         });
         console.log("ProtectedRoute: Token verification successful");
+        // Follow the colour theme saved on the account (staff may have changed it on another computer)
+        if (role !== "customer") adoptAccountColourTheme(response.data.ui_theme);
         
         // Check role permissions
         if (allowedRoles && !allowedRoles.includes(role)) {
@@ -138,7 +141,7 @@ const ProtectedRoute = ({ allowedRoles, children }) => {
     };
     
     verifyToken();
-  }, [token, role, allowedRoles]);
+  }, [token, role, allowedRoles, adoptAccountColourTheme]);
 
   // Loading state
   if (isAuthenticated === null) {

@@ -3,6 +3,7 @@ import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { socket } from '@/services/socket';
 import { useNotifications } from '../context/NotificationContext';
 import ThemeToggle from '../components/ThemeToggle';
+import ColourThemePicker from '../components/ColourThemePicker';
 import QuickServiceModal from '@/components/QuickServiceModal';
 import StaffChatDock, { ChatBubblesButton } from '@/components/staff/StaffChatDock';
 import { getWalletsForCentre } from '@/services/walletService';
@@ -767,6 +768,7 @@ const DashboardLayout = () => {
         <div className={`rounded-2xl border border-slate-200 bg-white py-2 shadow-sm ${isCollapsed ? "px-2" : "px-3"}`}>
           <nav className="space-y-1">
             <ThemeToggle collapsed={isCollapsed} />
+            {role?.toLowerCase() !== "customer" && <ColourThemePicker collapsed={isCollapsed} />}
             {role?.toLowerCase() !== "customer" && <ChatBubblesButton collapsed={isCollapsed} />}
             <Link
               to="/dashboard/my-profile"   // Changed from "/dashboard/profile" to the unified profile route
@@ -993,9 +995,9 @@ const DashboardLayout = () => {
 
       {/* Color definitions and custom scrollbar styles */}
       <style>{`
-        .bg-navy-800 { background-color: #172a45; }
-        .bg-navy-700 { background-color: #1e3a5f; }
-        .border-navy-700 { border-color: #1e3a5f; }
+        .bg-navy-800 { background-color: var(--color-navy-800); }
+        .bg-navy-700 { background-color: var(--color-navy-700); }
+        .border-navy-700 { border-color: var(--color-navy-700); }
         .text-blue-200 { color: #bfdbfe; }
         
         /* Sidebar scrollbar - hidden by default, shows on hover */

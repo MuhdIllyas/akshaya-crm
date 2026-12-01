@@ -31,7 +31,7 @@ export default function AlertSettingsCard() {
               type="checkbox"
               checked={!!s[key]}
               onChange={(e) => saveAlertSettings({ [key]: e.target.checked })}
-              className="h-5 w-5 accent-[#1E3A5F]"
+              className="h-5 w-5 accent-navy-700"
             />
           </label>
         ))}

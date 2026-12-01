@@ -120,6 +120,20 @@ router.put("/me", authMiddleware(["staff", "supervisor", "admin", "superadmin"])
   }
 });
 
+// Save the logged-in user's colour theme. Keep the list in sync with client/src/theme/themes.js.
+const UI_THEMES = ["ocean", "emerald", "plum", "terracotta", "slate"];
+router.put("/me/theme", authMiddleware(["staff", "supervisor", "admin", "superadmin"]), async (req, res) => {
+  const { theme } = req.body || {};
+  if (!UI_THEMES.includes(theme)) return res.status(400).json({ error: "Unknown theme" });
+  try {
+    await pool.query("UPDATE staff SET ui_theme = $1 WHERE id = $2", [theme, req.user.id]);
+    res.json({ ui_theme: theme });
+  } catch (err) {
+    console.error("Error saving theme:", err);
+    res.status(500).json({ error: "Failed to save theme" });
+  }
+});
+
 // Today's birthdays in the logged-in user's centre (IST date)
 router.get("/birthdays/today", authMiddleware(["staff", "supervisor", "admin", "superadmin"]), async (req, res) => {
   try {

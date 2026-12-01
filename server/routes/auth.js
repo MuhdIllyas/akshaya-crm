@@ -61,7 +61,7 @@ router.post("/login", async (req, res) => {
 
     // LEFT JOIN so superadmin (no centre) still logs in
     const result = await pool.query(
-      `SELECT s.id, s.name, s.username, s.password, s.role, s.centre_id, s.photo,
+      `SELECT s.id, s.name, s.username, s.password, s.role, s.centre_id, s.photo, s.ui_theme,
               c.name AS centre_name
          FROM staff s
          LEFT JOIN centres c ON c.id = s.centre_id
@@ -101,6 +101,7 @@ router.post("/login", async (req, res) => {
       centre_id: user.centre_id || null,
       centre_name: user.centre_name || null,
       photo: user.photo || null,
+      ui_theme: user.ui_theme || null,
       org_slug: currentTenant().slug,
       // Shown as "Last sign-in" so staff notice if someone else used their account.
       previous_sign_in: await previousSignIn(user.id),
@@ -122,7 +123,7 @@ router.get("/verify", async (req, res) => {
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
     const result = await pool.query(
-      `SELECT s.id, s.name, s.username, s.role, s.centre_id, s.photo,
+      `SELECT s.id, s.name, s.username, s.role, s.centre_id, s.photo, s.ui_theme,
               c.name AS centre_name
          FROM staff s
          LEFT JOIN centres c ON c.id = s.centre_id
@@ -143,7 +144,8 @@ router.get("/verify", async (req, res) => {
       role: user.role,
       centre_id: user.centre_id || null,
       centre_name: user.centre_name || null,
-      photo: user.photo || null
+      photo: user.photo || null,
+      ui_theme: user.ui_theme || null,
     });
   } catch (err) {
     console.error("Token verification error:", err.message, err.stack);

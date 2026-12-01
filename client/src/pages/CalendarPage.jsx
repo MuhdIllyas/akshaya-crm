@@ -585,16 +585,16 @@ function CalendarView({
           <span className="w-2 h-2 bg-slate-500 rounded-full" /> Task
         </span>
       </div>
-      <style>{`.fc-navy .fc .fc-button-primary{background:#1e3a5f;border-color:#1e3a5f;border-radius:.75rem;text-transform:capitalize;font-size:.8125rem}
+      <style>{`.fc-navy .fc .fc-button-primary{background:var(--color-navy-700);border-color:var(--color-navy-700);border-radius:.75rem;text-transform:capitalize;font-size:.8125rem}
 .fc-navy .fc .fc-button-primary:hover{background:#162c4a;border-color:#162c4a}
-.fc-navy .fc .fc-button-primary:disabled{background:#1e3a5f;border-color:#1e3a5f;opacity:.45}
+.fc-navy .fc .fc-button-primary:disabled{background:var(--color-navy-700);border-color:var(--color-navy-700);opacity:.45}
 .fc-navy .fc .fc-button-primary:not(:disabled):active,.fc-navy .fc .fc-button-primary:not(:disabled).fc-button-active{background:#162c4a;border-color:#162c4a}
 .fc-navy .fc .fc-button:focus{box-shadow:0 0 0 3px rgba(59,93,143,.35)}
 .fc-navy .fc .fc-toolbar-title{font-size:1.125rem;font-weight:700;color:#0f172a}
 .fc-navy .fc-theme-standard td,.fc-navy .fc-theme-standard th,.fc-navy .fc-theme-standard .fc-scrollgrid{border-color:#e2e8f0}
 .fc-navy .fc .fc-col-header-cell-cushion,.fc-navy .fc .fc-daygrid-day-number{color:#334155;text-decoration:none}
 .fc-navy .fc .fc-day-today{background:#eef2f7 !important}
-.fc-navy .fc .fc-timegrid-now-indicator-line{border-color:#1e3a5f}`}</style>
+.fc-navy .fc .fc-timegrid-now-indicator-line{border-color:var(--color-navy-700)}`}</style>
       <FullCalendar
         key={viewMode}
         plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin]}

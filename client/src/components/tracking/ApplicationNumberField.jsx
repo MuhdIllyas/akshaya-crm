@@ -78,7 +78,7 @@ function CheckView({ draft, previous }) {
             <span
               key={i}
               className={`px-1.5 py-0.5 rounded font-mono text-base font-semibold tabular-nums tracking-wider ${
-                i % 2 === 0 ? 'bg-blue-50 text-[#172a45]' : 'bg-gray-100 text-gray-900'
+                i % 2 === 0 ? 'bg-blue-50 text-navy-800' : 'bg-gray-100 text-gray-900'
               }`}
             >
               {g}
@@ -193,8 +193,8 @@ export default function ApplicationNumberField({
         className={
           inputClassName ||
           (variant === 'cell'
-            ? `${baseInput} text-xs border border-transparent hover:border-gray-200 focus:border-[#172a45] rounded-md px-2 py-1 bg-transparent focus:bg-white`
-            : `${baseInput} text-sm px-3 py-2 bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#172a45] focus:border-[#172a45]`)
+            ? `${baseInput} text-xs border border-transparent hover:border-gray-200 focus:border-navy-800 rounded-md px-2 py-1 bg-transparent focus:bg-white`
+            : `${baseInput} text-sm px-3 py-2 bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-navy-800 focus:border-navy-800`)
         }
       />
 

@@ -1,0 +1,121 @@
+/*
+ * Colour themes staff pick in the sidebar (saved on their account).
+ *
+ * A theme swaps the brand scale (--color-navy-*) that every bg-/text-/border-/ring-navy-*
+ * class reads, plus the dark-mode brand shades (--dm-*) from softDim.css. Ocean is the
+ * original navy and needs no overrides. Status colours (emerald, rose, amber) never change.
+ *
+ * Everything sits inside @media screen, so printing always uses the original navy.
+ * Keep the theme list in sync with src/theme/themes.js and server/routes/staff.js.
+ */
+@media screen {
+  :root[data-theme="emerald"] {
+    --color-navy-50: #eef8f4;
+    --color-navy-100: #d2ece1;
+    --color-navy-200: #a9d8c5;
+    --color-navy-300: #7fbfa7;
+    --color-navy-400: #5aa48b;
+    --color-navy-500: #2f8466;
+    --color-navy-600: #216b52;
+    --color-navy-700: #18553f;
+    --color-navy-800: #124331;
+    --color-navy-900: #0a2a1f;
+  }
+  :root[data-theme="plum"] {
+    --color-navy-50: #f7f2f8;
+    --color-navy-100: #ebdeef;
+    --color-navy-200: #d7c0df;
+    --color-navy-300: #bd9cc9;
+    --color-navy-400: #a07bae;
+    --color-navy-500: #7d5491;
+    --color-navy-600: #643f78;
+    --color-navy-700: #4e2f60;
+    --color-navy-800: #3d244c;
+    --color-navy-900: #251530;
+  }
+  :root[data-theme="terracotta"] {
+    --color-navy-50: #fbf4f0;
+    --color-navy-100: #f3e0d6;
+    --color-navy-200: #e6c2ae;
+    --color-navy-300: #d49e83;
+    --color-navy-400: #bf7f62;
+    --color-navy-500: #a65f42;
+    --color-navy-600: #8a4a32;
+    --color-navy-700: #6e3a27;
+    --color-navy-800: #562d1f;
+    --color-navy-900: #341a12;
+  }
+  :root[data-theme="slate"] {
+    --color-navy-50: #f4f5f7;
+    --color-navy-100: #e3e6ea;
+    --color-navy-200: #c9ced6;
+    --color-navy-300: #a9b0bc;
+    --color-navy-400: #8a93a1;
+    --color-navy-500: #5d6676;
+    --color-navy-600: #474f5d;
+    --color-navy-700: #343a45;
+    --color-navy-800: #262b34;
+    --color-navy-900: #16191f;
+  }
+
+  /* Dark mode: buttons, link text, tints and borders for each theme */
+  :root.dark[data-theme="emerald"] {
+    --dm-accent: #8fd6bb;
+    --dm-btn: #2a7a5e;
+    --dm-btn-hover: #22654d;
+    --dm-brand: #2f8466;
+    --dm-brand-line: #4f9c80;
+    --dm-brand-text: #78c4a7;
+    --dm-brand-deep: #1b4a3a;
+    --dm-chart-deep: #b6e6d3;
+  }
+  :root.dark[data-theme="plum"] {
+    --dm-accent: #cfaee0;
+    --dm-btn: #6f4a86;
+    --dm-btn-hover: #5c3d70;
+    --dm-brand: #7d5491;
+    --dm-brand-line: #9677ab;
+    --dm-brand-text: #bb98cf;
+    --dm-brand-deep: #3e2a4d;
+    --dm-chart-deep: #e2cfec;
+  }
+  :root.dark[data-theme="terracotta"] {
+    --dm-accent: #eab89c;
+    --dm-btn: #94553a;
+    --dm-btn-hover: #7c4630;
+    --dm-brand: #a65f42;
+    --dm-brand-line: #b57c60;
+    --dm-brand-text: #dba486;
+    --dm-brand-deep: #4d2a1d;
+    --dm-chart-deep: #f3d3c1;
+  }
+  :root.dark[data-theme="slate"] {
+    --dm-accent: #c3cad6;
+    --dm-btn: #4f5868;
+    --dm-btn-hover: #424a58;
+    --dm-brand: #5d6676;
+    --dm-brand-line: #7a8496;
+    --dm-brand-text: #aeb6c4;
+    --dm-brand-deep: #2e343e;
+    --dm-chart-deep: #dde1e8;
+  }
+
+  /*
+   * ActivityPanel and MessengerPage inject global .bg-navy-* / .text-navy-* rules with
+   * their own blues (--navy-700 etc.). Ocean keeps those; other themes take them over.
+   */
+  :root[data-theme] {
+    --navy-700: var(--color-navy-700);
+    --navy-800: var(--color-navy-800);
+  }
+  :root:not(.dark)[data-theme] .bg-navy-50 { background-color: var(--color-navy-50); }
+  :root:not(.dark)[data-theme] .bg-navy-100 { background-color: var(--color-navy-100); }
+  :root:not(.dark)[data-theme] .border-navy-200 { border-color: var(--color-navy-200); }
+
+  /* Recharts and inline SVGs that pass the navy hex as an attribute or inline style */
+  :root:not(.dark) [stroke="#1e3a5f"] { stroke: var(--color-navy-700); }
+  :root:not(.dark) [fill="#1e3a5f"] { fill: var(--color-navy-700); }
+  :root:not(.dark) [style*="background: rgb(30, 58, 95)"],
+  :root:not(.dark) [style*="background-color: rgb(30, 58, 95)"] { background: var(--color-navy-700) !important; }
+  [stop-color="#1e3a5f"] { stop-color: var(--color-navy-700); }
+}

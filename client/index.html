@@ -8,13 +8,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Akshaya Sahayi</title>
     <script>
-      // Applies the saved theme before first paint. Keep the path rule in sync with ThemeContext.jsx.
+      // Applies the saved light/dark and colour theme before first paint. Keep the path rule in sync with ThemeContext.jsx.
       (function () {
         try {
           var saved = localStorage.getItem('akshaya-theme');
           var wantsDark = saved === 'dark' || (saved === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
-          if (wantsDark && /^\/(dashboard|login|customer\/)/.test(location.pathname)) {
+          var themed = /^\/(dashboard|login|customer\/)/.test(location.pathname);
+          if (wantsDark && themed) {
             document.documentElement.classList.add('dark');
+          }
+          // Colour theme (see src/theme/themes.js); ocean is the default and needs no attribute.
+          var colour = localStorage.getItem('akshaya-colour-theme');
+          if (themed && /^(emerald|plum|terracotta|slate)$/.test(colour || '')) {
+            document.documentElement.setAttribute('data-theme', colour);
           }
         } catch (e) {}
       })();

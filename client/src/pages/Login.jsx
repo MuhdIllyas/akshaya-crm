@@ -6,6 +6,7 @@ import "react-toastify/dist/ReactToastify.css";
 import { FiUser, FiLock, FiEye, FiEyeOff, FiPhone, FiCheck } from "react-icons/fi";
 import AuthShell, { Field, OtpInput, Spinner, pillPrimary, pillSecondary } from "../components/login/AuthShell";
 import { getPreferredCentreId, saveCustomerSession } from "@/tenancy/centres";
+import { useTheme } from "@/context/ThemeContext";
 
 // Array of services for the animation
 const servicesList = [
@@ -21,6 +22,7 @@ const servicesList = [
 ];
 
 const Login = () => {
+  const { adoptAccountColourTheme } = useTheme();
   const [user, setUser] = useState({ username: "", password: "" });
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -116,6 +118,8 @@ const Login = () => {
         localStorage.setItem("centre_id", res.data.centre_id || "");
         // Shown under the admin's name in the sidebar (needs centre_name in the login response)
         localStorage.setItem("centre_name", res.data.centre_name || "");
+        // Colour theme saved on the staff account
+        adoptAccountColourTheme(res.data.ui_theme);
         // "Last sign-in" in the sidebar, so staff notice if someone else used their account
         if (res.data.previous_sign_in) {
           localStorage.setItem("previous_sign_in", JSON.stringify(res.data.previous_sign_in));
