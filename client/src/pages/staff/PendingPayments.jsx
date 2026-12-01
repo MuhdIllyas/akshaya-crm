@@ -9,6 +9,7 @@ import {
 import {
   getPendingPayments, receiveServicePayment, getWallets, getPendingPaymentsHistory,
 } from "@/services/serviceService";
+import CustomerPhone from "@/components/contact/CustomerPhone";
 
 /* ---------- Helpers ---------- */
 const IST = "Asia/Kolkata";
@@ -73,13 +74,7 @@ const errMsg = (err, fallback) =>
 const initials = (name) =>
   (name || "U").split(" ").filter(Boolean).map((n) => n[0]).join("").slice(0, 2).toUpperCase() || "U";
 
-// wa.me needs the country code; 10-digit Indian numbers get 91
-const waNumber = (phone) => {
-  const digits = String(phone || "").replace(/\D/g, "");
-  if (digits.length === 10) return `91${digits}`;
-  if (digits.length === 11 && digits.startsWith("0")) return `91${digits.slice(1)}`;
-  return digits;
-};
+
 
 const normalizePayments = (rows = []) =>
   rows.map((r) => {
@@ -240,7 +235,7 @@ const PendingPaymentDetailModal = ({ payment, onClose, onRecord }) => {
               <Row label="Name">{payment.customer.name}</Row>
               <Row label="Phone">
                 {payment.customer.phone
-                  ? <a href={`tel:${payment.customer.phone}`} className="text-navy-700 hover:underline">{payment.customer.phone}</a>
+                  ? <CustomerPhone phone={payment.customer.phone} name={payment.customer.name} />
                   : "—"}
               </Row>
             </Section>
@@ -649,9 +644,9 @@ const PendingPayments = () => {
 
   const renderPhone = (p) =>
     p.customer.phone ? (
-      <a href={`https://wa.me/${waNumber(p.customer.phone)}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-sm text-slate-600 hover:text-emerald-600">
+      <CustomerPhone phone={p.customer.phone} name={p.customer.name} className="inline-flex items-center gap-1.5 text-sm text-slate-600 hover:text-emerald-600">
         <FiPhone className="h-3.5 w-3.5" /> {p.customer.phone}
-      </a>
+      </CustomerPhone>
     ) : (
       <span className="text-sm text-slate-400">—</span>
     );

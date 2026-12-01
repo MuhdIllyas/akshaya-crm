@@ -7,7 +7,7 @@ import {
 import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "react-toastify";
 import StaffName from '@/components/staff/StaffName';
-import { taskContext } from '@/components/staff/staffDirectory';
+import { taskContext, leaveContext } from '@/components/staff/staffDirectory';
 
 // ==========================================
 // OUTSIDE HELPERS (Prevents Re-renders)
@@ -332,7 +332,7 @@ const DayDetailsModal = ({ day, onClose, onEditEvent, onDeleteEvent, centresMap 
                         </div>
                         <div>
                           <p className="font-semibold text-amber-800">
-                            <StaffName id={item.staff_id} name={item.staff_name} fallback="Unknown Staff" />
+                            <StaffName id={item.staff_id} name={item.staff_name} fallback="Unknown Staff" context={leaveContext(item)} />
                           </p>
                           <p className="text-sm text-amber-600 flex items-center gap-1">
                             <FiClock className="h-3 w-3" />
@@ -464,8 +464,12 @@ const CalendarView = ({
       try {
         if (!leave.from_date || !leave.to_date) continue;
 
-        let current = new Date(leave.from_date + 'T12:00:00');
-        const end = new Date(leave.to_date + 'T12:00:00');
+        // from_date/to_date arrive as full ISO timestamps (the API serializes
+        // a DB `date` column that way), so only the YYYY-MM-DD part is kept
+        // before adding a fixed time — appending it to the full timestamp
+        // made an invalid date and silently dropped every leave.
+        let current = new Date(String(leave.from_date).slice(0, 10) + 'T12:00:00');
+        const end = new Date(String(leave.to_date).slice(0, 10) + 'T12:00:00');
 
         if (isNaN(current.getTime()) || isNaN(end.getTime())) continue;
 

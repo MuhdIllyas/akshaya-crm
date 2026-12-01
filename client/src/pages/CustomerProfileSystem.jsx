@@ -18,6 +18,7 @@ import CustomerMessages from '@/components/CustomerMessages';
 import CustomerCentres from '@/components/CustomerCentres';
 import { customersPath } from '@/utils/customersPath';
 import NewCustomerModal from '@/components/NewCustomerModal';
+import CustomerPhone from "@/components/contact/CustomerPhone";
 
 // Error Boundary Component
 class ErrorBoundary extends React.Component {
@@ -677,12 +678,17 @@ const CustomerProfileSystem = () => {
                         <VerificationBadge isVerified={selectedCustomer.is_verified} />
                       </div>
                       <p className="truncate text-xs text-slate-500 sm:text-sm">
+                        <CustomerPhone
+                          phone={selectedCustomer.phone}
+                          name={selectedCustomer.name}
+                          customerId={selectedCustomer.id}
+                          className="font-medium text-navy-700 hover:underline"
+                        />
                         {[
-                          selectedCustomer.phone,
                           selectedCustomer.aadhaarDisplay !== 'Not Uploaded' ? selectedCustomer.aadhaarDisplay : null,
                           `${selectedCustomer.activeApplications || 0} active of ${selectedCustomer.totalApplications || 0}`,
                           selectedCustomer.createdAt ? `since ${formatDate(selectedCustomer.createdAt)}` : null,
-                        ].filter(Boolean).join(' · ')}
+                        ].filter(Boolean).map((part) => ` · ${part}`).join('')}
                       </p>
                     </div>
                     <div className="flex gap-2">
@@ -736,7 +742,7 @@ const CustomerProfileSystem = () => {
                                   <h3 className="font-semibold text-slate-900">Personal Information</h3>
                                   <div className="space-y-3">
                                     <DetailRow label="Full Name" value={selectedCustomer.name} />
-                                    <DetailRow label="Phone Number" value={selectedCustomer.phone} />
+                                    <DetailRow label="Phone Number" value={<CustomerPhone phone={selectedCustomer.phone} name={selectedCustomer.name} customerId={selectedCustomer.id} />} />
                                     <DetailRow label="Email Address" value={selectedCustomer.email} />
                                     <DetailRow label="Aadhaar Number" value={selectedCustomer.aadhaarDisplay} />
                                     <DetailRow label="Ration Card" value={selectedCustomer.rationCard} />

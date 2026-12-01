@@ -86,6 +86,7 @@ import knowledgeRoutes from "./routes/knowledge.js";
 
 //Companion Device Routes
 import companionRoutes from "./routes/companion.js";
+import customerContactRoutes from "./routes/customerContact.js";
 import smsRoutes from "./routes/sms.js";
 import { extractOtpCode, looksLikeOtp, OTP_LIVE_MINUTES } from "./utils/smsOtp.js";
 import upiCreditRoutes from "./routes/upiCredits.js";
@@ -518,6 +519,7 @@ app.use("/api/knowledge", knowledgeRoutes);
 
 /* Companion Devices */
 app.use("/api/companion", companionRoutes);
+app.use("/api/customer-contact", customerContactRoutes);
 app.use("/api/sms", smsRoutes);
 app.use("/api/upi-credits", upiCreditRoutes);
 

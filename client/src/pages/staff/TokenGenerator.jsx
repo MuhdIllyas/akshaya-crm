@@ -8,6 +8,8 @@ import { toast } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import { getServices, createToken, getTokens, getCampaigns, getStaff, assignToken } from '/src/services/campaignService';
 import StaffName from '@/components/staff/StaffName';
+import { tokenContext } from '@/components/staff/staffDirectory';
+import CustomerPhone from "@/components/contact/CustomerPhone";
 
 // ---------- helpers ----------
 const toYmd = (value) => {
@@ -276,7 +278,7 @@ const TokenGenerator = () => {
           <FiUser className="h-4 w-4" />
         </div>
         <div>
-          <div className="text-sm font-medium text-slate-800"><StaffName name={token.staffName} fallback="Unassigned" /></div>
+          <div className="text-sm font-medium text-slate-800"><StaffName id={token.staffId} name={token.staffName} fallback="Unassigned" context={tokenContext(token)} /></div>
           {token.centreName && <div className="text-xs text-slate-400">{token.centreName}</div>}
         </div>
       </div>
@@ -532,7 +534,7 @@ const TokenGenerator = () => {
                         </div>
                         <div className="mt-0.5 text-sm text-slate-700">{token.customerName}</div>
                         <div className="flex items-center gap-1 text-xs text-slate-400">
-                          <FiPhone className="h-3 w-3" /> {token.phone}
+                          <FiPhone className="h-3 w-3" /> <CustomerPhone phone={token.phone} name={token.customerName} className="hover:text-navy-700 hover:underline" />
                         </div>
                         <div className="mt-2.5 space-y-2 md:hidden">
                           <div className="flex items-center gap-2">

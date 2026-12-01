@@ -27,6 +27,7 @@ import {
 } from 'chart.js';
 import { Doughnut, Chart as MixedChart } from 'react-chartjs-2';
 import { toast } from 'react-toastify';
+import CustomerPhone from "@/components/contact/CustomerPhone";
 
 // Register Chart.js components
 ChartJS.register(
@@ -1113,7 +1114,7 @@ const StaffPerformance = () => {
                             </div>
                             <div className="flex-1">
                               <p className="font-medium text-slate-900 text-sm truncate">{customer.customer_name}</p>
-                              <p className="text-xs text-slate-500">{customer.phone}</p>
+                              <p className="text-xs text-slate-500"><CustomerPhone phone={customer.phone} name={customer.customer_name} className="hover:text-navy-700 hover:underline" /></p>
                             </div>
                             <div className="text-right">
                               <p className="font-bold text-emerald-600 text-sm">{formatCurrency(customer.total_spent)}</p>

@@ -18,6 +18,7 @@ const staffNameProps = (service) => ({
   context: { type: 'tracking', id: service.id, label: `${service.applicationNumber} · ${service.serviceName}`, short: service.applicationNumber },
 });
 import { getTrackingEntries, updateTrackingStatus, notifyCustomer, getTrackingStats, getStaff, getCategories } from '/src/services/serviceService';
+import CustomerPhone from "@/components/contact/CustomerPhone";
 
 // ==========================================
 // HELPERS (all dates in IST)
@@ -456,7 +457,7 @@ const OverviewTab = ({ service }) => (
 
     <InfoCard icon={FiUserCheck} title="Customer">
       <DetailRow label="Name">{service.customerName}</DetailRow>
-      <DetailRow label="Phone">{service.customerPhone}</DetailRow>
+      <DetailRow label="Phone"><CustomerPhone phone={service.customerPhone} name={service.customerName} /></DetailRow>
       <DetailRow label="Email">{service.customerEmail}</DetailRow>
       <DetailRow label="Aadhaar">{service.aadhaar}</DetailRow>
     </InfoCard>

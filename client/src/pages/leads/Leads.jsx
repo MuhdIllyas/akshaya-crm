@@ -9,6 +9,8 @@ import { socket } from "@/services/socket";
 // Same reminders panel as Service Entry (WhatsApp templates + staff tasks)
 import ScheduledActionsPanel from "@/components/automations/ScheduledActionsPanel";
 import StaffName from '@/components/staff/StaffName';
+import { leadContext } from '@/components/staff/staffDirectory';
+import CustomerPhone from "@/components/contact/CustomerPhone";
 
 /* ------------------------------------------------------------------
    Paths in your app — change these two if your routes are different
@@ -357,7 +359,7 @@ export default function Leads({ user }) {
                             <button type="button" onClick={() => setSelectedId(l.id)} className="font-semibold text-gray-900 hover:underline text-left">
                               {leadName(l)}
                             </button>
-                            <div className="text-xs text-gray-600">{fmtPhone(l.phone)}</div>
+                            <div className="text-xs text-gray-600"><CustomerPhone phone={l.phone} name={leadName(l)} className="hover:text-navy-700 hover:underline">{fmtPhone(l.phone)}</CustomerPhone></div>
                           </td>
                           <td className="px-3 py-3 text-gray-900">{l.service_needed || "Not given"}</td>
                           <td className="px-3 py-3"><span className={`text-xs font-semibold rounded-full px-2.5 py-1 ${docs.cls}`}>{docs.text}</span></td>
@@ -368,7 +370,7 @@ export default function Leads({ user }) {
                                 <span className="w-7 h-7 rounded-full bg-indigo-100 text-navy-700 text-xs font-bold flex items-center justify-center">
                                   {(l.assigned_to_name || "?")[0]}
                                 </span>
-                                {l.assigned_to === me.id ? "You" : <StaffName id={l.assigned_to} name={l.assigned_to_name} />}
+                                {l.assigned_to === me.id ? "You" : <StaffName id={l.assigned_to} name={l.assigned_to_name} context={leadContext(l, leadName(l))} />}
                                 {manager && ["new", "contacted", "follow_up"].includes(l.status) && (
                                   <button type="button" onClick={() => setSelectedId(l.id)}
                                           className="text-xs font-semibold text-navy-700 underline underline-offset-2 hover:text-navy-800">
@@ -398,7 +400,7 @@ export default function Leads({ user }) {
                                 </span>
                               )}
                               <IconBtn label="Open WhatsApp chat" onClick={() => openChat(l)} disabled={!l.conversation_id}><FiMessageSquare /></IconBtn>
-                              <IconBtn label="Call customer" href={`tel:+91${l.phone}`}><FiPhone /></IconBtn>
+                              <CustomerPhone phone={l.phone} name={leadName(l)} className="h-10 w-10 rounded-lg border border-gray-300 bg-white text-navy-700 flex items-center justify-center hover:bg-gray-50"><FiPhone /></CustomerPhone>
                             </div>
                           </td>
                         </tr>
@@ -436,7 +438,7 @@ export default function Leads({ user }) {
                           <button type="button" onClick={() => setSelectedId(l.id)} className="h-11 rounded-lg bg-navy-700 text-white text-sm font-semibold">Update</button>
                         )}
                         <button type="button" onClick={() => openChat(l)} disabled={!l.conversation_id} className="h-11 rounded-lg border border-gray-300 text-navy-700 text-sm font-semibold disabled:opacity-40">Chat</button>
-                        <a href={`tel:+91${l.phone}`} className="h-11 rounded-lg border border-gray-300 text-navy-700 text-sm font-semibold flex items-center justify-center">Call</a>
+                        <CustomerPhone phone={l.phone} name={leadName(l)} className="h-11 rounded-lg border border-gray-300 text-navy-700 text-sm font-semibold flex items-center justify-center">Call</CustomerPhone>
                       </div>
                     </article>
                   );
@@ -618,7 +620,7 @@ function LeadPanel({ lead, me, manager, api, onClose, onPatch, onClaim, onOpenCh
           </button>
           <div className="flex-1 min-w-0">
             <h2 className="text-xl font-bold text-gray-900 truncate">{leadName(lead)}</h2>
-            <div className="text-sm text-gray-700">{fmtPhone(lead.phone)}</div>
+            <div className="text-sm text-gray-700"><CustomerPhone phone={lead.phone} name={leadName(lead)} className="hover:text-navy-700 hover:underline">{fmtPhone(lead.phone)}</CustomerPhone></div>
             <div className="text-xs text-gray-600 mt-0.5">
               {SOURCE_LABEL[lead.source] || lead.source}{lead.centre_name ? ` · ${lead.centre_name}` : ""} · {timeAgo(lead.created_at_ist || lead.created_at)}
             </div>
@@ -645,13 +647,13 @@ function LeadPanel({ lead, me, manager, api, onClose, onPatch, onClaim, onOpenCh
                   }`}>
             <FiMessageSquare /> Open chat
           </button>
-          <a href={`tel:+91${lead.phone}`} className="h-11 rounded-lg border border-gray-300 text-navy-700 text-sm font-semibold flex items-center justify-center gap-2 hover:bg-gray-50">
+          <CustomerPhone phone={lead.phone} name={leadName(lead)} className="h-11 rounded-lg border border-gray-300 text-navy-700 text-sm font-semibold flex items-center justify-center gap-2 hover:bg-gray-50">
             <FiPhone /> Call
-          </a>
+          </CustomerPhone>
         </div>
         {!canEdit && (
           <p className="text-sm bg-amber-50 border border-amber-200 text-amber-900 rounded-lg px-3 py-2">
-            This lead is with <strong><StaffName id={lead.assigned_to} name={lead.assigned_to_name} /></strong>. Only they or an admin can update it.
+            This lead is with <strong><StaffName id={lead.assigned_to} name={lead.assigned_to_name} context={leadContext(lead, leadName(lead))} /></strong>. Only they or an admin can update it.
           </p>
         )}
 
@@ -672,7 +674,7 @@ function LeadPanel({ lead, me, manager, api, onClose, onPatch, onClaim, onOpenCh
               {staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
           ) : lead.assigned_to ? (
-            <span className="font-semibold text-gray-900">{lead.assigned_to === me.id ? "You" : <StaffName id={lead.assigned_to} name={lead.assigned_to_name} />}</span>
+            <span className="font-semibold text-gray-900">{lead.assigned_to === me.id ? "You" : <StaffName id={lead.assigned_to} name={lead.assigned_to_name} context={leadContext(lead, leadName(lead))} />}</span>
           ) : isOpen ? (
             <button type="button" onClick={() => onClaim(lead)} className="h-10 px-4 rounded-lg border border-navy-700 text-navy-700 font-semibold flex items-center gap-2 hover:bg-indigo-50">
               <FiUserPlus /> Take this lead
@@ -884,7 +886,7 @@ function LeadPanel({ lead, me, manager, api, onClose, onPatch, onClaim, onOpenCh
               <span className="w-2 h-2 rounded-full bg-navy-700 mt-1.5" />
               <div>
                 <div className="text-gray-900">
-                  <span className="font-medium"><StaffName id={a.staff_id} name={a.staff_name} fallback="System" /></span>
+                  <span className="font-medium"><StaffName id={a.staff_id} name={a.staff_name} fallback="System" context={leadContext(lead, leadName(lead))} /></span>
                   {" · "}{ACTIVITY_TEXT[a.action] || a.action}
                 </div>
                 {a.details && <div className={`text-gray-700 ${a.action === "note" ? "whitespace-pre-line bg-gray-50 rounded-lg px-3 py-2 mt-1" : ""}`}>{a.details}</div>}

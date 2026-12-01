@@ -9,6 +9,12 @@ import TrackingMentionCard from "@/components/chat/TrackingMentionCard";
 import { LiveTaskCard, TaskReplyChip } from "@/components/chat/TaskCards";
 import EventMentionCard from "@/components/chat/EventMentionCard";
 import NoteMentionCard from "@/components/chat/NoteMentionCard";
+import LeadMentionCard from "@/components/chat/LeadMentionCard";
+import ExpenseMentionCard from "@/components/chat/ExpenseMentionCard";
+import TransactionMentionCard from "@/components/chat/TransactionMentionCard";
+import PaymentMentionCard from "@/components/chat/PaymentMentionCard";
+import TokenMentionCard from "@/components/chat/TokenMentionCard";
+import LeaveMentionCard from "@/components/chat/LeaveMentionCard";
 import {
   getConversationDisplayName, getConversationPhoto, getOtherParticipants, isGroupConversation,
   isCustomerChat, getAvatarColor, getAvatarUrl,
@@ -58,7 +64,8 @@ const timeOf = (d) =>
  *  - service: `@<tracking id>` tracking mention → service card
  *  - task already in this chat: a "task" mention → small reply chip above the text
  *    (a task whose card isn't here yet gets the card posted first, see send())
- * Calendar events, notes, leads etc. will add their own mention_type here and in Chat.jsx.
+ * Calendar events, notes, leads, expenses, transactions and payments each add
+ * their own mention_type here and in Chat.jsx.
  */
 const buildContextMessage = (context, text) => {
   if (context?.type === "task" && context.id) {
@@ -66,6 +73,48 @@ const buildContextMessage = (context, text) => {
     return {
       body: `${tag}\n${text}`,
       mentions: [{ mention_type: "task", entity_id: Number(context.id), display_text: tag, start_index: 0, end_index: tag.length }],
+    };
+  }
+  if (context?.type === "lead" && context.id) {
+    const tag = `👤 ${context.title || context.label || "Lead"}`;
+    return {
+      body: `${tag}\n${text}`,
+      mentions: [{ mention_type: "lead", entity_id: Number(context.id), display_text: tag, start_index: 0, end_index: tag.length }],
+    };
+  }
+  if (context?.type === "expense" && context.id) {
+    const tag = `💸 ${context.title || context.label || "Expense"}`;
+    return {
+      body: `${tag}\n${text}`,
+      mentions: [{ mention_type: "expense", entity_id: Number(context.id), display_text: tag, start_index: 0, end_index: tag.length }],
+    };
+  }
+  if (context?.type === "transaction" && context.id) {
+    const tag = `💳 ${context.title || context.label || "Transaction"}`;
+    return {
+      body: `${tag}\n${text}`,
+      mentions: [{ mention_type: "transaction", entity_id: Number(context.id), display_text: tag, start_index: 0, end_index: tag.length }],
+    };
+  }
+  if (context?.type === "payment" && context.id) {
+    const tag = `🧾 ${context.title || context.label || "Payment"}`;
+    return {
+      body: `${tag}\n${text}`,
+      mentions: [{ mention_type: "payment", entity_id: Number(context.id), display_text: tag, start_index: 0, end_index: tag.length }],
+    };
+  }
+  if (context?.type === "token" && context.id) {
+    const tag = `🎫 ${context.title || context.label || "Token"}`;
+    return {
+      body: `${tag}\n${text}`,
+      mentions: [{ mention_type: "token", entity_id: Number(context.id), display_text: tag, start_index: 0, end_index: tag.length }],
+    };
+  }
+  if (context?.type === "leave" && context.id) {
+    const tag = `🗓️ ${context.title || context.label || "Leave request"}`;
+    return {
+      body: `${tag}\n${text}`,
+      mentions: [{ mention_type: "leave", entity_id: Number(context.id), display_text: tag, start_index: 0, end_index: tag.length }],
     };
   }
   if (context?.type === "note" && context.id) {
@@ -93,15 +142,22 @@ const buildContextMessage = (context, text) => {
   return { body: text, mentions: [] };
 };
 
-// Service, calendar event and note cards sit outside the bubble at a fixed
-// width (like task cards); the bubble keeps the text and the task reply tag.
-const BLOCK_CARD_TYPES = ["tracking", "event", "note"];
+// Service, calendar event, note, lead, expense, transaction and payment cards
+// sit outside the bubble at a fixed width (like task cards); the bubble keeps
+// the text and the task reply tag.
+const BLOCK_CARD_TYPES = ["tracking", "event", "note", "lead", "expense", "transaction", "payment", "token", "leave"];
 const blockCardsOf = (mentions) =>
   (mentions || []).filter((m) => BLOCK_CARD_TYPES.includes(m.mention_type)).sort((a, b) => a.start_index - b.start_index);
 
 const BlockCard = ({ m, bare }) =>
   m.mention_type === "event" ? <EventMentionCard entityId={m.entity_id} displayText={m.display_text} bare={bare} />
   : m.mention_type === "note" ? <NoteMentionCard entityId={m.entity_id} displayText={m.display_text} bare={bare} />
+  : m.mention_type === "lead" ? <LeadMentionCard entityId={m.entity_id} displayText={m.display_text} bare={bare} />
+  : m.mention_type === "expense" ? <ExpenseMentionCard entityId={m.entity_id} displayText={m.display_text} bare={bare} />
+  : m.mention_type === "transaction" ? <TransactionMentionCard entityId={m.entity_id} displayText={m.display_text} bare={bare} />
+  : m.mention_type === "payment" ? <PaymentMentionCard entityId={m.entity_id} displayText={m.display_text} bare={bare} />
+  : m.mention_type === "token" ? <TokenMentionCard entityId={m.entity_id} displayText={m.display_text} bare={bare} />
+  : m.mention_type === "leave" ? <LeaveMentionCard entityId={m.entity_id} displayText={m.display_text} bare={bare} />
   : <TrackingMentionCard entityId={m.entity_id} displayText={m.display_text} bare={bare} />;
 
 // The message text with block cards removed and task mentions shown as tags.
@@ -175,7 +231,7 @@ const playDing = () => {
 };
 
 const cleanPreview = (text = "") =>
-  String(text).replace(/^(Task: [^\n]*|📝 [^\n]*|📅 [^\n]*)\n/, "").trim() || "New message";
+  String(text).replace(/^(Task: [^\n]*|📝 [^\n]*|📅 [^\n]*|👤 [^\n]*|💸 [^\n]*|💳 [^\n]*|🧾 [^\n]*|🎫 [^\n]*|🗓️ [^\n]*)\n/, "").trim() || "New message";
 
 // A 1:1 staff chat is named after the other person (some carry a stored "A & B" name)
 const chatName = (c, me) => {
@@ -447,6 +503,18 @@ const ChatWindow = ({ bubble, conv, context, setContext, onClose, onMinimize, on
                 : `Task card attached: ${context.label}`
               : context.type === "event"
               ? `Event card attached: ${context.label}`
+              : context.type === "lead"
+              ? `Lead card attached: ${context.label}`
+              : context.type === "expense"
+              ? `Expense card attached: ${context.label}`
+              : context.type === "transaction"
+              ? `Transaction card attached: ${context.label}`
+              : context.type === "payment"
+              ? `Payment card attached: ${context.label}`
+              : context.type === "token"
+              ? `Token card attached: ${context.label}`
+              : context.type === "leave"
+              ? `Leave request card attached: ${context.label}`
               : context.type === "note"
               ? context.visibility === "private"
                 ? `Note card attached: ${context.label} (private, so ${firstName} will see it locked)`

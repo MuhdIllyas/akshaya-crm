@@ -45,10 +45,17 @@ import TrackingMentionCard from "@/components/chat/TrackingMentionCard";
 import { TaskMessage, NormalTaskMessage, TaskReplyChip } from "@/components/chat/TaskCards";
 import EventMentionCard from "@/components/chat/EventMentionCard";
 import NoteMentionCard from "@/components/chat/NoteMentionCard";
+import LeadMentionCard from "@/components/chat/LeadMentionCard";
+import ExpenseMentionCard from "@/components/chat/ExpenseMentionCard";
+import TransactionMentionCard from "@/components/chat/TransactionMentionCard";
+import PaymentMentionCard from "@/components/chat/PaymentMentionCard";
+import TokenMentionCard from "@/components/chat/TokenMentionCard";
+import LeaveMentionCard from "@/components/chat/LeaveMentionCard";
 
-// Service, calendar event and note cards are drawn outside the text bubble
-// (like task cards), at a fixed width, so a short message doesn't squeeze them.
-const BLOCK_CARD_TYPES = ["tracking", "event", "note"];
+// Service, calendar event, note, lead, expense, transaction, payment, token
+// and leave cards are drawn outside the text bubble (like task cards), at a
+// fixed width, so a short message doesn't squeeze them.
+const BLOCK_CARD_TYPES = ["tracking", "event", "note", "lead", "expense", "transaction", "payment", "token", "leave"];
 const cardMentionsOf = (mentions) =>
   (Array.isArray(mentions) ? mentions : [])
     .filter((m) => BLOCK_CARD_TYPES.includes(m.mention_type))
@@ -65,6 +72,12 @@ const textWithoutCards = (text = "", mentions) => {
 const BlockCard = ({ m, bare }) =>
   m.mention_type === "tracking" ? <TrackingMentionCard entityId={m.entity_id} displayText={m.display_text} bare={bare} />
   : m.mention_type === "event" ? <EventMentionCard entityId={m.entity_id} displayText={m.display_text} bare={bare} />
+  : m.mention_type === "lead" ? <LeadMentionCard entityId={m.entity_id} displayText={m.display_text} bare={bare} />
+  : m.mention_type === "expense" ? <ExpenseMentionCard entityId={m.entity_id} displayText={m.display_text} bare={bare} />
+  : m.mention_type === "transaction" ? <TransactionMentionCard entityId={m.entity_id} displayText={m.display_text} bare={bare} />
+  : m.mention_type === "payment" ? <PaymentMentionCard entityId={m.entity_id} displayText={m.display_text} bare={bare} />
+  : m.mention_type === "token" ? <TokenMentionCard entityId={m.entity_id} displayText={m.display_text} bare={bare} />
+  : m.mention_type === "leave" ? <LeaveMentionCard entityId={m.entity_id} displayText={m.display_text} bare={bare} />
   : <NoteMentionCard entityId={m.entity_id} displayText={m.display_text} bare={bare} />;
 import { taskContext } from "@/components/staff/staffDirectory";
 import {
@@ -624,6 +637,24 @@ const Chat = ({
         // drawn outside the bubble (see BlockCard)
         afterCard = true;
       } else if (m.mention_type === "event") {
+        // drawn outside the bubble (see BlockCard)
+        afterCard = true;
+      } else if (m.mention_type === "lead") {
+        // drawn outside the bubble (see BlockCard)
+        afterCard = true;
+      } else if (m.mention_type === "expense") {
+        // drawn outside the bubble (see BlockCard)
+        afterCard = true;
+      } else if (m.mention_type === "transaction") {
+        // drawn outside the bubble (see BlockCard)
+        afterCard = true;
+      } else if (m.mention_type === "payment") {
+        // drawn outside the bubble (see BlockCard)
+        afterCard = true;
+      } else if (m.mention_type === "token") {
+        // drawn outside the bubble (see BlockCard)
+        afterCard = true;
+      } else if (m.mention_type === "leave") {
         // drawn outside the bubble (see BlockCard)
         afterCard = true;
       } else if (m.mention_type === "task") {

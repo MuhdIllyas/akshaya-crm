@@ -8,6 +8,8 @@ import {
 } from "react-icons/fi";
 import { getPendingPayments, getPendingPaymentsHistory, receiveServicePayment, getWallets } from "@/services/serviceService";
 import StaffName from '@/components/staff/StaffName';
+import { paymentContext } from '@/components/staff/staffDirectory';
+import CustomerPhone from "@/components/contact/CustomerPhone";
 
 /* ---------- Helpers ---------- */
 const IST = "Asia/Kolkata";
@@ -72,13 +74,7 @@ const errMsg = (err, fallback) =>
 const initials = (name) =>
   (name || "U").split(" ").filter(Boolean).map((n) => n[0]).join("").slice(0, 2).toUpperCase() || "U";
 
-// wa.me needs the country code; 10-digit Indian numbers get 91
-const waNumber = (phone) => {
-  const digits = String(phone || "").replace(/\D/g, "");
-  if (digits.length === 10) return `91${digits}`;
-  if (digits.length === 11 && digits.startsWith("0")) return `91${digits.slice(1)}`;
-  return digits;
-};
+
 
 const normalizePayments = (rows = []) =>
   rows.map((r) => ({
@@ -226,7 +222,7 @@ const PendingPaymentDetailModal = ({ payment, onClose, onRecord, canRecord }) =>
               <Row label="Name">{payment.customer.name}</Row>
               <Row label="Phone">
                 {payment.customer.phone
-                  ? <a href={`tel:${payment.customer.phone}`} className="text-navy-700 hover:underline">{payment.customer.phone}</a>
+                  ? <CustomerPhone phone={payment.customer.phone} name={payment.customer.name} />
                   : "—"}
               </Row>
             </Section>
@@ -678,9 +674,9 @@ const PendingPaymentsSection = ({
 
   const renderPhone = (p) =>
     p.customer.phone ? (
-      <a href={`https://wa.me/${waNumber(p.customer.phone)}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-sm text-slate-600 hover:text-emerald-600">
+      <CustomerPhone phone={p.customer.phone} name={p.customer.name} className="inline-flex items-center gap-1.5 text-sm text-slate-600 hover:text-emerald-600">
         <FiPhone className="h-3.5 w-3.5" /> {p.customer.phone}
-      </a>
+      </CustomerPhone>
     ) : (
       <span className="text-sm text-slate-400">—</span>
     );
@@ -863,7 +859,7 @@ const PendingPaymentsSection = ({
                         </div>
                         <PaidBar paid={p.paid} total={p.total} />
                       </div>
-                      <p className="mt-2 text-xs text-slate-500">Staff: <span className="font-medium text-slate-700"><StaffName id={p.staff?.id} name={p.staff?.name} /></span></p>
+                      <p className="mt-2 text-xs text-slate-500">Staff: <span className="font-medium text-slate-700"><StaffName id={p.staff?.id} name={p.staff?.name} context={paymentContext(p)} /></span></p>
                       <div className="mt-3 flex items-center justify-between">
                         <span className={`inline-flex items-center gap-1.5 text-xs ${overdue ? "text-rose-600" : "text-slate-500"}`}>
                           <FiCalendar className="h-3.5 w-3.5" /> {formatDate(p.createdAt)} · {daysSince(p.createdAt)}d
@@ -920,7 +916,7 @@ const PendingPaymentsSection = ({
                             <p className="text-slate-700">{formatDate(p.createdAt)}</p>
                             <p className="mt-0.5"><StatusChip payment={p} /></p>
                           </td>
-                          <td className="px-4 py-3 text-slate-700"><StaffName id={p.staff?.id} name={p.staff?.name} /></td>
+                          <td className="px-4 py-3 text-slate-700"><StaffName id={p.staff?.id} name={p.staff?.name} context={paymentContext(p)} /></td>
                           <td className="px-4 py-3">{renderActions(p)}</td>
                         </tr>
                       );

@@ -33,6 +33,7 @@ import {
 } from "react-icons/fi";
 import { motion, AnimatePresence } from "framer-motion";
 import StaffName from '@/components/staff/StaffName';
+import { transactionContext } from '@/components/staff/staffDirectory';
 
 /* =========================
    Shared style tokens (UI only)
@@ -309,7 +310,7 @@ const TransactionsSection = ({
                 </div>
                 <div>
                   <p className="text-xs font-medium text-slate-900">Staff</p>
-                  <p className="text-xs text-slate-700"><StaffName id={transaction.staffId} name={transaction.staffName} /></p>
+                  <p className="text-xs text-slate-700"><StaffName id={transaction.staffId} name={transaction.staffName} context={transactionContext(transaction)} /></p>
                 </div>
               </div>
             )}
@@ -753,7 +754,7 @@ const TransactionsSection = ({
                                 </div>
                                 <div className="flex flex-col">
                                   <span className="text-xs font-medium text-slate-900">
-                                    <StaffName id={transaction.staffId} name={transaction.staffName} />
+                                    <StaffName id={transaction.staffId} name={transaction.staffName} context={transactionContext(transaction)} />
                                   </span>
                                   <span className="text-xs text-slate-500">
                                     Staff

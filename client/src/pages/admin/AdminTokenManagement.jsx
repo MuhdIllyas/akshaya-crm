@@ -8,6 +8,9 @@ import { toast } from 'react-toastify';
 import { getServices, createToken, getTokens, getCampaignHistory, getActiveCampaigns, getStaff, assignStaffToToken } from '/src/services/serviceService';
 // Import centralized socket and connection function
 import { socket } from '@/services/socket';
+import StaffName from '@/components/staff/StaffName';
+import { tokenContext } from '@/components/staff/staffDirectory';
+import CustomerPhone from "@/components/contact/CustomerPhone";
 
 // ---------- helpers ----------
 const IST = 'Asia/Kolkata';
@@ -478,7 +481,7 @@ const AdminTokenManagement = () => {
           {expired && <span className="rounded-md bg-rose-50 px-1.5 py-0.5 text-[11px] font-medium text-rose-600">Ended</span>}
         </div>
         <p className="mt-0.5 truncate text-sm text-slate-700">{token.customerName}</p>
-        <p className="mt-0.5 flex items-center gap-1 text-xs text-slate-500"><FiPhone className="h-3 w-3" />{token.phone}</p>
+        <p className="mt-0.5 flex items-center gap-1 text-xs text-slate-500"><FiPhone className="h-3 w-3" /><CustomerPhone phone={token.phone} name={token.customerName} className="hover:text-navy-700 hover:underline" /></p>
         {token.type === 'campaign' && token.campaignId && (
           <p className="mt-1 flex flex-wrap items-center gap-1 text-xs text-violet-600">
             <FiCalendar className="h-3 w-3" />
@@ -727,7 +730,7 @@ const AdminTokenManagement = () => {
                       </div>
                       <div>
                         <p className="text-xs text-slate-500">Assigned to</p>
-                        <p className="font-medium text-slate-800">{getStaffName(token.staffId, token.centreId)}</p>
+                        <p className="font-medium text-slate-800"><StaffName id={token.staffId} name={getStaffName(token.staffId, token.centreId)} fallback="Unassigned" context={tokenContext(token)} /></p>
                         <p className="text-xs text-slate-500">{token.centreName}</p>
                       </div>
                     </div>
@@ -766,7 +769,7 @@ const AdminTokenManagement = () => {
                         <div className="flex items-center gap-2.5">
                           <span className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-slate-500"><FiUser className="h-4 w-4" /></span>
                           <div>
-                            <p className="text-sm font-medium text-slate-800">{getStaffName(token.staffId, token.centreId)}</p>
+                            <p className="text-sm font-medium text-slate-800"><StaffName id={token.staffId} name={getStaffName(token.staffId, token.centreId)} fallback="Unassigned" context={tokenContext(token)} /></p>
                             <p className="text-xs text-slate-500">{token.centreName}</p>
                           </div>
                         </div>

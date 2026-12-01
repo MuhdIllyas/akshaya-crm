@@ -54,6 +54,10 @@ class OrgBroadcast {
   except(rooms) {
     return new OrgBroadcast(this.op.except(prefix(this.org, rooms)), this.org);
   }
+  /** Wait up to `ms` for acknowledgements (emit's last argument is the callback). */
+  timeout(ms) {
+    return new OrgBroadcast(this.op.timeout(ms), this.org);
+  }
   emit(...args) {
     return this.op.emit(...args);
   }

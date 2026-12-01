@@ -42,6 +42,7 @@ import { printServiceChecklist, collectRequiredDocuments } from '@/utils/pdf/req
 import ServiceFilesPopover from '@/components/files/ServiceFilesPopover';
 import StaffName from '@/components/staff/StaffName';
 import { linkToEntries, isUpiWallet } from '@/components/upi/upiApi';
+import CustomerPhone from "@/components/contact/CustomerPhone";
 
 // UPI payments picker: loaded only when a payment uses a wallet with UPI check on
 const UpiPaymentPicker = React.lazy(() => import('@/components/upi/UpiPaymentPicker'));
@@ -2984,7 +2985,7 @@ const ServiceEntry = () => {
                           </span>
                         )}
                       </div>
-                      <div className="text-xs text-slate-500">{entry.phone}</div>
+                      <div className="text-xs text-slate-500"><CustomerPhone phone={entry.phone} name={entry.customerName} className="hover:text-navy-700 hover:underline" /></div>
                       {(userRole === 'admin' || userRole === 'superadmin') && (
                         <div className="text-xs text-slate-500 mt-0.5">Staff: <span className="font-medium text-slate-700"><StaffName id={entry.staffId} name={entry.staffName} fallback="Unknown" /></span></div>
                       )}
@@ -3140,7 +3141,7 @@ const ServiceEntry = () => {
                             </span>
                           )}
                         </div>
-                        <div className="text-slate-500 mt-0.5">{entry.phone}</div>
+                        <div className="text-slate-500 mt-0.5"><CustomerPhone phone={entry.phone} name={entry.customerName} className="hover:text-navy-700 hover:underline" /></div>
                       </td>
 
                       {(userRole === 'admin' || userRole === 'superadmin') && (
@@ -3374,7 +3375,7 @@ const ServiceEntry = () => {
               <div className="grid grid-cols-2 gap-3 text-sm">
                 <p><strong>Token ID:</strong> {selectedEntry.tokenId ? `#${selectedEntry.tokenId}` : 'N/A'}</p>
                 <p><strong>Customer Name:</strong> {selectedEntry.customerName}</p>
-                <p><strong>Phone:</strong> {selectedEntry.phone}</p>
+                <p><strong>Phone:</strong> <CustomerPhone phone={selectedEntry.phone} name={selectedEntry.customerName} /></p>
                 <p><strong>Service:</strong> {getCategoryName(selectedEntry.category)}</p>
                 <p><strong>Subcategory:</strong> {getSubcategoryName(selectedEntry.category, selectedEntry.subcategory)}</p>
                 <p><strong>Service Charge:</strong> ₹{selectedEntry.serviceCharge.toFixed(2)}</p>

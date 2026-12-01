@@ -16,6 +16,7 @@ import QuickServiceModal from '@/components/QuickServiceModal';
 import BannerCarousel from '@/components/BannerCarousel';
 import api from '@/services/serviceService';
 import { socket } from '@/services/socket';
+import CustomerPhone from "@/components/contact/CustomerPhone";
 
 // Helper functions
 const formatCurrency = (amount) => {
@@ -1695,7 +1696,7 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
                                             <span className="font-medium text-slate-700">{getCategoryName(token.categoryId)}</span>
                                             <span className="w-1 h-1 bg-slate-300 rounded-full"></span>
                                             <span>{formatTime(token.createdAt)}</span>
-                                            {token.phone && <><span className="w-1 h-1 bg-slate-300 rounded-full"></span><span>{token.phone}</span></>}
+                                            {token.phone && <><span className="w-1 h-1 bg-slate-300 rounded-full"></span><CustomerPhone phone={token.phone} name={token.customerName} className="hover:text-navy-700 hover:underline" /></>}
                                           </p>
                                         </div>
                                       </div>

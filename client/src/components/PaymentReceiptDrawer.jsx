@@ -6,6 +6,7 @@ import {
   FiX, FiCheckCircle, FiClock, FiUser, 
   FiBriefcase, FiHash, FiCreditCard
 } from 'react-icons/fi';
+import CustomerPhone from "@/components/contact/CustomerPhone";
 
 const PaymentReceiptDrawer = ({ isOpen, onClose, paymentId }) => {
   const [loading, setLoading] = useState(true);
@@ -109,7 +110,7 @@ const PaymentReceiptDrawer = ({ isOpen, onClose, paymentId }) => {
                       <FiUser className="h-4 w-4 text-slate-400 mt-0.5" />
                       <div>
                         <p className="text-sm font-medium text-slate-900">{receipt.customer.name}</p>
-                        <p className="text-xs text-slate-500">{receipt.customer.phone}</p>
+                        <p className="text-xs text-slate-500"><CustomerPhone phone={receipt.customer.phone} name={receipt.customer.name} className="hover:text-navy-700 hover:underline" /></p>
                       </div>
                     </div>
                     <div className="flex items-start gap-3 pt-2 border-t border-slate-200">
