@@ -1732,7 +1732,7 @@ router.get("/mentions/payment/:id", authenticateToken, async (req, res) => {
     if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid payment id" });
 
     const result = await pool.query(
-      `SELECT se.id, se.customer_name, se.phone AS customer_phone, se.total_charges, se.centre_id,
+      `SELECT se.id, se.customer_name, se.phone AS customer_phone, se.total_charges, st.centre_id,
               se.staff_id, st.name AS staff_name, s.name AS service_name, sc.name AS subcategory_name,
               COALESCE(SUM(p.amount) FILTER (WHERE p.status = 'received'), 0) AS paid_amount,
               se.total_charges - COALESCE(SUM(p.amount) FILTER (WHERE p.status = 'received'), 0) AS pending_amount
@@ -1742,7 +1742,7 @@ router.get("/mentions/payment/:id", authenticateToken, async (req, res) => {
          LEFT JOIN subcategories sc ON sc.id = se.subcategory_id
          LEFT JOIN payments p       ON p.service_entry_id = se.id AND COALESCE(p.is_reversal, FALSE) = FALSE
         WHERE se.id = $1
-        GROUP BY se.id, se.customer_name, se.phone, se.total_charges, se.centre_id,
+        GROUP BY se.id, se.customer_name, se.phone, se.total_charges, st.centre_id,
                  se.staff_id, st.name, s.name, sc.name`,
       [id]
     );
