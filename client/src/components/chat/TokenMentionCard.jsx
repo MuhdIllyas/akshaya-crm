@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { FiHash, FiPhone, FiBriefcase, FiUser, FiChevronRight, FiLock, FiAward } from "react-icons/fi";
 import StaffName from "@/components/staff/StaffName";
+import CustomerPhone from "@/components/contact/CustomerPhone";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL;
 
@@ -76,7 +77,7 @@ const TokenMentionCard = ({ entityId, displayText, bare = false }) => {
         {t.customer_name && <p className="text-[13px] text-slate-600">{t.customer_name}</p>}
         {t.phone && (
           <p className="flex items-center gap-2 text-[13px] text-slate-600">
-            <FiPhone className="shrink-0 text-slate-400" size={13} /> {t.phone}
+            <FiPhone className="shrink-0 text-slate-400" size={13} /> <CustomerPhone phone={t.phone} name={t.customer_name} className="hover:text-navy-700 hover:underline" />
           </p>
         )}
         {t.service_name && (

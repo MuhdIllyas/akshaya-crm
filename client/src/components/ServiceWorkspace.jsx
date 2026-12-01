@@ -31,6 +31,7 @@ import { socket } from '@/services/socket';
 import { AppNoDisplay } from './tracking/ApplicationNumberField';
 import StaffName from '@/components/staff/StaffName';
 import { taskContext } from '@/components/staff/staffDirectory';
+import CustomerPhone from "@/components/contact/CustomerPhone";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL;
 
@@ -679,9 +680,9 @@ const ServiceWorkspace = () => {
                       <AppNoDisplay value={service?.application_number} className="font-semibold" empty="Not added yet" />
                     </span>
                     {service?.phone && (
-                      <a href={`tel:${service.phone}`} className="inline-flex items-center gap-1 hover:text-[#172a45]">
+                      <CustomerPhone phone={service.phone} name={service.customerName} className="inline-flex items-center gap-1 hover:text-[#172a45]">
                         <FiPhone className="h-3.5 w-3.5" />{service.phone}
-                      </a>
+                      </CustomerPhone>
                     )}
                     {service?.estimated_delivery && (
                       <span className="inline-flex items-center gap-1">

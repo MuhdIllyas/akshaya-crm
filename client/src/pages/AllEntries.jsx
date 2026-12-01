@@ -29,6 +29,7 @@ import {
   FiList
 } from 'react-icons/fi';
 import { getServiceEntries, getCategories, getTokens, updateServiceEntry } from '/src/services/serviceService';
+import CustomerPhone from "@/components/contact/CustomerPhone";
 
 const AllEntries = () => {
   const [entries, setEntries] = useState([]);
@@ -755,7 +756,7 @@ const AllEntries = () => {
                   <div className="min-w-0">
                     <h3 className="font-semibold text-slate-900 break-words">{entry.customerName}</h3>
                     <p className="text-sm text-slate-500 mt-1 flex items-center gap-1">
-                      <FiPhone className="h-3 w-3" /> {entry.phone}
+                      <FiPhone className="h-3 w-3" /> <CustomerPhone phone={entry.phone} name={entry.customerName} className="hover:text-navy-700 hover:underline" />
                     </p>
                   </div>
                   <div className="flex flex-col items-end gap-2">
@@ -812,7 +813,7 @@ const AllEntries = () => {
                     <div className="ml-3 min-w-0">
                       <p className="font-semibold text-slate-900 break-words leading-tight">{entry.customerName}</p>
                       <p className="text-xs text-slate-500 flex items-center gap-1 mt-1">
-                        <FiPhone className="h-3 w-3 shrink-0" /> {entry.phone}
+                        <FiPhone className="h-3 w-3 shrink-0" /> <CustomerPhone phone={entry.phone} name={entry.customerName} className="hover:text-navy-700 hover:underline" />
                       </p>
                     </div>
                   </div>
@@ -879,7 +880,7 @@ const AllEntries = () => {
                           <div className="min-w-0">
                             <div className="text-sm font-medium text-slate-900 leading-tight break-words">{entry.customerName}</div>
                             <div className="text-xs text-slate-500 flex items-center gap-1 mt-0.5 whitespace-nowrap">
-                              <FiPhone className="h-3 w-3 shrink-0" /> {entry.phone}
+                              <FiPhone className="h-3 w-3 shrink-0" /> <CustomerPhone phone={entry.phone} name={entry.customerName} className="hover:text-navy-700 hover:underline" />
                             </div>
                           </div>
                         </div>
@@ -1018,7 +1019,7 @@ const AllEntries = () => {
                         </div>
                         <div className="mb-3">
                           <p className="text-sm text-slate-600">Phone Number</p>
-                          <p className="font-medium text-slate-900">{selectedEntry.phone}</p>
+                          <p className="font-medium text-slate-900"><CustomerPhone phone={selectedEntry.phone} name={selectedEntry.customerName} /></p>
                         </div>
                         <div>
                           <p className="text-sm text-slate-600">Entry Type</p>

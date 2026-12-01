@@ -9,6 +9,7 @@ import 'react-toastify/dist/ReactToastify.css';
 import { getServices, createToken, getTokens, getCampaigns, getStaff, assignToken } from '/src/services/campaignService';
 import StaffName from '@/components/staff/StaffName';
 import { tokenContext } from '@/components/staff/staffDirectory';
+import CustomerPhone from "@/components/contact/CustomerPhone";
 
 // ---------- helpers ----------
 const toYmd = (value) => {
@@ -533,7 +534,7 @@ const TokenGenerator = () => {
                         </div>
                         <div className="mt-0.5 text-sm text-slate-700">{token.customerName}</div>
                         <div className="flex items-center gap-1 text-xs text-slate-400">
-                          <FiPhone className="h-3 w-3" /> {token.phone}
+                          <FiPhone className="h-3 w-3" /> <CustomerPhone phone={token.phone} name={token.customerName} className="hover:text-navy-700 hover:underline" />
                         </div>
                         <div className="mt-2.5 space-y-2 md:hidden">
                           <div className="flex items-center gap-2">

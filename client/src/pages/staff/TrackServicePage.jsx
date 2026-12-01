@@ -35,6 +35,7 @@ import {
 import { useParams, useNavigate } from 'react-router-dom';
 import NotesPanel from '/src/components/notes/NotesPanel';
 import ApplicationNumberField, { AppNoDisplay, cleanAppNo } from '/src/components/tracking/ApplicationNumberField';
+import CustomerPhone from "@/components/contact/CustomerPhone";
 
 // Numbers typed with spaces ("2003 7006 3049") should still match the stored number
 const normalizeSearch = (term) => {
@@ -1208,9 +1209,9 @@ const TrackServicePage = () => {
                   <AppNoDisplay value={service.applicationNumber} className="font-semibold" />
                 </span>
               )}
-              <a href={`tel:${service.phone}`} className="inline-flex items-center gap-1 hover:text-[#172a45]">
+              <CustomerPhone phone={service.phone} name={service.customerName} className="inline-flex items-center gap-1 hover:text-[#172a45]">
                 <FiPhone className="h-3.5 w-3.5" />{service.phone || 'N/A'}
-              </a>
+              </CustomerPhone>
               {service.email && (
                 <span className="inline-flex items-center gap-1"><FiMail className="h-3.5 w-3.5" />{service.email}</span>
               )}

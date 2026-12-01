@@ -10,6 +10,7 @@ import { socket } from "@/services/socket";
 import ScheduledActionsPanel from "@/components/automations/ScheduledActionsPanel";
 import StaffName from '@/components/staff/StaffName';
 import { leadContext } from '@/components/staff/staffDirectory';
+import CustomerPhone from "@/components/contact/CustomerPhone";
 
 /* ------------------------------------------------------------------
    Paths in your app — change these two if your routes are different
@@ -358,7 +359,7 @@ export default function Leads({ user }) {
                             <button type="button" onClick={() => setSelectedId(l.id)} className="font-semibold text-gray-900 hover:underline text-left">
                               {leadName(l)}
                             </button>
-                            <div className="text-xs text-gray-600">{fmtPhone(l.phone)}</div>
+                            <div className="text-xs text-gray-600"><CustomerPhone phone={l.phone} name={leadName(l)} className="hover:text-navy-700 hover:underline">{fmtPhone(l.phone)}</CustomerPhone></div>
                           </td>
                           <td className="px-3 py-3 text-gray-900">{l.service_needed || "Not given"}</td>
                           <td className="px-3 py-3"><span className={`text-xs font-semibold rounded-full px-2.5 py-1 ${docs.cls}`}>{docs.text}</span></td>
@@ -399,7 +400,7 @@ export default function Leads({ user }) {
                                 </span>
                               )}
                               <IconBtn label="Open WhatsApp chat" onClick={() => openChat(l)} disabled={!l.conversation_id}><FiMessageSquare /></IconBtn>
-                              <IconBtn label="Call customer" href={`tel:+91${l.phone}`}><FiPhone /></IconBtn>
+                              <CustomerPhone phone={l.phone} name={leadName(l)} className="h-10 w-10 rounded-lg border border-gray-300 bg-white text-navy-700 flex items-center justify-center hover:bg-gray-50"><FiPhone /></CustomerPhone>
                             </div>
                           </td>
                         </tr>
@@ -437,7 +438,7 @@ export default function Leads({ user }) {
                           <button type="button" onClick={() => setSelectedId(l.id)} className="h-11 rounded-lg bg-navy-700 text-white text-sm font-semibold">Update</button>
                         )}
                         <button type="button" onClick={() => openChat(l)} disabled={!l.conversation_id} className="h-11 rounded-lg border border-gray-300 text-navy-700 text-sm font-semibold disabled:opacity-40">Chat</button>
-                        <a href={`tel:+91${l.phone}`} className="h-11 rounded-lg border border-gray-300 text-navy-700 text-sm font-semibold flex items-center justify-center">Call</a>
+                        <CustomerPhone phone={l.phone} name={leadName(l)} className="h-11 rounded-lg border border-gray-300 text-navy-700 text-sm font-semibold flex items-center justify-center">Call</CustomerPhone>
                       </div>
                     </article>
                   );
@@ -619,7 +620,7 @@ function LeadPanel({ lead, me, manager, api, onClose, onPatch, onClaim, onOpenCh
           </button>
           <div className="flex-1 min-w-0">
             <h2 className="text-xl font-bold text-gray-900 truncate">{leadName(lead)}</h2>
-            <div className="text-sm text-gray-700">{fmtPhone(lead.phone)}</div>
+            <div className="text-sm text-gray-700"><CustomerPhone phone={lead.phone} name={leadName(lead)} className="hover:text-navy-700 hover:underline">{fmtPhone(lead.phone)}</CustomerPhone></div>
             <div className="text-xs text-gray-600 mt-0.5">
               {SOURCE_LABEL[lead.source] || lead.source}{lead.centre_name ? ` · ${lead.centre_name}` : ""} · {timeAgo(lead.created_at_ist || lead.created_at)}
             </div>
@@ -646,9 +647,9 @@ function LeadPanel({ lead, me, manager, api, onClose, onPatch, onClaim, onOpenCh
                   }`}>
             <FiMessageSquare /> Open chat
           </button>
-          <a href={`tel:+91${lead.phone}`} className="h-11 rounded-lg border border-gray-300 text-navy-700 text-sm font-semibold flex items-center justify-center gap-2 hover:bg-gray-50">
+          <CustomerPhone phone={lead.phone} name={leadName(lead)} className="h-11 rounded-lg border border-gray-300 text-navy-700 text-sm font-semibold flex items-center justify-center gap-2 hover:bg-gray-50">
             <FiPhone /> Call
-          </a>
+          </CustomerPhone>
         </div>
         {!canEdit && (
           <p className="text-sm bg-amber-50 border border-amber-200 text-amber-900 rounded-lg px-3 py-2">
