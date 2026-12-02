@@ -853,15 +853,19 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
   const weeklyHours = last7Days.reduce((s, d) => s + d.hours, 0);
   const maxDailyHours = Math.max(8, ...last7Days.map((d) => d.hours));
 
-  // Today's completed-token breakdown by category, for the "Today's Services" banner slide.
-  // Tokens only carry createdAt (no separate completion timestamp), so "today" is approximated
-  // the same way the date filter above does: by createdAt's calendar day.
+  // Today's completed-service breakdown by category, for the "Today's Services" banner slide.
+  // Tokens only carry createdAt (when the token was first issued, not when the work was done),
+  // so a walk-in token opened yesterday and finished today would never show up as "today" if we
+  // filtered completedTokens by token creation date. service_entries.created_at is when the staff
+  // actually logged/finished the service, which is what "today" should mean here.
   const todayServiceBreakdown = useMemo(() => {
     const todayStr = new Date().toDateString();
-    const todayCompleted = completedTokens.filter(t => new Date(t.createdAt).toDateString() === todayStr);
+    const todayCompleted = recentServiceEntries.filter(
+      e => e.status === 'completed' && new Date(e.created_at).toDateString() === todayStr
+    );
     const counts = new Map();
-    todayCompleted.forEach(t => {
-      const name = getCategoryName(t.categoryId);
+    todayCompleted.forEach(e => {
+      const name = getCategoryName(e.category);
       counts.set(name, (counts.get(name) || 0) + 1);
     });
     const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1]);
@@ -869,7 +873,7 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
     const otherCount = sorted.slice(3).reduce((sum, [, c]) => sum + c, 0);
     const bars = [...top, ...(otherCount > 0 ? [['Other', otherCount]] : [])];
     return { total: todayCompleted.length, bars };
-  }, [completedTokens, categories]);
+  }, [recentServiceEntries, categories]);
   const maxTodayServiceCount = Math.max(1, ...todayServiceBreakdown.bars.map(([, c]) => c));
 
   const bannerSlides = [
