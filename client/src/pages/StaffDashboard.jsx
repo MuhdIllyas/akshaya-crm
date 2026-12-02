@@ -853,6 +853,25 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
   const weeklyHours = last7Days.reduce((s, d) => s + d.hours, 0);
   const maxDailyHours = Math.max(8, ...last7Days.map((d) => d.hours));
 
+  // Today's completed-token breakdown by category, for the "Today's Services" banner slide.
+  // Tokens only carry createdAt (no separate completion timestamp), so "today" is approximated
+  // the same way the date filter above does: by createdAt's calendar day.
+  const todayServiceBreakdown = useMemo(() => {
+    const todayStr = new Date().toDateString();
+    const todayCompleted = completedTokens.filter(t => new Date(t.createdAt).toDateString() === todayStr);
+    const counts = new Map();
+    todayCompleted.forEach(t => {
+      const name = getCategoryName(t.categoryId);
+      counts.set(name, (counts.get(name) || 0) + 1);
+    });
+    const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+    const top = sorted.slice(0, 3);
+    const otherCount = sorted.slice(3).reduce((sum, [, c]) => sum + c, 0);
+    const bars = [...top, ...(otherCount > 0 ? [['Other', otherCount]] : [])];
+    return { total: todayCompleted.length, bars };
+  }, [completedTokens, categories]);
+  const maxTodayServiceCount = Math.max(1, ...todayServiceBreakdown.bars.map(([, c]) => c));
+
   const bannerSlides = [
     {
       key: 'actions',
@@ -910,6 +929,35 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
             <BannerStat label="Active Tokens" value={statusCounts.total} />
             <BannerStat label="Completed" value={statusCounts.completed} />
             <BannerStat label={`Collected this ${period}`} value={formatCurrency(performance.totalCollected)} />
+          </div>
+        </div>
+      ),
+    },
+    todayServiceBreakdown.total > 0 && {
+      key: 'today-services',
+      label: "Today's Services",
+      content: (
+        <div>
+          <p className="text-xs uppercase tracking-wider text-white/70 font-semibold" style={{ marginBottom: 13 }}>
+            Today's Services · {todayServiceBreakdown.total} total
+          </p>
+          <div className="flex items-end" style={{ gap: 16 }}>
+            {todayServiceBreakdown.bars.map(([name, count], i) => {
+              const barHeight = Math.max(6, (count / maxTodayServiceCount) * 28);
+              return (
+                <div key={name} className="flex flex-col items-center" style={{ gap: 4, width: 40 }}>
+                  <span className="text-white/85" style={{ fontSize: 9.5, fontWeight: 700, lineHeight: 1 }}>{count}</span>
+                  <div className={`w-full rounded-t-md ${i === 0 ? 'bg-white' : 'bg-white/40'}`} style={{ height: barHeight }} />
+                  <span
+                    className="text-white/60 truncate"
+                    style={{ fontSize: 9, lineHeight: 1, maxWidth: 40 }}
+                    title={name}
+                  >
+                    {name}
+                  </span>
+                </div>
+              );
+            })}
           </div>
         </div>
       ),
@@ -2142,7 +2190,7 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
             </div>
 
             {/* My day panel – target, tasks, attendance & wallet, calendar */}
-            <aside aria-label="My day" className="w-full xl:w-[340px] xl:shrink-0 xl:order-first space-y-6">
+            <aside aria-label="My day" className="w-full xl:w-[340px] xl:shrink-0 space-y-6">
               {/* ===== TARGET (summary) ===== */}
               <div
                 onClick={scrollToPerf}
