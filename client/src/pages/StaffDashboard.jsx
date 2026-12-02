@@ -13,7 +13,6 @@ import { getCategories, getTokens } from '/src/services/serviceService';
 import { getWalletsForCentre } from '@/services/walletService';
 import { postAttendance, getAllAttendance } from '/src/services/salaryService';
 import QuickServiceModal from '@/components/QuickServiceModal';
-import BannerCarousel from '@/components/BannerCarousel';
 import api from '@/services/serviceService';
 import { socket } from '@/services/socket';
 import CustomerPhone from "@/components/contact/CustomerPhone";
@@ -51,17 +50,6 @@ const StatCard = ({ title, value, icon: Icon, color, subtitle, loading }) => (
       </div>
     </div>
   </motion.div>
-);
-
-// A compact label/value pair used inside the welcome banner's rotating highlights
-const BannerStat = ({ label, value, dot }) => (
-  <div className="flex flex-col gap-1">
-    <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-white/60">
-      {dot && <span className={`h-1.5 w-1.5 rounded-full ${dot}`} aria-hidden="true" />}
-      {label}
-    </span>
-    <span className="text-lg font-bold text-white">{value}</span>
-  </div>
 );
 
 // bannerSlot: extra content shown inside the welcome banner, above Quick Actions
@@ -158,11 +146,6 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
   const [hideMyBirthday, setHideMyBirthday] = useState(() => {
     try { return localStorage.getItem(`bday-hidden-${todayKey}`) === '1'; } catch { return false; }
   });
-
-  const toPhotoUrl = (p) => {
-    if (!p || p === 'null' || p === 'undefined') return null;
-    return p.startsWith('http') || p.startsWith('data:image') ? p : `${import.meta.env.VITE_API_URL}${p}`;
-  };
 
   // Photo Formatting
   const [imageError, setImageError] = useState(false);
@@ -872,247 +855,6 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
   }, [completedTokens, categories]);
   const maxTodayServiceCount = Math.max(1, ...todayServiceBreakdown.bars.map(([, c]) => c));
 
-  const bannerSlides = [
-    {
-      key: 'actions',
-      label: 'Quick Actions',
-      content: (
-        <div>
-          <p className="text-xs uppercase tracking-wider text-white/70 mb-2 font-semibold">Quick Actions</p>
-          <div className="flex flex-wrap gap-2">
-            <button
-              onClick={() => navigate('/dashboard/staff/token')}
-              className="px-4 py-2 bg-white/20 rounded-xl text-sm font-medium hover:bg-white/30 transition"
-            >
-              New Token
-            </button>
-            <button
-              onClick={() => setShowQuickService(true)}
-              className="px-4 py-2 bg-white/20 rounded-xl text-sm font-medium hover:bg-white/30 transition"
-            >
-              Quick Service
-            </button>
-            <button
-              onClick={() => navigate('/dashboard/staff/performance')}
-              className="px-4 py-2 bg-white/20 rounded-xl text-sm font-medium hover:bg-white/30 transition"
-            >
-              View Reports
-            </button>
-          </div>
-        </div>
-      ),
-    },
-    trackingStats.total > 0 && {
-      key: 'applications',
-      label: 'Application Status',
-      content: (
-        <div>
-          <p className="text-xs uppercase tracking-wider text-white/70 mb-2 font-semibold">
-            Application Status · {trackingStats.total} tracked
-          </p>
-          <div className="flex flex-wrap gap-5">
-            <BannerStat dot="bg-amber-400" label="Pending" value={trackingStats.pending} />
-            <BannerStat dot="bg-sky-400" label="In Progress" value={trackingStats.in_progress} />
-            <BannerStat dot="bg-emerald-400" label="Completed" value={trackingStats.completed} />
-            <BannerStat dot="bg-rose-400" label="Delayed" value={trackingStats.delayed} />
-          </div>
-        </div>
-      ),
-    },
-    statusCounts.total > 0 && {
-      key: 'mywork',
-      label: 'My Work',
-      content: (
-        <div>
-          <p className="text-xs uppercase tracking-wider text-white/70 mb-2 font-semibold">My Work</p>
-          <div className="flex flex-wrap gap-6">
-            <BannerStat label="Active Tokens" value={statusCounts.total} />
-            <BannerStat label="Completed" value={statusCounts.completed} />
-            <BannerStat label={`Collected this ${period}`} value={formatCurrency(performance.totalCollected)} />
-          </div>
-        </div>
-      ),
-    },
-    todayServiceBreakdown.total > 0 && {
-      key: 'today-services',
-      label: "Today's Services",
-      content: (
-        <div>
-          <p className="text-xs uppercase tracking-wider text-white/70 font-semibold" style={{ marginBottom: 13 }}>
-            Today's Services · {todayServiceBreakdown.total} total
-          </p>
-          <div className="flex items-end" style={{ gap: 16 }}>
-            {todayServiceBreakdown.bars.map(([name, count], i) => {
-              const barHeight = Math.max(6, (count / maxTodayServiceCount) * 28);
-              return (
-                <div key={name} className="flex flex-col items-center" style={{ gap: 4, width: 40 }}>
-                  <span className="text-white/85" style={{ fontSize: 9.5, fontWeight: 700, lineHeight: 1 }}>{count}</span>
-                  <div className={`w-full rounded-t-md ${i === 0 ? 'bg-white' : 'bg-white/40'}`} style={{ height: barHeight }} />
-                  <span
-                    className="text-white/60 truncate"
-                    style={{ fontSize: 9, lineHeight: 1, maxWidth: 40 }}
-                    title={name}
-                  >
-                    {name}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      ),
-    },
-    performance.monthlyTarget > 0 && {
-      key: 'target',
-      label: 'Monthly Target',
-      content: (
-        <div className="flex items-center gap-4">
-          <div className="relative w-16 h-16 flex-shrink-0">
-            <svg viewBox="0 0 36 36" className="w-16 h-16 -rotate-90">
-              <circle cx="18" cy="18" r="15" fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="4" />
-              <circle
-                cx="18" cy="18" r="15" fill="none" stroke="#fff" strokeWidth="4" strokeLinecap="round"
-                strokeDasharray={circumference}
-                strokeDashoffset={circumference * (1 - Math.min(performance.targetProgress, 100) / 100)}
-              />
-            </svg>
-            <span className="absolute inset-0 flex items-center justify-center text-sm font-bold">
-              {Math.round(performance.targetProgress)}%
-            </span>
-          </div>
-          <div>
-            <p className="text-xs uppercase tracking-wider text-white/70 font-semibold mb-1">Monthly Target</p>
-            <p className="text-sm text-white/90">
-              {formatCurrency(performance.currentAchieved)} of {formatCurrency(performance.monthlyTarget)}
-            </p>
-            <div className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-semibold bg-white/15 rounded-full px-2.5 py-1">
-              <FiAward className="h-3.5 w-3.5" aria-hidden="true" />
-              Incentive {performance.incentiveScore} · {scoreLabel}
-            </div>
-          </div>
-        </div>
-      ),
-    },
-    trendMonths.length >= 2 && {
-      key: 'trend',
-      label: 'Target Trend',
-      content: (
-        <div>
-          <p className="text-xs uppercase tracking-wider text-white/70 mb-2 font-semibold">
-            Target Trend · last {trendMonths.length} months
-          </p>
-          <div className="flex items-end gap-2.5" style={{ height: 56 }}>
-            {trendMonths.map((h, i) => {
-              const pct = h.percent || 0;
-              const barHeight = Math.max(6, (pct / trendMaxPercent) * 40);
-              const isLast = i === trendMonths.length - 1;
-              return (
-                <div key={h.month} className="flex flex-col items-center justify-end gap-1" style={{ width: 26, height: 56 }}>
-                  <span className="text-[10px] font-semibold text-white/80">{Math.round(pct)}%</span>
-                  <div
-                    className={`w-full rounded-t-md ${pct >= 100 ? 'bg-emerald-400' : isLast ? 'bg-white' : 'bg-white/40'}`}
-                    style={{ height: barHeight }}
-                  />
-                  <span className="text-[10px] text-white/60">
-                    {new Date(h.month).toLocaleString('en-IN', { month: 'short' })}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      ),
-    },
-    trendMonths.length >= 2 && {
-      key: 'charge-growth',
-      label: 'Service Charge Growth',
-      content: (
-        <div>
-          <div className="flex items-center justify-between mb-2 gap-2">
-            <p className="text-xs uppercase tracking-wider text-white/70 font-semibold">Service Charge Growth</p>
-            {chargeGrowthPct !== null && (
-              <span className={`inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-full flex-shrink-0 ${
-                chargeGrowthPct >= 0 ? 'bg-emerald-400/20 text-emerald-300' : 'bg-rose-400/20 text-rose-300'
-              }`}>
-                {chargeGrowthPct >= 0 ? '↑' : '↓'} {Math.abs(chargeGrowthPct)}% vs last month
-              </span>
-            )}
-          </div>
-          <div className="flex items-end gap-2.5" style={{ height: 56 }}>
-            {trendMonths.map((h, i) => {
-              const amt = h.achieved || 0;
-              const barHeight = Math.max(6, (amt / trendMaxAchieved) * 40);
-              const isLast = i === trendMonths.length - 1;
-              return (
-                <div key={h.month} className="flex flex-col items-center justify-end gap-1" style={{ width: 32, height: 56 }}>
-                  <span className="text-[9px] font-semibold text-white/80 whitespace-nowrap">{formatCurrency(amt)}</span>
-                  <div className={`w-full rounded-t-md ${isLast ? 'bg-white' : 'bg-white/40'}`} style={{ height: barHeight }} />
-                  <span className="text-[10px] text-white/60">
-                    {new Date(h.month).toLocaleString('en-IN', { month: 'short' })}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      ),
-    },
-    attendanceHistory !== null && {
-      key: 'attendance',
-      label: 'Hours Worked',
-      content: (
-        <div>
-          <div className="flex items-center justify-between mb-2">
-            <p className="text-xs uppercase tracking-wider text-white/70 font-semibold">Hours Worked · Last 7 Days</p>
-            <span className="text-sm font-bold text-white">{weeklyHours.toFixed(1)}h total</span>
-          </div>
-          <div className="flex items-end gap-2" style={{ height: 56 }}>
-            {last7Days.map((d, i) => {
-              const barHeight = Math.max(4, (d.hours / maxDailyHours) * 40);
-              const isToday = i === last7Days.length - 1;
-              return (
-                <div key={d.key} className="flex flex-col items-center justify-end gap-1" style={{ width: 24, height: 56 }}>
-                  <span className="text-[9px] font-semibold text-white/80">{d.hours > 0 ? `${d.hours.toFixed(1)}h` : '–'}</span>
-                  <div className={`w-full rounded-t-md ${isToday ? 'bg-sky-300' : 'bg-white/40'}`} style={{ height: barHeight }} />
-                  <span className="text-[10px] text-white/60">{d.label}</span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      ),
-    },
-    (nextTask || nextEvent) && {
-      key: 'upcoming',
-      label: 'Upcoming',
-      content: (
-        <div>
-          <p className="text-xs uppercase tracking-wider text-white/70 mb-2 font-semibold">Upcoming</p>
-          <div className="flex flex-wrap gap-3">
-            {nextTask && (
-              <div className="flex items-center gap-2 bg-white/10 rounded-xl px-3 py-2">
-                <FiCheckSquare className="h-4 w-4 text-white/70 flex-shrink-0" aria-hidden="true" />
-                <div>
-                  <p className="text-sm font-medium leading-tight">{nextTask.title}</p>
-                  <p className="text-xs text-white/60 leading-tight">Task · due {formatDate(nextTask.due_date)}</p>
-                </div>
-              </div>
-            )}
-            {nextEvent && (
-              <div className="flex items-center gap-2 bg-white/10 rounded-xl px-3 py-2">
-                <FiCalendar className="h-4 w-4 text-white/70 flex-shrink-0" aria-hidden="true" />
-                <div>
-                  <p className="text-sm font-medium leading-tight">{nextEvent.title}</p>
-                  <p className="text-xs text-white/60 leading-tight">{getEventDayLabel(nextEvent.date || nextEvent.start_datetime)}</p>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      ),
-    },
-  ].filter(Boolean);
-
   if (loading) return (
     <div className="min-h-screen bg-slate-50 flex items-center justify-center">
       <div className="text-center"><div className="w-12 h-12 border-[3px] border-navy-700 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div><p className="text-slate-600">Loading dashboard...</p></div>
@@ -1140,261 +882,376 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
         Skip to main content
       </a>
 
-      {/* ===== DARK BLUE WELCOME BANNER ===== */}
-      <div className="bg-gradient-to-r from-navy-800 via-navy-700 to-navy-800 text-white px-6 py-6 rounded-t-2xl">
-        <div className="w-full">
-          <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-6">
-            <div className="flex-1">
-              <div className="flex items-start gap-4 mb-3">
-                <div className="w-14 h-14 rounded-full bg-white/20 flex items-center justify-center text-2xl font-bold flex-shrink-0 overflow-hidden shadow-sm">
-                  {staffPhotoUrl && !imageError ? (
-                    <img 
-                      src={staffPhotoUrl} 
-                      alt="Profile" 
-                      className="w-full h-full object-cover"
-                      onError={() => setImageError(true)} 
-                    />
-                  ) : (
-                    staffInitials
-                  )}
-                </div>
-                <div>
-                  <h2 className="text-2xl font-bold">
-                    {getGreeting()}, {staffName}!
-                  </h2>
-                  <p className="text-white/80 text-lg mt-0.5">
-                    Welcome back to your workspace.
-                  </p>
-                </div>
+      {/* ===== MODERN HERO + ALERTS + HIGHLIGHTS ===== */}
+      <div className="px-6 pt-6 flex flex-col gap-4">
+
+        {/* ===== SLIM HERO ===== */}
+        <div className="bg-gradient-to-r from-navy-800 via-navy-700 to-navy-800 text-white rounded-2xl px-5 py-4">
+          <div className="flex flex-wrap items-center gap-4">
+            <div className="flex items-center gap-3 flex-1 min-w-[240px]">
+              <div className="w-12 h-12 rounded-full bg-white/20 flex items-center justify-center text-base font-bold flex-shrink-0 overflow-hidden shadow-sm">
+                {staffPhotoUrl && !imageError ? (
+                  <img
+                    src={staffPhotoUrl}
+                    alt="Profile"
+                    className="w-full h-full object-cover"
+                    onError={() => setImageError(true)}
+                  />
+                ) : (
+                  staffInitials
+                )}
               </div>
-              <div className="flex items-center gap-4 text-sm text-white/90 mt-2 mb-6">
-                <div className="flex items-center gap-2">
-                  <span className="h-2 w-2 bg-emerald-400 rounded-full"></span>
-                  <span>Online</span>
-                </div>
-                <button
-                  onClick={() => navigate('/dashboard/my-profile')}
-                  className="underline hover:text-white/80"
-                >
-                  View Profile
-                </button>
-              </div>
-              {bannerSlot}
-              <BannerCarousel slides={bannerSlides} />
-            </div>
-            <div className="flex flex-col gap-4 md:items-end md:text-right">
               <div>
-                <p className="text-3xl font-light tracking-tight">{formatCurrentTime(currentTime)}</p>
-                <p className="text-white/80 text-sm mt-1">{formatCurrentDate(currentTime)}</p>
+                <h2 className="text-lg font-bold leading-tight">
+                  {getGreeting()}, {staffName}!
+                </h2>
+                <p className="text-white/75 text-xs mt-0.5 flex items-center gap-1.5 flex-wrap">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-1.5 w-1.5 bg-emerald-400 rounded-full"></span>
+                    Online
+                  </span>
+                  <span className="text-white/40">·</span>
+                  <button
+                    onClick={() => navigate('/dashboard/my-profile')}
+                    className="underline hover:text-white"
+                  >
+                    View Profile
+                  </button>
+                </p>
               </div>
-              {/* The staff member's own wallets (only when some are assigned to them) */}
-              {myWallets.length === 1 && (
-                <div className="inline-flex items-center gap-3 self-start md:self-end rounded-xl bg-white/10 ring-1 ring-white/20 px-4 py-3 text-left">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/15">
-                    <FiBriefcase className="h-4 w-4" aria-hidden="true" />
+            </div>
+
+            {/* Compact attendance punch chip (same states/handler as before, just inline now) */}
+            <button
+              onClick={handleQuickPunch}
+              disabled={attendanceLoading}
+              className={`flex items-center gap-2 text-xs font-bold px-3.5 py-2 rounded-full transition-colors disabled:opacity-60 ${
+                !todayAttendance || !todayAttendance.punch_in
+                  ? 'bg-rose-100 text-rose-800 hover:bg-rose-200'
+                  : !todayAttendance.punch_out
+                    ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
+                    : 'bg-amber-100 text-amber-800 hover:bg-amber-200'
+              }`}
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${
+                  !todayAttendance || !todayAttendance.punch_in
+                    ? 'bg-rose-500'
+                    : !todayAttendance.punch_out
+                      ? 'bg-emerald-500'
+                      : 'bg-amber-500'
+                }`}
+              ></span>
+              {attendanceLoading
+                ? 'Processing…'
+                : !todayAttendance || !todayAttendance.punch_in
+                  ? "You haven't punched in — tap to punch in"
+                  : !todayAttendance.punch_out
+                    ? `Punched in · ${new Date(`1970-01-01T${todayAttendance.punch_in}`).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })} — tap to punch out`
+                    : `Punched out · ${new Date(`1970-01-01T${todayAttendance.punch_out}`).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })} — tap to punch back in`}
+            </button>
+
+            {/* The staff member's own wallets (only when some are assigned to them) */}
+            {myWallets.length === 1 && (
+              <div className="inline-flex items-center gap-2.5 rounded-xl bg-white/10 ring-1 ring-white/20 px-3 py-2 text-left">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/15">
+                  <FiBriefcase className="h-3.5 w-3.5" aria-hidden="true" />
+                </span>
+                <span className="flex flex-col">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-white/65">My wallet · {myWallets[0].name}</span>
+                  <span className="text-sm font-bold leading-tight">{formatCurrency(myWallets[0].balance)}</span>
+                </span>
+              </div>
+            )}
+            {myWallets.length > 1 && (
+              <div className="relative group">
+                <div className="flex items-center gap-2.5 rounded-xl bg-white/10 ring-1 ring-white/20 px-3 py-2 text-left cursor-default">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/15">
+                    <FiBriefcase className="h-3.5 w-3.5" aria-hidden="true" />
                   </span>
                   <span className="flex flex-col">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-white/70">My wallet · {myWallets[0].name}</span>
-                    <span className="text-xl font-bold leading-tight">{formatCurrency(myWallets[0].balance)}</span>
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-white/65">My wallets · {myWallets.length}</span>
+                    <span className="text-sm font-bold leading-tight">{formatCurrency(myWalletsTotal)}</span>
                   </span>
                 </div>
-              )}
-              {myWallets.length > 1 && (
-                <div className="flex flex-col gap-2 self-start md:self-end min-w-[240px] rounded-xl bg-white/10 ring-1 ring-white/20 px-4 py-3 text-left">
-                  <div className="flex items-center gap-3">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/15">
-                      <FiBriefcase className="h-4 w-4" aria-hidden="true" />
-                    </span>
-                    <span className="flex flex-col">
-                      <span className="text-xs font-semibold uppercase tracking-wider text-white/70">My wallets · {myWallets.length}</span>
-                      <span className="text-xl font-bold leading-tight">{formatCurrency(myWalletsTotal)}</span>
-                    </span>
-                  </div>
-                  <ul className="flex flex-col gap-1 border-t border-white/15 pt-2 text-sm">
-                    {myWallets.map(w => (
-                      <li key={w.id} className="flex items-center justify-between gap-4">
-                        <span className="text-white/80 truncate">{w.name}</span>
-                        <span className="font-semibold">{formatCurrency(w.balance)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
+                <ul className="hidden group-hover:flex group-focus-within:flex flex-col gap-1 absolute right-0 top-full mt-1 min-w-[220px] bg-white text-slate-800 rounded-xl shadow-lg border border-slate-200 p-2.5 text-sm z-20">
+                  {myWallets.map(w => (
+                    <li key={w.id} className="flex items-center justify-between gap-4">
+                      <span className="truncate">{w.name}</span>
+                      <span className="font-semibold">{formatCurrency(w.balance)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            <div className="text-right">
+              <p className="text-lg font-light leading-tight">{formatCurrentTime(currentTime)}</p>
+              <p className="text-white/60 text-[11px]">{formatCurrentDate(currentTime)}</p>
             </div>
           </div>
-          <div className="mt-5 pt-5 border-t border-white/20 text-sm text-white/70 italic">
+
+          {bannerSlot}
+
+          <div className="mt-3 pt-3 border-t border-white/15 text-[11.5px] italic text-white/65">
             ✨ New: your Supervisor can now fix wrong charges and payments for you. 🐛 More bug fixes for smoother work. Stay sharp, team! ⚡
           </div>
         </div>
-      </div>
 
-      {/* ===== BIRTHDAY: MY OWN ===== */}
-      <AnimatePresence>
-        {myBirthday && !hideMyBirthday && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            className="relative overflow-hidden bg-gradient-to-r from-navy-700 to-navy-500 border-l-4 border-amber-400 text-white"
-          >
-            {/* floating emojis */}
-            {['🎉', '🎈', '🎂', '✨', '🎁', '🎊'].map((e, i) => (
-              <motion.span
-                key={i}
-                className="absolute text-2xl select-none pointer-events-none"
-                style={{ left: `${8 + i * 16}%`, bottom: '-10px' }}
-                animate={{ y: [-10, -90], opacity: [0, 1, 0] }}
-                transition={{ duration: 3 + (i % 3), repeat: Infinity, delay: i * 0.6 }}
-              >
-                {e}
-              </motion.span>
-            ))}
-
-            <div className="relative w-full px-6 py-5 flex items-center justify-between gap-4">
-              <div className="flex items-center gap-4">
-                <div className="text-5xl">🎂</div>
-                <div>
-                  <h3 className="text-xl font-bold">Happy Birthday, {myBirthday.name}! 🎉</h3>
-                  <p className="text-white/90 text-sm mt-0.5">
-                    Wishing you a wonderful year ahead from the whole team. Thank you for everything you do!
+        {/* ===== COMPACT ALERTS (self + colleague birthdays) ===== */}
+        {((myBirthday && !hideMyBirthday) || colleagueBirthdays.length > 0) && (
+          <div className="flex flex-wrap gap-2.5">
+            <AnimatePresence>
+              {myBirthday && !hideMyBirthday && (
+                <motion.div
+                  initial={{ opacity: 0, y: -6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  className="flex items-center gap-2.5 bg-white border border-amber-200 border-l-4 border-l-amber-400 rounded-xl pl-3 pr-2.5 py-2.5 shadow-sm"
+                >
+                  <span className="text-base" aria-hidden="true">🎂</span>
+                  <p className="text-xs text-amber-900">
+                    It's <strong>your birthday</strong> today — happy birthday, {myBirthday.name}! 🎉
                   </p>
+                  <button
+                    onClick={dismissMyBirthday}
+                    className="ml-1 p-1 rounded-full text-amber-700 hover:bg-amber-100 hover:text-amber-900 shrink-0"
+                    title="Dismiss"
+                    aria-label="Dismiss birthday message"
+                  >
+                    <FiXCircle className="h-4 w-4" />
+                  </button>
+                </motion.div>
+              )}
+            </AnimatePresence>
+            {colleagueBirthdays.map(b => (
+              <div
+                key={b.id}
+                className="flex items-center gap-2.5 bg-white border border-rose-200 border-l-4 border-l-rose-500 rounded-xl pl-3 pr-2.5 py-2.5 shadow-sm"
+              >
+                <span className="text-base" aria-hidden="true">🎂</span>
+                <p className="text-xs text-rose-900">
+                  Today is <strong>{b.name}'s</strong> birthday — don't forget to wish them.
+                </p>
+                <button
+                  onClick={() => handleSendWishes(b)}
+                  disabled={!!openingChatFor}
+                  className="bg-rose-600 text-white text-[11px] font-bold px-2.5 py-1 rounded-full hover:bg-rose-700 shrink-0 disabled:opacity-60"
+                >
+                  {openingChatFor === b.id ? 'Opening…' : 'Send Wishes'}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* ===== ALWAYS-VISIBLE HIGHLIGHTS ROW (replaces the old rotating banner carousel) ===== */}
+        <div className="flex flex-col gap-2.5">
+          <p className="text-[13px] font-extrabold text-slate-900">Highlights</p>
+          <div className="flex flex-wrap gap-3">
+
+            {/* Quick actions */}
+            <div className="bg-white rounded-2xl border border-slate-200 p-3 flex flex-col gap-1.5" style={{ flex: '1 1 150px', minWidth: 150 }}>
+              <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">Quick Actions</p>
+              <button
+                onClick={() => navigate('/dashboard/staff/token')}
+                className="text-left bg-slate-100 text-navy-800 text-[11.5px] font-bold px-2.5 py-1.5 rounded-lg hover:bg-slate-200 transition-colors"
+              >
+                + New Token
+              </button>
+              <button
+                onClick={() => setShowQuickService(true)}
+                className="text-left bg-slate-100 text-navy-800 text-[11.5px] font-bold px-2.5 py-1.5 rounded-lg hover:bg-slate-200 transition-colors"
+              >
+                ⚡ Quick Service
+              </button>
+              <button
+                onClick={() => navigate('/dashboard/staff/performance')}
+                className="text-left bg-slate-100 text-navy-800 text-[11.5px] font-bold px-2.5 py-1.5 rounded-lg hover:bg-slate-200 transition-colors"
+              >
+                📊 View Reports
+              </button>
+            </div>
+
+            {/* Application status */}
+            {trackingStats.total > 0 && (
+              <div className="bg-white rounded-2xl border border-slate-200 p-3 flex flex-col gap-2" style={{ flex: '1 1 150px', minWidth: 150 }}>
+                <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">Applications · {trackingStats.total}</p>
+                <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 text-[11.5px] text-slate-700">
+                  <span className="flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-amber-500 flex-shrink-0"></span>Pending {trackingStats.pending}</span>
+                  <span className="flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-sky-500 flex-shrink-0"></span>In prog. {trackingStats.in_progress}</span>
+                  <span className="flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-emerald-500 flex-shrink-0"></span>Done {trackingStats.completed}</span>
+                  <span className="flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-rose-500 flex-shrink-0"></span>Delayed {trackingStats.delayed}</span>
                 </div>
               </div>
-              <button
-                onClick={dismissMyBirthday}
-                className="p-2 rounded-full bg-white/20 hover:bg-white/30 shrink-0"
-                title="Dismiss"
-                aria-label="Dismiss birthday message"
-              >
-                <FiXCircle className="h-5 w-5" />
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            )}
 
-      {/* ===== BIRTHDAY: COLLEAGUES ===== */}
-      {colleagueBirthdays.length > 0 && (
-        <div className="bg-rose-50 border-l-4 border-rose-500">
-          <div className="w-full px-6 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="flex -space-x-2 shrink-0">
-                {colleagueBirthdays.slice(0, 3).map(b => (
-                  toPhotoUrl(b.photo) ? (
-                    <img key={b.id} src={toPhotoUrl(b.photo)} alt={b.name}
-                        className="w-9 h-9 rounded-full border-2 border-white object-cover" />
-                  ) : (
-                    <div key={b.id} className="w-9 h-9 rounded-full border-2 border-white bg-rose-200 text-rose-800 flex items-center justify-center text-xs font-bold">
-                      {b.name?.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()}
-                    </div>
-                  )
-                ))}
+            {/* My work */}
+            {statusCounts.total > 0 && (
+              <div className="bg-white rounded-2xl border border-slate-200 p-3 flex flex-col gap-1.5" style={{ flex: '1 1 150px', minWidth: 150 }}>
+                <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">My Work</p>
+                <div className="flex flex-col gap-1 text-[12px] text-slate-700">
+                  <span className="flex justify-between gap-2">Active tokens <strong className="text-slate-900">{statusCounts.total}</strong></span>
+                  <span className="flex justify-between gap-2">Completed <strong className="text-slate-900">{statusCounts.completed}</strong></span>
+                  <span className="flex justify-between gap-2">Collected ({period}) <strong className="text-slate-900">{formatCurrency(performance.totalCollected)}</strong></span>
+                </div>
               </div>
-              <p className="text-sm text-rose-900">
-                🎂 Today is{' '}
-                <span className="font-bold">
-                  {colleagueBirthdays.map(b => b.name).join(', ').replace(/, ([^,]*)$/, ' & $1')}
-                </span>
-                's birthday! Don't forget to wish them 🎉
-              </p>
+            )}
+
+            {/* Monthly target */}
+            {performance.monthlyTarget > 0 && (
+              <div className="bg-white rounded-2xl border border-slate-200 p-3 flex items-center gap-2.5" style={{ flex: '1 1 160px', minWidth: 160 }}>
+                <div className="relative flex-shrink-0" style={{ width: 52, height: 52 }}>
+                  <svg viewBox="0 0 36 36" width="52" height="52" className="-rotate-90">
+                    <circle cx="18" cy="18" r="15" fill="none" stroke="#E2E8F0" strokeWidth="4" />
+                    <circle
+                      cx="18" cy="18" r="15" fill="none" stroke="#1E3A5F" strokeWidth="4" strokeLinecap="round"
+                      strokeDasharray={circumference}
+                      strokeDashoffset={circumference * (1 - Math.min(performance.targetProgress, 100) / 100)}
+                    />
+                  </svg>
+                  <span className="absolute inset-0 flex items-center justify-center text-[11px] font-extrabold text-slate-900">
+                    {Math.round(performance.targetProgress)}%
+                  </span>
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400 mb-0.5">Monthly Target</p>
+                  <p className="text-[11.5px] text-slate-600">{formatCurrency(performance.currentAchieved)} of {formatCurrency(performance.monthlyTarget)}</p>
+                  <div className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold bg-slate-100 text-navy-800 rounded-full px-2 py-0.5">
+                    <FiAward className="h-3 w-3 flex-shrink-0" aria-hidden="true" />
+                    {performance.incentiveScore} · {scoreLabel}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Today's services: NEW */}
+            <div
+              className={`rounded-2xl border p-3 flex flex-col gap-2 ${
+                todayServiceBreakdown.total > 0 ? 'border-sky-200 bg-sky-50/50' : 'border-slate-200 bg-white'
+              }`}
+              style={{ flex: '1 1 190px', minWidth: 190 }}
+            >
+              <div className="flex items-center justify-between gap-1.5">
+                <p className={`text-[11px] font-bold uppercase tracking-wide ${todayServiceBreakdown.total > 0 ? 'text-sky-700' : 'text-slate-400'}`}>
+                  Today's Services{todayServiceBreakdown.total > 0 ? ` · ${todayServiceBreakdown.total}` : ''}
+                </p>
+                <span className="text-[9px] font-extrabold bg-sky-100 text-sky-700 px-1.5 py-0.5 rounded-full flex-shrink-0">NEW</span>
+              </div>
+              {todayServiceBreakdown.total > 0 ? (
+                <div className="flex items-end gap-2.5">
+                  {todayServiceBreakdown.bars.map(([name, count], i) => {
+                    const barHeight = Math.max(6, (count / maxTodayServiceCount) * 26);
+                    return (
+                      <div key={name} className="flex flex-col items-center gap-1" style={{ width: 30 }}>
+                        <span className="text-[9px] font-bold text-slate-700 leading-none">{count}</span>
+                        <div
+                          className={`w-full rounded-t ${i === 0 ? 'bg-navy-800' : i === 1 ? 'bg-sky-500' : i === 2 ? 'bg-sky-300' : 'bg-sky-100'}`}
+                          style={{ height: barHeight }}
+                        ></div>
+                        <span className="text-[8.5px] text-slate-400 leading-none truncate" style={{ maxWidth: 30 }} title={name}>
+                          {name}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-[11.5px] text-slate-400">No services completed yet today.</p>
+              )}
             </div>
-            {colleagueBirthdays.length === 1 ? (
-              <button
-                onClick={() => handleSendWishes(colleagueBirthdays[0])}
-                disabled={!!openingChatFor}
-                className="px-4 py-2 bg-rose-600 text-white text-sm font-bold rounded-xl hover:bg-rose-700 shadow-sm shrink-0 disabled:opacity-60"
-              >
-                {openingChatFor ? 'Opening…' : 'Send Wishes'}
-              </button>
-            ) : (
-              <div className="flex flex-wrap gap-2 shrink-0">
-                {colleagueBirthdays.map(b => (
-                  <button
-                    key={b.id}
-                    onClick={() => handleSendWishes(b)}
-                    disabled={!!openingChatFor}
-                    className="px-3 py-1.5 bg-rose-600 text-white text-xs font-bold rounded-xl hover:bg-rose-700 shadow-sm disabled:opacity-60"
-                  >
-                    {openingChatFor === b.id ? 'Opening…' : `Wish ${(b.name || '').split(' ')[0]}`}
-                  </button>
-                ))}
+
+            {/* Target trend */}
+            {trendMonths.length >= 2 && (
+              <div className="bg-white rounded-2xl border border-slate-200 p-3 flex flex-col gap-2" style={{ flex: '1 1 170px', minWidth: 170 }}>
+                <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">Target Trend · {trendMonths.length} mo.</p>
+                <div className="flex items-end gap-1.5" style={{ height: 40 }}>
+                  {trendMonths.map((h, i) => {
+                    const pct = h.percent || 0;
+                    const barHeight = Math.max(4, (pct / trendMaxPercent) * 26);
+                    const isLast = i === trendMonths.length - 1;
+                    return (
+                      <div key={h.month} className="flex flex-col items-center justify-end gap-0.5" style={{ width: 20, height: 40 }}>
+                        <span className="text-[8px] font-semibold text-slate-500 leading-none">{Math.round(pct)}%</span>
+                        <div className={`w-full rounded-t ${pct >= 100 ? 'bg-emerald-500' : isLast ? 'bg-navy-800' : 'bg-slate-200'}`} style={{ height: barHeight }}></div>
+                        <span className="text-[8px] text-slate-400 leading-none">{new Date(h.month).toLocaleString('en-IN', { month: 'short' })}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Service charge growth */}
+            {trendMonths.length >= 2 && (
+              <div className="bg-white rounded-2xl border border-slate-200 p-3 flex flex-col gap-2" style={{ flex: '1 1 170px', minWidth: 170 }}>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">Charge Growth</p>
+                  {chargeGrowthPct !== null && (
+                    <span className={`text-[9.5px] font-bold px-1.5 py-0.5 rounded-full flex-shrink-0 ${chargeGrowthPct >= 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}`}>
+                      {chargeGrowthPct >= 0 ? '↑' : '↓'} {Math.abs(chargeGrowthPct)}%
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-end gap-1.5" style={{ height: 40 }}>
+                  {trendMonths.map((h, i) => {
+                    const amt = h.achieved || 0;
+                    const barHeight = Math.max(4, (amt / trendMaxAchieved) * 26);
+                    const isLast = i === trendMonths.length - 1;
+                    return (
+                      <div key={h.month} className="flex flex-col items-center justify-end gap-0.5" style={{ width: 24, height: 40 }} title={formatCurrency(amt)}>
+                        <div className={`w-full rounded-t ${isLast ? 'bg-navy-800' : 'bg-slate-200'}`} style={{ height: barHeight }}></div>
+                        <span className="text-[8px] text-slate-400 leading-none">{new Date(h.month).toLocaleString('en-IN', { month: 'short' })}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Hours worked */}
+            {attendanceHistory !== null && (
+              <div className="bg-white rounded-2xl border border-slate-200 p-3 flex flex-col gap-2" style={{ flex: '1 1 170px', minWidth: 170 }}>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">Hours Worked · 7d</p>
+                  <span className="text-[11px] font-bold text-slate-900">{weeklyHours.toFixed(1)}h</span>
+                </div>
+                <div className="flex items-end gap-1" style={{ height: 40 }}>
+                  {last7Days.map((d, i) => {
+                    const barHeight = Math.max(3, (d.hours / maxDailyHours) * 26);
+                    const isToday = i === last7Days.length - 1;
+                    return (
+                      <div key={d.key} className="flex flex-col items-center justify-end gap-0.5" style={{ width: 16, height: 40 }} title={`${d.label}: ${d.hours > 0 ? d.hours.toFixed(1) + 'h' : '—'}`}>
+                        <div className={`w-full rounded-t ${isToday ? 'bg-sky-500' : 'bg-slate-200'}`} style={{ height: barHeight }}></div>
+                        <span className="text-[8px] text-slate-400 leading-none">{d.label}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Upcoming */}
+            {(nextTask || nextEvent) && (
+              <div className="bg-white rounded-2xl border border-slate-200 p-3 flex flex-col gap-1.5 justify-center" style={{ flex: '1 1 190px', minWidth: 190 }}>
+                <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">Upcoming</p>
+                {nextTask && (
+                  <div className="flex items-center gap-1.5 text-[11.5px] text-slate-700">
+                    <FiCheckSquare className="h-3.5 w-3.5 text-navy-700 flex-shrink-0" aria-hidden="true" />
+                    <span className="truncate" title={nextTask.title}>{nextTask.title} · due {formatDate(nextTask.due_date)}</span>
+                  </div>
+                )}
+                {nextEvent && (
+                  <div className="flex items-center gap-1.5 text-[11.5px] text-slate-700">
+                    <FiCalendar className="h-3.5 w-3.5 text-navy-700 flex-shrink-0" aria-hidden="true" />
+                    <span className="truncate" title={nextEvent.title}>{nextEvent.title} · {getEventDayLabel(nextEvent.date || nextEvent.start_datetime)}</span>
+                  </div>
+                )}
               </div>
             )}
           </div>
         </div>
-      )}
-
-      {/* ===== NEW: SMART ATTENDANCE BANNER ===== */}
-      <AnimatePresence>
-        {!loading && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            role="status"
-            className={`border-l-4 shadow-sm ${
-              !todayAttendance || !todayAttendance.punch_in 
-                ? 'bg-rose-50 border-rose-500' 
-                : (!todayAttendance.punch_out 
-                    ? 'bg-emerald-50 border-emerald-500' 
-                    : 'bg-amber-50 border-amber-500')
-            }`}
-          >
-            <div className="w-full px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                {!todayAttendance || !todayAttendance.punch_in ? (
-                  <>
-                    <div className="p-2 bg-rose-100 rounded-full">
-                      <FiAlertCircle className="h-5 w-5 text-rose-600" />
-                    </div>
-                    <div>
-                      <h3 className="text-sm font-bold text-rose-900">You haven't punched in yet!</h3>
-                      <p className="text-xs text-rose-700 mt-0.5">Please punch in to start tracking your hours for today.</p>
-                    </div>
-                  </>
-                ) : !todayAttendance.punch_out ? (
-                  <>
-                    <div className="p-2 bg-emerald-100 rounded-full">
-                      <FiCheckCircle className="h-5 w-5 text-emerald-700" />
-                    </div>
-                    <div>
-                      <h3 className="text-sm font-bold text-emerald-900">You are punched in</h3>
-                      <p className="text-xs text-emerald-700 mt-0.5">
-                        Since {new Date(`1970-01-01T${todayAttendance.punch_in}`).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
-                      </p>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="p-2 bg-amber-100 rounded-full">
-                      <FiClock className="h-5 w-5 text-amber-700" />
-                    </div>
-                    <div>
-                      <h3 className="text-sm font-bold text-amber-900">You are currently punched out</h3>
-                      <p className="text-xs text-amber-700 mt-0.5">
-                        Punched out at {new Date(`1970-01-01T${todayAttendance.punch_out}`).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}. Remember to punch back in!
-                      </p>
-                    </div>
-                  </>
-                )}
-              </div>
-              <button
-                onClick={handleQuickPunch}
-                disabled={attendanceLoading}
-                className={`px-6 py-2 rounded-xl text-sm font-bold text-white shadow-sm transition-all disabled:opacity-50 flex items-center justify-center min-w-[140px] ${
-                  !todayAttendance || !todayAttendance.punch_in 
-                    ? 'bg-rose-600 hover:bg-rose-700' 
-                    : (!todayAttendance.punch_out 
-                        ? 'bg-navy-700 hover:bg-navy-800' 
-                        : 'bg-amber-600 hover:bg-amber-700')
-                }`}
-              >
-                {attendanceLoading ? 'Processing...' : (!todayAttendance || !todayAttendance.punch_in ? 'Punch In Now' : (!todayAttendance.punch_out ? 'Punch Out' : 'Punch Back In'))}
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      </div>
       {/* ========================================= */}
       
       {/* Original Header */}
