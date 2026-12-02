@@ -2749,9 +2749,14 @@ router.delete('/entry/:id/force', authenticateToken, async (req, res) => {
 
     // 1. Fetch entry to check permissions
     const entryRes = await client.query(`
-      SELECT se.id, se.token_id, se.customer_name, se.staff_id, st.centre_id
+      SELECT se.id, se.token_id, se.customer_name, se.staff_id, st.centre_id,
+             se.phone, se.status, se.service_charges, se.department_charges, se.total_charges,
+             se.created_at, st.name AS staff_name,
+             s.name AS service_name, sub.name AS subcategory_name
       FROM service_entries se
       LEFT JOIN staff st ON se.staff_id = st.id
+      LEFT JOIN services s ON s.id = se.category_id::integer
+      LEFT JOIN subcategories sub ON sub.id = se.subcategory_id::integer
       WHERE se.id = $1
     `, [id]);
 
@@ -2792,10 +2797,13 @@ router.delete('/entry/:id/force', authenticateToken, async (req, res) => {
     
     // Find all wallet transactions linked to this service OR its payments
     const txRes = await client.query(`
-      SELECT id, wallet_id, amount, type 
-      FROM wallet_transactions 
-      WHERE reference_id = $1 
-         OR reference_payment_id IN (SELECT id FROM payments WHERE service_entry_id = $1)
+      SELECT wt.id, wt.wallet_id, wt.amount, wt.type, wt.category, wt.created_at,
+             w.name AS wallet_name
+      FROM wallet_transactions wt
+      LEFT JOIN wallets w ON w.id = wt.wallet_id
+      WHERE wt.reference_id = $1 
+         OR wt.reference_payment_id IN (SELECT id FROM payments WHERE service_entry_id = $1)
+      ORDER BY wt.id
     `, [id]);
 
     // Reverse the math on the wallets
@@ -2876,14 +2884,50 @@ router.delete('/entry/:id/force', authenticateToken, async (req, res) => {
       }
     }
 
-    // 6. Audit Logging
+    // 6. Audit Logging — record exactly what was removed, so a later cash/bank
+    //    shortage can be traced back to this delete.
+    const inr = (v) => `\u20b9${Number(v || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+    const istTime = (d) => (d ? new Date(d).toLocaleString('en-IN', {
+      timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true,
+    }) : '');
+    const serviceLabel = [entry.service_name, entry.subcategory_name].filter(Boolean).join(' / ');
+    const entryInfo = [
+      serviceLabel,
+      entry.phone ? `Ph ${entry.phone}` : '',
+      entry.staff_name ? `Staff ${entry.staff_name}` : '',
+      entry.status ? `Status ${entry.status}` : '',
+      entry.created_at ? `Created ${istTime(entry.created_at)}` : '',
+      `Charges: service ${inr(entry.service_charges)}, dept ${inr(entry.department_charges)}, total ${inr(entry.total_charges)}`,
+    ].filter(Boolean).join(' · ');
+    const txLines = txRes.rows.map((t) =>
+      `${t.wallet_name || `Wallet #${t.wallet_id}`} ${t.type} ${inr(t.amount)}` +
+      `${t.category ? ` (${t.category})` : ''} [txn #${t.id}, ${istTime(t.created_at)}]`
+    );
+    // Net effect on each wallet of removing these transactions (credit removed = balance goes down)
+    const netByWallet = {};
+    for (const t of txRes.rows) {
+      const k = t.wallet_name || `Wallet #${t.wallet_id}`;
+      const amt = Number(t.amount || 0);
+      netByWallet[k] = (netByWallet[k] || 0) + (t.type === 'credit' ? -amt : t.type === 'debit' ? amt : 0);
+    }
+    const netText = Object.entries(netByWallet)
+      .map(([k, v]) => `${k} ${v >= 0 ? '+' : '-'}${inr(Math.abs(v))}`)
+      .join(', ');
+    const auditDetails =
+      `Deep deleted service entry #${id} (${entry.customer_name || 'Unknown'}). ` +
+      `${entryInfo}. ` +
+      (txRes.rows.length
+        ? `Reverted ${txRes.rows.length} financial transactions: ${txLines.join('; ')}. Wallet balance change: ${netText}.`
+        : 'Reverted 0 financial transactions.') +
+      `${deleteReason ? ` Reason (${req.user.role}): ${deleteReason.slice(0, 300)}` : ''}`;
+
     await client.query(`
       INSERT INTO audit_logs (action, performed_by, details, centre_id, created_at)
       VALUES ($1, $2, $3, $4, NOW())
     `, [
       'Deep Delete Executed',
       req.user.username,
-      `Deep deleted service entry #${id} (${entry.customer_name || 'Unknown'}). Reverted ${txRes.rows.length} financial transactions.${deleteReason ? ` Reason (${req.user.role}): ${deleteReason.slice(0, 300)}` : ''}`,
+      auditDetails,
       entry.centre_id
     ]);
 
