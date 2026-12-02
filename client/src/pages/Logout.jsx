@@ -5,6 +5,7 @@
 import { useEffect } from "react";
 import { Navigate } from "react-router-dom";
 import { disconnectSocket } from "@/services/socket";
+import { closeScreenSocket } from "@/services/screenShare";
 import { loginPath } from "@/tenancy/org";
 
 const SESSION_KEYS = [
@@ -24,6 +25,7 @@ export default function Logout() {
   useEffect(() => {
     try {
       disconnectSocket();
+      closeScreenSocket();
     } catch {
       /* not connected */
     }

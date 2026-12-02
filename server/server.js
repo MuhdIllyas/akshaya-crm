@@ -17,6 +17,7 @@ import { startBillingJobs } from "./tenancy/billing.js";
 import { planMiddleware } from "./tenancy/limits.js";
 import platformRoutes from "./routes/platform.js";
 import { attachSocketServer, roomFor, orgRoom, io } from "./tenancy/io.js";
+import registerScreenShare from "./screenShare.js";
 import orgRoutes from "./routes/org.js";
 import orgSettingsRoutes from "./routes/orgSettings.js";
 import portalRoutes from "./routes/portal.js";
@@ -421,6 +422,9 @@ app.use(express.urlencoded({ extended: true, limit: "10mb" }));
 
 attachSocketServer(socketServer);
 
+// View-only screen sharing (own /screen namespace and login check).
+registerScreenShare(socketServer);
+
 // Public info about an organization (name, status) for the portal pages.
 // Mounted before the tenant middleware: it reads the control database only.
 app.use("/api/org", orgRoutes);
@@ -589,4 +593,4 @@ app.get("/", (req, res) => {
 });
 
 /* Export io */
-export { io };
+export { io };

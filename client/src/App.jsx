@@ -53,6 +53,7 @@ import StaffPerformance from './pages/staff/StaffPerformance';
 import StaffAttendance from "./pages/staff/StaffAttendance";
 import ServiceEntry from "./pages/staff/ServiceEntry";
 import Leads from "./pages/leads/Leads";
+import LiveScreens from "./pages/screens/LiveScreens";
 import ServiceRequirementsPrint from './pages/staff/ServiceRequirementsPrint';
 import ExpenseEntry from "./pages/staff/ExpenseEntry";
 import StaffTeamDashboard from "./pages/staff/StaffTeamDashboard";
@@ -421,6 +422,10 @@ const App = () => {
               element={<ProtectedRoute allowedRoles={["admin"]}><Leads /></ProtectedRoute>}
             />
             <Route
+              path="admin/livescreens"
+              element={<ProtectedRoute allowedRoles={["admin"]}><LiveScreens /></ProtectedRoute>}
+            />
+            <Route
               path="admin/operationshub"
               element={<ProtectedRoute allowedRoles={["admin", "supervisor"]}><OperationsHub /></ProtectedRoute>}
             />
@@ -523,6 +528,10 @@ const App = () => {
             <Route
               path="superadmin/leads"
               element={<ProtectedRoute allowedRoles={["superadmin"]}><Leads /></ProtectedRoute>}
+            />
+            <Route
+              path="superadmin/livescreens"
+              element={<ProtectedRoute allowedRoles={["superadmin"]}><LiveScreens /></ProtectedRoute>}
             />
             <Route
               path="superadmin/operationshub"
@@ -716,4 +725,4 @@ const App = () => {
   );
 };
 
-export default App;
+export default App;
