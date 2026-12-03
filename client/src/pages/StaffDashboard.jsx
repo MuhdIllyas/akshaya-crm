@@ -1010,7 +1010,6 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
   ].filter(Boolean);
 
   const card = 'bg-white border border-stone-200 rounded-[20px]';
-  const subCard = 'bg-white border border-stone-200 rounded-2xl';
   const pillBtn = 'inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-full text-sm font-semibold transition-colors';
   const sectionTitle = 'text-[22px] font-extrabold tracking-tight text-slate-900';
 
@@ -1109,12 +1108,120 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
           </button>
         </nav>
 
-        <main id="sd-main" className="flex flex-col gap-8">
+        <main id="sd-main" className="flex flex-col gap-10">
 
-          {/* ===== STRIPS: announcement, birthdays ===== */}
-          <div className="flex flex-col gap-3">
+          {/* ===== HERO: greeting, summary, quick actions + punch / clock / wallets ===== */}
+          <section className="flex flex-col lg:flex-row lg:items-start gap-8">
+            <div className="flex-1 min-w-0">
+              <div className="flex flex-wrap items-center gap-3 mb-5">
+                <div className="w-14 h-14 rounded-full bg-navy-100 text-navy-700 flex items-center justify-center text-lg font-extrabold overflow-hidden shrink-0">
+                  {staffPhotoUrl && !imageError ? (
+                    <img src={staffPhotoUrl} alt="Profile" className="w-full h-full object-cover" onError={() => setImageError(true)} />
+                  ) : (
+                    staffInitials
+                  )}
+                </div>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 text-emerald-700 px-3 py-1 text-xs font-semibold">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" /> Online
+                </span>
+                <button onClick={() => navigate('/dashboard/my-profile')} className="text-sm font-semibold text-navy-700 hover:underline min-h-[36px]">
+                  View Profile
+                </button>
+              </div>
+              <h2 className="text-4xl sm:text-5xl font-extrabold tracking-tight leading-[1.05] text-slate-900">
+                {getGreeting()}, {staffName}!
+              </h2>
+              <p className="mt-4 text-lg leading-relaxed text-stone-600 max-w-2xl">
+                You have <b className="text-slate-900">{statusCounts.total} active token{statusCounts.total === 1 ? '' : 's'}</b>
+                {' '}and <b className="text-slate-900">{myTasks.length} task{myTasks.length === 1 ? '' : 's'}</b>
+                {overdueTasks.length > 0 && <> ({overdueTasks.length} overdue)</>}
+                {performance.dailyTarget > 0 && (dailyGoalMet
+                  ? <>, and you've <b className="text-emerald-700">met today's goal</b></>
+                  : <>, and you're <b className="text-slate-900">{formatCurrency(goalLeft)} away</b> from today's goal</>)}
+                .
+              </p>
+              {bannerSlot && (
+                <div className="mt-5 rounded-2xl bg-navy-800 text-white px-3 pt-3 [&>*]:mb-3">
+                  {bannerSlot}
+                </div>
+              )}
+              <div className="flex flex-wrap gap-2.5 mt-6">
+                <button onClick={() => navigate('/dashboard/staff/token')} className={`${pillBtn} bg-navy-700 text-white hover:bg-navy-800`}>
+                  <FiPlus className="h-4 w-4" aria-hidden="true" /> New Token
+                </button>
+                <button onClick={() => setShowQuickService(true)} className={`${pillBtn} bg-white border border-stone-300 text-slate-900 hover:bg-stone-100`}>
+                  Quick Service
+                </button>
+                <button onClick={() => navigate('/dashboard/staff/performance')} className={`${pillBtn} bg-white border border-stone-300 text-slate-900 hover:bg-stone-100`}>
+                  View Reports
+                </button>
+              </div>
+            </div>
+
+            <div className={`${card} w-full lg:w-[340px] 2xl:w-[380px] shrink-0 p-5 flex flex-col gap-4`}>
+              <div className="flex items-baseline justify-between gap-3">
+                <p className="text-2xl font-extrabold tracking-tight text-slate-900">{formatCurrentTime(currentTime)}</p>
+                <p className="text-xs text-stone-600 text-right">{formatCurrentDate(currentTime)}</p>
+              </div>
+
+              <div
+                role="status"
+                className={`rounded-2xl p-3.5 border flex items-center gap-3 ${notPunchedIn ? 'bg-rose-50 border-rose-200' : punchedIn ? 'bg-emerald-50 border-emerald-200' : 'bg-amber-50 border-amber-200'}`}
+              >
+                <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${notPunchedIn ? 'bg-rose-500' : punchedIn ? 'bg-emerald-500' : 'bg-amber-500'}`} aria-hidden="true" />
+                <div className="flex-1 min-w-0">
+                  {notPunchedIn ? (
+                    <>
+                      <p className="text-sm font-bold text-rose-900">You haven't punched in yet!</p>
+                      <p className="text-xs text-rose-700 mt-0.5">Please punch in to start tracking your hours for today.</p>
+                    </>
+                  ) : punchedIn ? (
+                    <>
+                      <p className="text-sm font-bold text-emerald-900">You are punched in</p>
+                      <p className="text-xs text-emerald-700 mt-0.5">Since {formatPunchTime(todayAttendance.punch_in)}</p>
+                    </>
+                  ) : (
+                    <>
+                      <p className="text-sm font-bold text-amber-900">You are currently punched out</p>
+                      <p className="text-xs text-amber-700 mt-0.5">Punched out at {formatPunchTime(todayAttendance.punch_out)}. Remember to punch back in!</p>
+                    </>
+                  )}
+                </div>
+              </div>
+              <button
+                onClick={handleQuickPunch}
+                disabled={attendanceLoading}
+                className={`${pillBtn} w-full text-white disabled:opacity-50 ${notPunchedIn ? 'bg-rose-600 hover:bg-rose-700' : punchedIn ? 'bg-navy-700 hover:bg-navy-800' : 'bg-amber-600 hover:bg-amber-700'}`}
+              >
+                {attendanceLoading ? 'Processing...' : notPunchedIn ? 'Punch In Now' : punchedIn ? 'Punch Out' : 'Punch Back In'}
+              </button>
+
+              {myWallets.length > 0 && (
+                <div className="border-t border-stone-200 pt-4">
+                  <p className="text-xs text-stone-600 flex items-center gap-1.5">
+                    <FiBriefcase className="h-3.5 w-3.5" aria-hidden="true" />
+                    {myWallets.length === 1 ? `My wallet · ${myWallets[0].name}` : `My wallets · ${myWallets.length}`}
+                  </p>
+                  <p className="text-2xl font-extrabold tracking-tight text-slate-900 mt-1">
+                    {formatCurrency(myWallets.length === 1 ? myWallets[0].balance : myWalletsTotal)}
+                  </p>
+                  {myWallets.length > 1 && (
+                    <ul className="mt-2 space-y-1 text-sm">
+                      {myWallets.map(w => (
+                        <li key={w.id} className="flex items-center justify-between gap-4">
+                          <span className="text-stone-600 truncate">{w.name}</span>
+                          <span className="font-semibold text-slate-900">{formatCurrency(w.balance)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </div>
+          </section>
+
           {/* ===== ANNOUNCEMENT ===== */}
-          <p className="rounded-2xl bg-stone-100 px-5 py-3 text-sm text-stone-700">
+          <p className="-mt-4 rounded-2xl bg-stone-100 px-5 py-3 text-sm text-stone-700">
             ✨ New: your Supervisor can now fix wrong charges and payments for you. 🐛 More bug fixes for smoother work. Stay sharp, team! ⚡
           </p>
 
@@ -1125,7 +1232,7 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
                 initial={{ opacity: 0, height: 0 }}
                 animate={{ opacity: 1, height: 'auto' }}
                 exit={{ opacity: 0, height: 0 }}
-                className="relative overflow-hidden rounded-2xl bg-amber-50 border border-amber-200"
+                className="-mt-4 relative overflow-hidden rounded-2xl bg-amber-50 border border-amber-200"
               >
                 {['🎉', '🎈', '🎂', '✨', '🎁', '🎊'].map((e, i) => (
                   <motion.span
@@ -1164,7 +1271,7 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
 
           {/* ===== BIRTHDAY: COLLEAGUES ===== */}
           {colleagueBirthdays.length > 0 && (
-            <div className="rounded-2xl bg-orange-50 border border-orange-200 px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="-mt-4 rounded-2xl bg-orange-50 border border-orange-200 px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="flex -space-x-2 shrink-0">
                   {colleagueBirthdays.slice(0, 3).map(b => (
@@ -1209,161 +1316,30 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
               </div>
             </div>
           )}
-          </div>
 
-          {/* ===== BENTO: me (profile, punch, wallets, at a glance) + insights ===== */}
-          <section className="flex flex-col xl:flex-row xl:items-start gap-6">
-            <div className={`${card} w-full xl:w-[400px] 2xl:w-[440px] shrink-0 p-5 flex flex-col gap-5`}>
-              <div className="flex items-center gap-3.5">
-                <div className="w-14 h-14 rounded-2xl bg-navy-100 text-navy-700 flex items-center justify-center text-lg font-extrabold overflow-hidden shrink-0">
-                  {staffPhotoUrl && !imageError ? (
-                    <img src={staffPhotoUrl} alt="Profile" className="w-full h-full object-cover" onError={() => setImageError(true)} />
-                  ) : (
-                    staffInitials
-                  )}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm text-stone-600">{getGreeting()}</p>
-                  <h2 className="text-2xl font-extrabold tracking-tight leading-tight text-slate-900 truncate">{staffName}!</h2>
-                  <span className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 text-emerald-700 px-2.5 py-0.5 text-xs font-semibold">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" /> Online
-                  </span>
-                </div>
-                <button onClick={() => navigate('/dashboard/my-profile')} className="text-sm font-semibold text-navy-700 hover:underline min-h-[36px] shrink-0">
-                  View Profile
-                </button>
+          {/* ===== TODAY AT A GLANCE ===== */}
+          <section aria-labelledby="sd-glance">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <h2 id="sd-glance" className={sectionTitle}>Today at a glance</h2>
+              <div role="group" aria-label="Stat view" className="flex rounded-full bg-stone-200 p-1">
+                <button aria-pressed={statView === 'applications'} onClick={() => setStatView('applications')} className={`min-h-[36px] px-4 rounded-full text-sm font-bold transition-all ${statView === 'applications' ? 'bg-white text-navy-700 shadow-sm' : 'text-stone-600 hover:text-slate-900'}`}>Applications</button>
+                <button aria-pressed={statView === 'tokens'} onClick={() => setStatView('tokens')} className={`min-h-[36px] px-4 rounded-full text-sm font-bold transition-all ${statView === 'tokens' ? 'bg-white text-navy-700 shadow-sm' : 'text-stone-600 hover:text-slate-900'}`}>Walk-in Tokens</button>
               </div>
-
-              <p className="text-sm leading-relaxed text-stone-600 -mt-1">
-                You have <b className="text-slate-900">{statusCounts.total} active token{statusCounts.total === 1 ? '' : 's'}</b>
-                {' '}and <b className="text-slate-900">{myTasks.length} task{myTasks.length === 1 ? '' : 's'}</b>
-                {overdueTasks.length > 0 && <> ({overdueTasks.length} overdue)</>}
-                {performance.dailyTarget > 0 && (dailyGoalMet
-                  ? <>, and you've <b className="text-emerald-700">met today's goal</b></>
-                  : <>, and you're <b className="text-slate-900">{formatCurrency(goalLeft)} away</b> from today's goal</>)}
-                .
-              </p>
-
-              {bannerSlot && (
-                <div className="rounded-2xl bg-navy-800 text-white px-3 pt-3 [&>*]:mb-3">
-                  {bannerSlot}
-                </div>
-              )}
-
-              <div className="flex flex-wrap gap-2">
-                <button onClick={() => navigate('/dashboard/staff/token')} className={`${pillBtn} flex-1 bg-navy-700 text-white hover:bg-navy-800`}>
-                  <FiPlus className="h-4 w-4" aria-hidden="true" /> New Token
-                </button>
-                <button onClick={() => setShowQuickService(true)} className={`${pillBtn} flex-1 bg-white border border-stone-300 text-slate-900 hover:bg-stone-100`}>
-                  Quick Service
-                </button>
-                <button onClick={() => navigate('/dashboard/staff/performance')} className={`${pillBtn} flex-1 bg-white border border-stone-300 text-slate-900 hover:bg-stone-100`}>
-                  View Reports
-                </button>
-              </div>
-
-              <div className="border-t border-stone-200 pt-4 flex flex-col gap-3">
-                <div className="flex items-baseline justify-between gap-3">
-                  <p className="text-2xl font-extrabold tracking-tight text-slate-900">{formatCurrentTime(currentTime)}</p>
-                  <p className="text-xs text-stone-600 text-right">{formatCurrentDate(currentTime)}</p>
-                </div>
-                <div
-                  role="status"
-                  className={`rounded-2xl p-3.5 border flex items-center gap-3 ${notPunchedIn ? 'bg-rose-50 border-rose-200' : punchedIn ? 'bg-emerald-50 border-emerald-200' : 'bg-amber-50 border-amber-200'}`}
-                >
-                  <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${notPunchedIn ? 'bg-rose-500' : punchedIn ? 'bg-emerald-500' : 'bg-amber-500'}`} aria-hidden="true" />
-                  <div className="flex-1 min-w-0">
-                    {notPunchedIn ? (
-                      <>
-                        <p className="text-sm font-bold text-rose-900">You haven't punched in yet!</p>
-                        <p className="text-xs text-rose-700 mt-0.5">Please punch in to start tracking your hours for today.</p>
-                      </>
-                    ) : punchedIn ? (
-                      <>
-                        <p className="text-sm font-bold text-emerald-900">You are punched in</p>
-                        <p className="text-xs text-emerald-700 mt-0.5">Since {formatPunchTime(todayAttendance.punch_in)}</p>
-                      </>
-                    ) : (
-                      <>
-                        <p className="text-sm font-bold text-amber-900">You are currently punched out</p>
-                        <p className="text-xs text-amber-700 mt-0.5">Punched out at {formatPunchTime(todayAttendance.punch_out)}. Remember to punch back in!</p>
-                      </>
-                    )}
-                  </div>
-                  <button
-                    onClick={handleQuickPunch}
-                    disabled={attendanceLoading}
-                    className={`min-h-[40px] px-4 rounded-full text-sm font-semibold text-white shrink-0 disabled:opacity-50 transition-colors ${notPunchedIn ? 'bg-rose-600 hover:bg-rose-700' : punchedIn ? 'bg-navy-700 hover:bg-navy-800' : 'bg-amber-600 hover:bg-amber-700'}`}
-                  >
-                    {attendanceLoading ? 'Processing...' : notPunchedIn ? 'Punch In Now' : punchedIn ? 'Punch Out' : 'Punch Back In'}
-                  </button>
-                </div>
-              </div>
-
-              {myWallets.length > 0 && (
-                <div>
-                  <p className="text-xs text-stone-600 flex items-center gap-1.5 mb-2">
-                    <FiBriefcase className="h-3.5 w-3.5" aria-hidden="true" />
-                    {myWallets.length === 1 ? `My wallet · ${myWallets[0].name}` : `My wallets · ${myWallets.length} · ${formatCurrency(myWalletsTotal)} total`}
-                  </p>
-                  {myWallets.length === 1 ? (
-                    <p className="text-2xl font-extrabold tracking-tight text-slate-900">{formatCurrency(myWallets[0].balance)}</p>
-                  ) : (
-                    <ul className="grid grid-cols-2 gap-2.5">
-                      {myWallets.map(w => (
-                        <li key={w.id} className="rounded-xl border border-stone-200 px-3 py-2.5 min-w-0">
-                          <p className="text-xs text-stone-600 truncate">{w.name}</p>
-                          <p className="text-lg font-extrabold tracking-tight text-slate-900 mt-0.5">{formatCurrency(w.balance)}</p>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              )}
-
-              {/* Today at a glance: compact, next to punch and wallets */}
-              <section aria-labelledby="sd-glance" className="border-t border-stone-200 pt-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 id="sd-glance" className="text-xs font-bold uppercase tracking-wider text-stone-600">Today at a glance</h2>
-                  <div role="group" aria-label="Stat view" className="flex rounded-full bg-stone-100 p-1">
-                    <button aria-pressed={statView === 'applications'} onClick={() => setStatView('applications')} className={`min-h-[30px] px-3 rounded-full text-xs font-bold transition-all ${statView === 'applications' ? 'bg-white text-navy-700 shadow-sm' : 'text-stone-600 hover:text-slate-900'}`}>Applications</button>
-                    <button aria-pressed={statView === 'tokens'} onClick={() => setStatView('tokens')} className={`min-h-[30px] px-3 rounded-full text-xs font-bold transition-all ${statView === 'tokens' ? 'bg-white text-navy-700 shadow-sm' : 'text-stone-600 hover:text-slate-900'}`}>Walk-in Tokens</button>
-                  </div>
-                </div>
-                <dl className="grid grid-cols-3 sm:grid-cols-5 gap-2 mt-3">
-                  {glanceStats.map(s => (
-                    <div key={s.label} className="rounded-xl bg-stone-50 border border-stone-200 px-1.5 py-2.5 text-center min-w-0">
-                      <dd className={`text-xl font-extrabold tracking-tight leading-none ${s.tone}`}>{s.value}</dd>
-                      <dt className="text-[11px] leading-tight text-stone-600 mt-1.5">{s.label}</dt>
-                    </div>
-                  ))}
-                </dl>
-              </section>
             </div>
+            <dl className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 border-y border-stone-200">
+              {glanceStats.map(s => (
+                <div key={s.label} className="py-5 pr-4">
+                  <dd className={`text-4xl sm:text-[44px] font-extrabold tracking-tight leading-none ${s.tone}`}>{s.value}</dd>
+                  <dt className="text-sm text-stone-600 mt-2">{s.label}</dt>
+                </div>
+              ))}
+            </dl>
 
-            <div className={`${card} flex-1 min-w-0 w-full p-5 flex flex-col gap-5`}>
-              {insightCards.length > 0 && (
-                <section aria-labelledby="sd-insights">
-                  <h2 id="sd-insights" className="text-lg font-extrabold tracking-tight text-slate-900 mb-3">Insights</h2>
-                  <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-3">
-                    {insightCards.map(c => (
-                      <div key={c.key} className={`${subCard} p-4`}>
-                        <div className="flex items-baseline justify-between gap-2 mb-2">
-                          <h3 className="text-sm font-bold text-slate-900">{c.title}</h3>
-                          {c.note && <span className={`text-xs font-semibold ${c.noteTone || 'text-stone-600'}`}>{c.note}</span>}
-                        </div>
-                        {c.body}
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              )}
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-5">
               <button
                 onClick={scrollToPerf}
                 aria-label="Performance score. Press to jump to performance details"
-                className={`${subCard} p-4 text-left hover:border-navy-200 transition-colors`}
+                className={`${card} p-5 text-left hover:border-navy-200 transition-colors`}
               >
                 <p className="text-sm text-stone-600 flex items-center gap-1.5"><FiAward className="h-4 w-4 text-navy-700" aria-hidden="true" /> Performance score</p>
                 {performanceLoading ? (
@@ -1382,7 +1358,7 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
                 )}
               </button>
 
-              <div className={`${subCard} p-4`}>
+              <div className={`${card} p-5`}>
                 <p className="text-sm text-stone-600 flex items-center gap-1.5"><FiCheckSquare className="h-4 w-4 text-navy-700" aria-hidden="true" /> Pending tasks</p>
                 <p className="mt-1 text-3xl font-extrabold tracking-tight text-slate-900">
                   {myTasks.length}{' '}
@@ -1395,7 +1371,7 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
                 )}
               </div>
 
-              <div className={`${subCard} p-4`}>
+              <div className={`${card} p-5`}>
                 <p className="text-sm text-stone-600 flex items-center gap-1.5"><FiCalendar className="h-4 w-4 text-navy-700" aria-hidden="true" /> Next event</p>
                 {nextEvent ? (
                   <>
@@ -1406,14 +1382,11 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
                   <p className="mt-2 text-sm text-stone-600">Nothing upcoming</p>
                 )}
               </div>
-              </div>
             </div>
           </section>
 
-          {/* ===== QUEUE + MY DAY ===== */}
-          <div className="flex flex-col xl:flex-row xl:items-start gap-6">
           {/* ===== YOUR QUEUE ===== */}
-          <section role="region" aria-label="Work queue" className="flex-1 min-w-0 w-full">
+          <section role="region" aria-label="Work queue">
             <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
               <h2 className={sectionTitle}>Your queue</h2>
               <button onClick={() => setShowQuickService(true)} className={`${pillBtn} bg-white border border-stone-300 text-slate-900 hover:bg-stone-100`}>
@@ -1649,7 +1622,7 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
           </section>
 
           {/* ===== MY DAY: target, tasks, upcoming ===== */}
-          <section aria-label="My day" className="w-full xl:w-[380px] 2xl:w-[420px] shrink-0 flex flex-col gap-8">
+          <section aria-label="My day" className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
             <div>
               <h2 className={`${sectionTitle} mb-4`}>Monthly target</h2>
               <button
@@ -1791,7 +1764,24 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
               </motion.ul>
             </div>
           </section>
-          </div>
+
+          {/* ===== INSIGHTS (former banner highlights) ===== */}
+          {insightCards.length > 0 && (
+            <section aria-labelledby="sd-insights">
+              <h2 id="sd-insights" className={`${sectionTitle} mb-4`}>Insights</h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                {insightCards.map(c => (
+                  <div key={c.key} className={`${card} p-5`}>
+                    <div className="flex items-baseline justify-between gap-2 mb-3">
+                      <h3 className="text-sm font-bold text-slate-900">{c.title}</h3>
+                      {c.note && <span className={`text-xs font-semibold ${c.noteTone || 'text-stone-600'}`}>{c.note}</span>}
+                    </div>
+                    {c.body}
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
 
           {/* ===== PERFORMANCE + RECENT ACTIVITY ===== */}
           <section className="grid grid-cols-1 lg:grid-cols-5 gap-6 items-start">
