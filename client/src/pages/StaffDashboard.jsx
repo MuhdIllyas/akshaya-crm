@@ -16,6 +16,7 @@ import QuickServiceModal from '@/components/QuickServiceModal';
 import api from '@/services/serviceService';
 import { socket } from '@/services/socket';
 import CustomerPhone from "@/components/contact/CustomerPhone";
+import MiniBars from "@/components/MiniBars";
 
 // Helper functions
 const formatCurrency = (amount) => {
@@ -29,18 +30,6 @@ const formatDate = (date) => {
   return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 };
 
-// Small bar chart used by the Insights cards
-const MiniBars = ({ bars, max, height = 64 }) => (
-  <div className="flex items-end gap-2" style={{ height: height + 36 }}>
-    {bars.map(b => (
-      <div key={b.key} className="flex flex-1 min-w-0 flex-col items-center justify-end gap-1 h-full">
-        <span className="text-[10px] font-bold text-slate-700 whitespace-nowrap">{b.display}</span>
-        <div className={`w-full rounded-lg ${b.color}`} style={{ height: Math.max(6, ((b.value || 0) / (max || 1)) * height) }} />
-        <span className="text-[11px] text-stone-600 truncate max-w-full" title={b.label}>{b.label}</span>
-      </div>
-    ))}
-  </div>
-);
 
 // bannerSlot: extra content shown inside the welcome banner, above Quick Actions
 // (the supervisor home puts its centre accounts chips there)
