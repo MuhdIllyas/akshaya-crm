@@ -1111,7 +1111,7 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
         <main id="sd-main" className="flex flex-col gap-10">
 
           {/* ===== HERO: greeting, summary, quick actions + punch / clock / wallets ===== */}
-          <section className="flex flex-col lg:flex-row lg:items-end gap-8">
+          <section className="flex flex-col lg:flex-row lg:items-start gap-8">
             <div className="flex-1 min-w-0">
               <div className="flex flex-wrap items-center gap-3 mb-5">
                 <div className="w-14 h-14 rounded-full bg-navy-100 text-navy-700 flex items-center justify-center text-lg font-extrabold overflow-hidden shrink-0">

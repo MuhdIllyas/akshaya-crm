@@ -393,7 +393,7 @@ const SupervisorDashboard = () => {
         </nav>
 
         {/* ===== Hero: greeting, tonight's summary, quick actions + clock / attendance / wallet ===== */}
-        <section aria-label="Welcome" className="flex flex-col gap-8 lg:flex-row lg:items-end">
+        <section aria-label="Welcome" className="flex flex-col gap-8 lg:flex-row lg:items-start">
           <div className="min-w-0 flex-1">
             <div className="mb-5 flex flex-wrap items-center gap-3">
               <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full bg-navy-100 text-lg font-extrabold text-navy-700">
