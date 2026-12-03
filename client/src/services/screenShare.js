@@ -10,6 +10,10 @@ let screenSocket = null;
 export const getScreenSocket = () => {
   if (!screenSocket) {
     screenSocket = io(`${API_URL}/screen`, {
+      // Own connection: without this it shares the main socket's connection,
+      // which is created with autoConnect:false, so /screen never connected.
+      forceNew: true,
+      autoConnect: true,
       // function form: a reconnect always sends the current login token
       auth: (cb) => cb({ token: localStorage.getItem("token") }),
       transports: ["websocket", "polling"],
@@ -19,6 +23,7 @@ export const getScreenSocket = () => {
       reconnectionDelayMax: 10000,
     });
   }
+  if (!screenSocket.connected && !screenSocket.active) screenSocket.connect();
   return screenSocket;
 };
 

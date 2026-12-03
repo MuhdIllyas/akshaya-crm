@@ -69,6 +69,7 @@ export default function ScreenShareChip({ role, liveScreensPath }) {
   const [viewers, setViewers] = useState({}); // viewerId -> { name, role, quality }
   const [askedBy, setAskedBy] = useState(null); // { from, role, fromSocketId }
   const [colleagues, setColleagues] = useState([]);
+  const [link, setLink] = useState({ ok: false, error: null }); // screen server connection
   const [requested, markRequested] = useTimedFlags();
   const [invited, markInvited] = useTimedFlags();
 
@@ -247,9 +248,14 @@ export default function ScreenShareChip({ role, liveScreensPath }) {
     // After a network drop the server gives us a new socket id: keep the captured
     // screen and announce it again; viewers reconnect by themselves.
     const onConnect = () => {
+      setLink({ ok: true, error: null });
       if (streamRef.current) s.emit("share:started");
     };
-    const onDisconnect = () => closeAllPeers();
+    const onDisconnect = () => {
+      setLink((l) => ({ ...l, ok: false }));
+      closeAllPeers();
+    };
+    const onConnectError = (err) => setLink({ ok: false, error: err?.message || "Connection failed" });
 
     s.on("ice:config", onIce);
     s.on("staff:list", onList);
@@ -261,7 +267,9 @@ export default function ScreenShareChip({ role, liveScreensPath }) {
     s.on("screen:error", onError);
     s.on("connect", onConnect);
     s.on("disconnect", onDisconnect);
+    s.on("connect_error", onConnectError);
 
+    setLink({ ok: s.connected, error: null });
     if (s.connected) s.emit("screen:sync");
 
     return () => {
@@ -275,6 +283,7 @@ export default function ScreenShareChip({ role, liveScreensPath }) {
       s.off("screen:error", onError);
       s.off("connect", onConnect);
       s.off("disconnect", onDisconnect);
+      s.off("connect_error", onConnectError);
       if (streamRef.current) stopShare(true);
     };
   }, [closePeer, closeAllPeers, stopShare]);
@@ -331,6 +340,12 @@ export default function ScreenShareChip({ role, liveScreensPath }) {
             exit={{ opacity: 0, y: -6 }}
             className="absolute right-0 top-full z-[960] mt-2 max-h-[75vh] w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl"
           >
+            {!link.ok && (
+              <div className="border-b border-amber-100 bg-amber-50 px-4 py-2 text-xs text-amber-800">
+                Not connected to screen sharing{link.error ? ` (${link.error})` : ""} — retrying…
+              </div>
+            )}
+
             {/* My screen */}
             <div className="border-b border-slate-100 p-4">
               {sharing ? (
