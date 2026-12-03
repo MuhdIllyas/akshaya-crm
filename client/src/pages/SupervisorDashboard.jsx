@@ -158,6 +158,13 @@ const SupervisorDashboard = () => {
   const me = Number(localStorage.getItem("id"));
   const centreId = localStorage.getItem("centre_id");
   const firstName = (localStorage.getItem("name") || "").split(" ")[0] || "there";
+  const initials = (localStorage.getItem("name") || localStorage.getItem("username") || "S")
+    .split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2);
+  const rawPhoto = localStorage.getItem("photo");
+  const photoUrl = rawPhoto && rawPhoto !== "null" && rawPhoto !== "undefined"
+    ? (rawPhoto.startsWith("http") || rawPhoto.startsWith("data:image") ? rawPhoto : `${API}${rawPhoto}`)
+    : null;
+  const [photoError, setPhotoError] = useState(false);
 
   const [centre, setCentre] = useState(null);
   const [mine, setMine] = useState(null);
@@ -388,9 +395,24 @@ const SupervisorDashboard = () => {
         {/* ===== Hero: greeting, tonight's summary, quick actions + clock / attendance / wallet ===== */}
         <section aria-label="Welcome" className="flex flex-col gap-8 lg:flex-row lg:items-end">
           <div className="min-w-0 flex-1">
-            <span className="mb-5 inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-bold tracking-wide text-amber-900 ring-1 ring-amber-200">
-              <FiShield className="h-3.5 w-3.5" aria-hidden="true" /> SUPERVISOR
-            </span>
+            <div className="mb-5 flex flex-wrap items-center gap-3">
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full bg-navy-100 text-lg font-extrabold text-navy-700">
+                {photoUrl && !photoError ? (
+                  <img src={photoUrl} alt="Profile" className="h-full w-full object-cover" onError={() => setPhotoError(true)} />
+                ) : (
+                  initials
+                )}
+              </div>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-bold tracking-wide text-amber-900 ring-1 ring-amber-200">
+                <FiShield className="h-3.5 w-3.5" aria-hidden="true" /> SUPERVISOR
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" /> Online
+              </span>
+              <button type="button" onClick={() => navigate("/dashboard/my-profile")} className="min-h-[36px] text-sm font-semibold text-navy-700 hover:underline">
+                View Profile
+              </button>
+            </div>
             <h1 className="text-4xl font-extrabold leading-[1.05] tracking-tight text-slate-900 sm:text-5xl">
               {greeting(now.getHours())}, {firstName}!
             </h1>
