@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
+import { effectiveRule, isAuto, describeRule } from '@/utils/expiryRules';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 import { toast } from 'react-toastify';
@@ -316,7 +317,11 @@ const AllEntries = () => {
 
   // Determine if the currently selected modal item requires an expiry date
   const modalCategory = selectedEntry ? categories.find(cat => cat.id === selectedEntry.category) : null;
-  const requiresExpiry = modalCategory ? modalCategory.has_expiry : false;
+  const modalExpiryRule = modalCategory
+    ? effectiveRule(modalCategory, (modalCategory.subcategories || []).find(s => s.id === selectedEntry?.subcategory))
+    : { type: 'none' };
+  // only a "staff enter the date" rule is typed; automatic ones are worked out by the server
+  const requiresExpiry = modalExpiryRule.type === 'manual';
 
   // Money totals: cancelled entries are not income
   const countedEntries = entries.filter(e => e.status !== 'cancelled');
@@ -982,6 +987,11 @@ const AllEntries = () => {
                             className="w-full px-3 py-2 min-h-[42px] border border-slate-300 rounded-xl bg-white focus:ring-2 focus:ring-navy-500/30 focus:border-navy-500 outline-none text-base sm:text-sm"
                           />
                         </div>
+                        {isAuto(modalExpiryRule) && (
+                          <p className="text-sm text-slate-600">
+                            Expiry date is set automatically: {describeRule(modalExpiryRule).toLowerCase()}.
+                          </p>
+                        )}
                         {requiresExpiry && (
                           <div>
                             <label className="block text-sm text-slate-600 mb-1">Expiry Date</label>

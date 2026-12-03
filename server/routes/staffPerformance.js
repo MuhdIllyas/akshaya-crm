@@ -1746,6 +1746,7 @@ router.get('/workspace-init', async (req, res) => {
         WHERE se.staff_id = $1
           AND se.expiry_date IS NOT NULL
           AND se.is_expiry_dismissed = FALSE
+          AND se.expiry_date >= (NOW() AT TIME ZONE 'Asia/Kolkata')::date -- past expiries are no longer events
           ${eventWindow('se.expiry_date', 2, 3)}
       `, [staffId, ...windowArgs]),
 

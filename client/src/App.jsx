@@ -28,6 +28,7 @@ import EditStaffForm from "./components/EditStaffForm";
 import WalletManagement from "./pages/admin/wallet/WalletManagement";
 import WalletActivity from "./pages/admin/wallet/WalletActivity";
 import ServiceManagement from "./pages/admin/service/ServiceManagement";
+import ExpiryReview from "./pages/admin/ExpiryReview";
 import ServiceLogs from "./pages/admin/ServiceLogs";
 import AdminTokenManagement from "./pages/admin/AdminTokenManagement";
 import AdminAttendance from './pages/admin/AdminAttendance';
@@ -408,6 +409,10 @@ const App = () => {
             <Route
               path="admin/services"
               element={<ProtectedRoute allowedRoles={["admin", "superadmin"]}><ServiceManagement /></ProtectedRoute>}
+            />
+            <Route
+              path="admin/expiry-review"
+              element={<ProtectedRoute allowedRoles={["admin", "superadmin"]}><ExpiryReview /></ProtectedRoute>}
             />
             <Route
               path="admin/servicelogs"

@@ -37,7 +37,8 @@ import AutomationBuilder from '@/components/automations/AutomationBuilder';
 import ScheduledActionsPanel from '@/components/automations/ScheduledActionsPanel';
 import { validateDraft, toApiAction } from '@/utils/automations/automationUtils';
 import { getPresets , createAutomations } from '@/services/automationService';
-import { todayIST, addDays } from "@/utils/dates";
+import { todayIST, ymdIST } from "@/utils/dates";
+import { effectiveRule, isAuto, ruleHasExpiry, computeExpiry, describeRule } from "@/utils/expiryRules";
 import { printServiceChecklist, collectRequiredDocuments } from '@/utils/pdf/requiredDocumentsPdf';
 import ServiceFilesPopover from '@/components/files/ServiceFilesPopover';
 import StaffName from '@/components/staff/StaffName';
@@ -559,6 +560,7 @@ const ServiceEntry = () => {
         requiresWallet: entry.requiresWallet || false,
         hasExpiry: Boolean(entry.expiryDate),
         expiryDate: entry.expiryDate || '',
+        appliedOn: entry.createdAt ? ymdIST(entry.createdAt) : undefined,
         initialNote: '', initialNoteMentions: [], initialNoteVisibility: 'private',
         createTask: false, taskTitle: '', taskAssignee: '', taskDueDate: null,
         showNoteArea: false,
@@ -1427,6 +1429,19 @@ const ServiceEntry = () => {
     setFormData(prev => ({ ...prev, services: prev.services.filter((_, idx) => idx !== indexToRemove) }));
   };
 
+  // The expiry rule for a cart line: the sub-category's own rule, else the service's.
+  const expiryRuleFor = (svc) => {
+    const cat = categories.find(c => c.id === parseInt(svc.category));
+    if (!cat) return { type: svc.hasExpiry ? 'manual' : 'none' };
+    const sub = (cat.subcategories || []).find(s => s.id === parseInt(svc.subcategory));
+    return effectiveRule(cat, sub);
+  };
+  const expiryDateFor = (svc) => {
+    const rule = expiryRuleFor(svc);
+    if (isAuto(rule)) return computeExpiry(rule, svc.appliedOn || todayIST());
+    return rule.type === 'manual' ? (svc.expiryDate || null) : null;
+  };
+
   const handleCartChange = (index, field, value) => {
     if (field === 'aadhaar') {
       value = String(value).replace(/\D/g, '').slice(0, 12);
@@ -1443,9 +1458,7 @@ const ServiceEntry = () => {
           svc.serviceWalletId = cat.wallet_id ? parseInt(cat.wallet_id) : svc.serviceWalletId;
           svc.requiresWallet = cat.requires_wallet || false;
           svc.hasExpiry = cat.has_expiry || false;
-          if (cat.has_expiry && !svc.expiryDate) {
-            svc.expiryDate = addDays(todayIST(), 90);
-          } else if (!cat.has_expiry) svc.expiryDate = '';
+          svc.expiryDate = ''; // automatic rules fill it in; "staff enter the date" starts empty
           
           if (cat.subcategories && cat.subcategories.length > 0) {
             const firstSub = cat.subcategories[0];
@@ -1577,7 +1590,7 @@ const ServiceEntry = () => {
       if (svc.serviceCharge === '' || parseFloat(svc.serviceCharge) < 0) errors.push(`${prefix}Valid service charge required`);
       if (svc.departmentCharge === '' || parseFloat(svc.departmentCharge) < 0) errors.push(`${prefix}Valid department charge required`);
       if (svc.requiresWallet && (!svc.serviceWalletId || isNaN(parseInt(svc.serviceWalletId)))) errors.push(`${prefix}Requires a wallet assignment`);
-      if (svc.hasExpiry && (!svc.expiryDate || isNaN(Date.parse(svc.expiryDate)))) errors.push(`${prefix}Expiry date required`);
+      if (expiryRuleFor(svc).type === 'manual' && (!svc.expiryDate || isNaN(Date.parse(svc.expiryDate)))) errors.push(`${prefix}Expiry date required`);
       // Tracking, notes and reminders tabs are hidden while editing and the
       // edit doesn't send them, so only check them for a new entry.
       if (isEditMode) return;
@@ -1626,8 +1639,8 @@ const ServiceEntry = () => {
         departmentCharge: parseFloat(svc.departmentCharge),
         totalCharge: parseFloat(svc.totalCharge),
         serviceWalletId: svc.serviceWalletId ? parseInt(svc.serviceWalletId) : null,
-        hasExpiry: svc.hasExpiry,
-        expiryDate: svc.hasExpiry ? svc.expiryDate : null,
+        hasExpiry: ruleHasExpiry(expiryRuleFor(svc)),
+        expiryDate: expiryDateFor(svc),
         initialNote: svc.initialNote,
         initialNoteMentions: svc.initialNoteMentions,
         initialNoteVisibility: svc.initialNoteVisibility,
@@ -2349,27 +2362,44 @@ const ServiceEntry = () => {
                                 </div>
                               </div>
 
-                              {/* Expiry */}
-                              {svc.hasExpiry && (
-                                <div>
-                                  <label className="block text-xs font-medium text-slate-700 mb-1">Service Expiry Date *</label>
-                                  <div className="relative">
-                                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                                      <FiCalendar className="h-4 w-4 text-slate-400" />
-                                    </div>
-                                    <input type="date" value={svc.expiryDate} onChange={(e) => handleCartChange(index, 'expiryDate', e.target.value)} required
-                                      className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-lg text-base sm:text-sm focus:ring-navy-500/30 focus:border-navy-500" />
+                              {/* Expiry: worked out from the service's rule, or typed when the rule says so */}
+                              {(() => {
+                                const rule = expiryRuleFor(svc);
+                                if (!ruleHasExpiry(rule)) return null;
+                                const auto = isAuto(rule);
+                                const date = expiryDateFor(svc);
+                                const daysLeft = date ? Math.ceil((new Date(`${date}T00:00:00`) - new Date()) / 86400000) : null;
+                                return (
+                                  <div>
+                                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                                      Service Expiry Date{auto ? '' : ' *'}
+                                    </label>
+                                    {auto ? (
+                                      <div className="flex items-center gap-2 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-base sm:text-sm text-slate-800">
+                                        <FiCalendar className="h-4 w-4 text-slate-400 shrink-0" />
+                                        <span className="font-medium">
+                                          {date ? new Date(`${date}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}
+                                        </span>
+                                        <span className="text-xs text-slate-500">· {describeRule(rule)} (set automatically)</span>
+                                      </div>
+                                    ) : (
+                                      <div className="relative">
+                                        <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                                          <FiCalendar className="h-4 w-4 text-slate-400" />
+                                        </div>
+                                        <input type="date" value={svc.expiryDate} onChange={(e) => handleCartChange(index, 'expiryDate', e.target.value)} required
+                                          className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-lg text-base sm:text-sm focus:ring-navy-500/30 focus:border-navy-500" />
+                                      </div>
+                                    )}
+                                    {daysLeft !== null && (
+                                      <p className={`text-xs mt-1.5 font-medium ${daysLeft < 30 ? 'text-amber-600' : 'text-emerald-600'}`}>
+                                        <FiClock className="inline mr-1" />
+                                        {daysLeft} days remaining
+                                      </p>
+                                    )}
                                   </div>
-                                  {svc.expiryDate && (
-                                    <p className={`text-xs mt-1.5 font-medium ${
-                                      Math.ceil((new Date(svc.expiryDate) - new Date()) / (1000 * 60 * 60 * 24)) < 30 ? 'text-amber-600' : 'text-emerald-600'
-                                    }`}>
-                                      <FiClock className="inline mr-1" />
-                                      {Math.ceil((new Date(svc.expiryDate) - new Date()) / (1000 * 60 * 60 * 24))} days remaining
-                                    </p>
-                                  )}
-                                </div>
-                              )}
+                                );
+                              })()}
 
                               {/* Tab hint when empty */}
                               {(!isEditMode && trackingFilledCount === 0) && (

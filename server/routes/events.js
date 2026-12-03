@@ -263,22 +263,25 @@ router.get("/", async (req, res) => {
       3A. EXPIRY EVENTS
     ====================================================== */
 
+    // Once the expiry date has passed the reminder is no longer useful: the entry stays,
+    // its calendar event goes. "Today" is India's date, not the server's.
+    const EXPIRY_TODAY = "(NOW() AT TIME ZONE 'Asia/Kolkata')::date";
     let expiryFilter = "";
     let expiryValues = [];
 
     if (isStaffLike(req.user.role)) {
-      expiryFilter = `WHERE se.staff_id = $1 AND se.expiry_date IS NOT NULL AND se.is_expiry_dismissed = FALSE`;
+      expiryFilter = `WHERE se.staff_id = $1 AND se.expiry_date IS NOT NULL AND se.is_expiry_dismissed = FALSE AND se.expiry_date >= ${EXPIRY_TODAY}`;
       expiryValues.push(req.user.id);
     } else if (req.user.role === "admin") {
-      expiryFilter = `WHERE sf.centre_id = $1 AND se.expiry_date IS NOT NULL AND se.is_expiry_dismissed = FALSE`;
+      expiryFilter = `WHERE sf.centre_id = $1 AND se.expiry_date IS NOT NULL AND se.is_expiry_dismissed = FALSE AND se.expiry_date >= ${EXPIRY_TODAY}`;
       expiryValues.push(req.user.centre_id);
     } else {
       // FIX: Apply to superadmin
       if (targetCentre) {
-        expiryFilter = `WHERE sf.centre_id = $1 AND se.expiry_date IS NOT NULL AND se.is_expiry_dismissed = FALSE`;
+        expiryFilter = `WHERE sf.centre_id = $1 AND se.expiry_date IS NOT NULL AND se.is_expiry_dismissed = FALSE AND se.expiry_date >= ${EXPIRY_TODAY}`;
         expiryValues.push(targetCentre);
       } else {
-        expiryFilter = `WHERE se.expiry_date IS NOT NULL AND se.is_expiry_dismissed = FALSE`;
+        expiryFilter = `WHERE se.expiry_date IS NOT NULL AND se.is_expiry_dismissed = FALSE AND se.expiry_date >= ${EXPIRY_TODAY}`;
       }
     }
 
