@@ -1041,7 +1041,7 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
         <FiPlus className="h-6 w-6" />
       </button>
 
-      <div className="mx-auto max-w-6xl px-4 sm:px-8 pt-6 pb-28 flex flex-col gap-10">
+      <div className="mx-auto w-full max-w-[1800px] px-4 sm:px-8 2xl:px-12 pt-6 pb-28 flex flex-col gap-10">
 
         {/* ===== TOP BAR: title, period, refresh ===== */}
         <nav aria-label="Dashboard controls" className="flex flex-wrap items-center gap-3 pb-5 border-b border-stone-200">
@@ -1169,7 +1169,7 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
               </div>
             </div>
 
-            <div className={`${card} w-full lg:w-[340px] shrink-0 p-5 flex flex-col gap-4`}>
+            <div className={`${card} w-full lg:w-[340px] 2xl:w-[380px] shrink-0 p-5 flex flex-col gap-4`}>
               <div className="flex items-baseline justify-between gap-3">
                 <p className="text-2xl font-extrabold tracking-tight text-slate-900">{formatCurrentTime(currentTime)}</p>
                 <p className="text-xs text-stone-600 text-right">{formatCurrentDate(currentTime)}</p>
@@ -1488,7 +1488,7 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
                       {Object.entries(groupedTokens).map(([date, dateTokens]) => (
                         <div key={date}>
                           <h3 className="text-xs font-bold uppercase tracking-[0.12em] text-stone-600 mb-3">{formatDateUI(date)}</h3>
-                          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+                          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3.5">
                             {dateTokens.map(token => {
                               const isAssignedToMe = String(token.staffId || '').trim() === String(staffId).trim();
                               const isUnassigned = !token.staffId || token.staffId === 'null';
@@ -1559,7 +1559,7 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
                       <p className="font-medium">No pending online bookings</p>
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3.5">
                       {onlineBookings.map(booking => (
                         <div key={booking.id} className={`${card} p-4 flex flex-col gap-3`}>
                           <div className="flex items-center gap-2">
@@ -1608,7 +1608,7 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
                       <p className="font-medium">No active online work</p>
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3.5">
                       {processingBookings.map(booking => (
                         <div key={booking.id} className={`${card} p-4 flex flex-col gap-3 border-emerald-200`}>
                           <div className="flex flex-wrap items-center gap-2">
