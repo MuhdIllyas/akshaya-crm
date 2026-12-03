@@ -1140,6 +1140,26 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
                   : <>, and you're <b className="text-slate-900">{formatCurrency(goalLeft)} away</b> from today's goal</>)}
                 .
               </p>
+
+              {/* Today at a glance: compact, right under the greeting */}
+              <section aria-labelledby="sd-glance" className={`${card} mt-6 px-5 pt-4 pb-3`}>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 id="sd-glance" className="text-sm font-bold text-slate-900">Today at a glance</h2>
+                  <div role="group" aria-label="Stat view" className="flex rounded-full bg-stone-100 p-1">
+                    <button aria-pressed={statView === 'applications'} onClick={() => setStatView('applications')} className={`min-h-[32px] px-3.5 rounded-full text-xs font-bold transition-all ${statView === 'applications' ? 'bg-white text-navy-700 shadow-sm' : 'text-stone-600 hover:text-slate-900'}`}>Applications</button>
+                    <button aria-pressed={statView === 'tokens'} onClick={() => setStatView('tokens')} className={`min-h-[32px] px-3.5 rounded-full text-xs font-bold transition-all ${statView === 'tokens' ? 'bg-white text-navy-700 shadow-sm' : 'text-stone-600 hover:text-slate-900'}`}>Walk-in Tokens</button>
+                  </div>
+                </div>
+                <dl className="grid grid-cols-3 sm:grid-cols-5 divide-x divide-stone-200 mt-2">
+                  {glanceStats.map(s => (
+                    <div key={s.label} className="py-2 px-3 first:pl-0">
+                      <dd className={`text-2xl sm:text-3xl font-extrabold tracking-tight leading-none ${s.tone}`}>{s.value}</dd>
+                      <dt className="text-xs text-stone-600 mt-1.5">{s.label}</dt>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+
               {bannerSlot && (
                 <div className="mt-5 rounded-2xl bg-navy-800 text-white px-3 pt-3 [&>*]:mb-3">
                   {bannerSlot}
@@ -1317,25 +1337,27 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
             </div>
           )}
 
-          {/* ===== TODAY AT A GLANCE ===== */}
-          <section aria-labelledby="sd-glance">
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-              <h2 id="sd-glance" className={sectionTitle}>Today at a glance</h2>
-              <div role="group" aria-label="Stat view" className="flex rounded-full bg-stone-200 p-1">
-                <button aria-pressed={statView === 'applications'} onClick={() => setStatView('applications')} className={`min-h-[36px] px-4 rounded-full text-sm font-bold transition-all ${statView === 'applications' ? 'bg-white text-navy-700 shadow-sm' : 'text-stone-600 hover:text-slate-900'}`}>Applications</button>
-                <button aria-pressed={statView === 'tokens'} onClick={() => setStatView('tokens')} className={`min-h-[36px] px-4 rounded-full text-sm font-bold transition-all ${statView === 'tokens' ? 'bg-white text-navy-700 shadow-sm' : 'text-stone-600 hover:text-slate-900'}`}>Walk-in Tokens</button>
+          {/* ===== INSIGHTS (former banner highlights) ===== */}
+          {insightCards.length > 0 && (
+            <section aria-labelledby="sd-insights">
+              <h2 id="sd-insights" className={`${sectionTitle} mb-4`}>Insights</h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                {insightCards.map(c => (
+                  <div key={c.key} className={`${card} p-5`}>
+                    <div className="flex items-baseline justify-between gap-2 mb-3">
+                      <h3 className="text-sm font-bold text-slate-900">{c.title}</h3>
+                      {c.note && <span className={`text-xs font-semibold ${c.noteTone || 'text-stone-600'}`}>{c.note}</span>}
+                    </div>
+                    {c.body}
+                  </div>
+                ))}
               </div>
-            </div>
-            <dl className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 border-y border-stone-200">
-              {glanceStats.map(s => (
-                <div key={s.label} className="py-5 pr-4">
-                  <dd className={`text-4xl sm:text-[44px] font-extrabold tracking-tight leading-none ${s.tone}`}>{s.value}</dd>
-                  <dt className="text-sm text-stone-600 mt-2">{s.label}</dt>
-                </div>
-              ))}
-            </dl>
+            </section>
+          )}
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-5">
+          {/* ===== SCORE, TASKS, NEXT EVENT ===== */}
+          <section aria-label="Score, tasks and next event">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <button
                 onClick={scrollToPerf}
                 aria-label="Performance score. Press to jump to performance details"
@@ -1764,24 +1786,6 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
               </motion.ul>
             </div>
           </section>
-
-          {/* ===== INSIGHTS (former banner highlights) ===== */}
-          {insightCards.length > 0 && (
-            <section aria-labelledby="sd-insights">
-              <h2 id="sd-insights" className={`${sectionTitle} mb-4`}>Insights</h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                {insightCards.map(c => (
-                  <div key={c.key} className={`${card} p-5`}>
-                    <div className="flex items-baseline justify-between gap-2 mb-3">
-                      <h3 className="text-sm font-bold text-slate-900">{c.title}</h3>
-                      {c.note && <span className={`text-xs font-semibold ${c.noteTone || 'text-stone-600'}`}>{c.note}</span>}
-                    </div>
-                    {c.body}
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
 
           {/* ===== PERFORMANCE + RECENT ACTIVITY ===== */}
           <section className="grid grid-cols-1 lg:grid-cols-5 gap-6 items-start">
