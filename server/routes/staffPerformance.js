@@ -1641,7 +1641,7 @@ router.get('/workspace-init', async (req, res) => {
         -- 🔥 FIX: Added 'assigned_to' so the frontend filter can read it
         SELECT id, title, description, priority, due_date, status, assigned_to
         FROM tasks
-        WHERE assigned_to = $1 AND status != 'completed'
+        WHERE assigned_to = $1 AND status IN ('pending', 'in_progress') -- open tasks only: not completed, cancelled or declined
         ORDER BY due_date ASC NULLS LAST
       `, [staffId]),
 
