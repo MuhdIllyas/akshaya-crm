@@ -1146,6 +1146,13 @@ const Chat = ({
                         </div>
                       )}
 
+                      {/* Another staff member's reply in a customer chat: their photo or initials */}
+                      {isTeamSide && !isOutgoingSystem && !isNote && (
+                        <div className="w-6 shrink-0 self-start">
+                          {isFirstInRun && <ChatAvatar name={senderLabel} photo={senderPhoto} size="xs" color="bg-navy-700" />}
+                        </div>
+                      )}
+
                       {/* A card message is one block: the card(s) on top, the text bubble joined below */}
                       <div className={blockCards.length
                         ? `w-72 max-w-full min-w-0 overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200 ${isOwn ? "rounded-tr-md" : "rounded-tl-md"} ${selected ? "ring-2 ring-blue-300" : ""}`
@@ -1174,11 +1181,11 @@ const Chat = ({
                               : "border-t border-slate-100 bg-white text-slate-800"
                             : `shadow-sm ${
                                 isNote
-                                  ? `bg-amber-50 text-slate-800 ring-1 ring-amber-300 rounded-2xl ${isFirstInRun ? "rounded-tr-md" : ""}`
+                                  ? `bg-violet-50 text-slate-800 ring-1 ring-violet-300 rounded-2xl ${isFirstInRun ? "rounded-tr-md" : ""}`
                                   : isOutgoingSystem
                                   ? `bg-emerald-50 text-slate-800 ring-1 ring-emerald-200 rounded-2xl ${isFirstInRun ? "rounded-tr-md" : ""}`
                                   : isTeamSide
-                                  ? `bg-blue-50 text-slate-800 ring-1 ring-blue-200 rounded-2xl ${isFirstInRun ? "rounded-tr-md" : ""}`
+                                  ? `bg-navy-50 text-slate-800 ring-1 ring-navy-100 rounded-2xl ${isFirstInRun ? "rounded-tr-md" : ""}`
                                   : isOwn
                                   ? `bg-navy-700 text-white rounded-2xl ${isFirstInRun ? "rounded-tr-md" : ""}`
                                   : `bg-white text-slate-800 ring-1 ring-slate-200/80 rounded-2xl ${isFirstInRun ? "rounded-tl-md" : ""}`
@@ -1189,10 +1196,10 @@ const Chat = ({
                           <p className={`text-xs font-semibold mb-0.5 ${getSenderNameColor(msg.senderId)}`}>{senderLabel}</p>
                         )}
                         {isNote && (
-                          <p className="mb-0.5 flex items-center gap-1 text-[11px] font-semibold text-amber-800">
+                          <p className="mb-0.5 flex items-center gap-1 text-[11px] font-semibold text-violet-700">
                             <FiLock size={10} aria-hidden="true" />
                             Internal note · {msg.isCurrentUser ? "You" : senderLabel}
-                            <span className="font-normal text-amber-700">· customer can't see this</span>
+                            <span className="font-normal text-violet-600">· customer can't see this</span>
                           </p>
                         )}
                         {isTeamSide && isFirstInRun && !isNote && (
@@ -1323,8 +1330,8 @@ const Chat = ({
                       isFirstInRun ||
                       (!msg.isFile && cardMentionsOf(msg.mentions).length > 0) ||
                       (prevMsg && !prevMsg.isFile && cardMentionsOf(prevMsg.mentions).length > 0)
-                        ? "mt-3"
-                        : "mt-0.5"
+                        ? "mt-[18px]"
+                        : "mt-1.5"
                     }
                   >
                     {body}
@@ -1384,12 +1391,12 @@ const Chat = ({
                 role="tab"
                 aria-selected={noteMode}
                 onClick={() => { setNoteMode(true); setTimeout(() => chatInputRef.current?.focus(), 0); }}
-                className={`flex items-center gap-1 rounded-md px-3 py-1 transition ${noteMode ? "bg-amber-100 text-amber-900 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}
+                className={`flex items-center gap-1 rounded-md px-3 py-1 transition ${noteMode ? "bg-violet-100 text-violet-800 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}
               >
                 <FiLock size={11} aria-hidden="true" /> Internal note
               </button>
             </div>
-            {noteMode && <span className="truncate text-[11px] text-amber-800">Only staff see this · @mention to notify someone</span>}
+            {noteMode && <span className="truncate text-[11px] text-violet-700">Only staff see this · @mention to notify someone</span>}
           </div>
         )}
 
@@ -1473,7 +1480,7 @@ const Chat = ({
           <div
             className={`flex-1 min-w-0 flex items-end gap-0.5 rounded-xl px-1.5 py-1 transition ring-1 ${
               writingNote
-                ? "bg-amber-50 ring-amber-300 focus-within:ring-amber-400"
+                ? "bg-violet-50 ring-violet-300 focus-within:ring-violet-400"
                 : inputDisabled ? "bg-slate-50 ring-slate-100" : "bg-slate-50 ring-slate-200 focus-within:bg-white focus-within:ring-slate-300"
             }`}
           >
@@ -1540,7 +1547,7 @@ const Chat = ({
             disabled={!canSend}
             className={`h-11 w-11 shrink-0 rounded-xl flex items-center justify-center transition shadow-sm ${
               canSend
-                ? writingNote ? "bg-amber-500 text-white hover:bg-amber-600" : "bg-navy-700 text-white hover:bg-navy-800"
+                ? writingNote ? "bg-violet-600 text-white hover:bg-violet-700" : "bg-navy-700 text-white hover:bg-navy-800"
                 : "bg-slate-200 text-slate-400"
             }`}
             title={writingNote ? "Save internal note" : "Send"}
