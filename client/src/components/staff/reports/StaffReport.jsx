@@ -49,7 +49,10 @@ const KpiCard = ({ k, word }) => {
         {avg != null && <div className="absolute -top-1 h-4 w-0.5 bg-slate-800" style={{ left: `${avg}%` }} />}
       </div>
       <div className="flex justify-between text-xs text-slate-500">
-        <span>{k.peerRank ? <><b className="text-slate-800">#{k.peerRank}</b> among peers</> : "not ranked"}</span>
+        <span>
+          {top === 0 && !Number(k.value) ? "none at the centre yet"
+            : k.peerRank ? <><b className="text-slate-800">#{k.peerRank}</b> among peers</> : "not ranked"}
+        </span>
         {k.avg != null && <span>centre avg {formatValue(k.format, k.avg)}</span>}
       </div>
     </div>
@@ -105,21 +108,39 @@ export const NextBadges = ({ next, catalogue, compact = false }) => (
   </div>
 );
 
-export const CentreWall = ({ wall, meId, catalogue, periodType, columns = 3, limit }) => {
-  const rows = limit ? wall.slice(0, limit) : wall;
+// One card per person with all their badges (the wall has one row per badge).
+export const CentreWall = ({ wall, meId, catalogue, periodType, columns = 3 }) => {
+  const people = [];
+  wall.forEach((w) => {
+    let p = people.find((x) => Number(x.staffId) === Number(w.staffId));
+    if (!p) { p = { staffId: w.staffId, name: w.name, badges: [] }; people.push(p); }
+    p.badges.push(w);
+  });
+  const badgeName = (key) => catalogue?.get(key)?.name || key;
   return (
     <div className={`grid gap-2 ${columns === 1 ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2 xl:grid-cols-3"}`}>
-      {rows.map((w) => (
-        <div key={`${w.staffId}-${w.key}`} className={`flex items-center gap-3 rounded-xl px-3 py-2 ${Number(w.staffId) === Number(meId) ? "bg-navy-50" : "bg-slate-50"}`}>
-          <BadgeIcon badgeKey={w.key} kind={w.kind} periodType={periodType} size="sm" decorative ringGap={Number(w.staffId) === Number(meId) ? "#EFF6FF" : "#F8FAFC"} />
-          <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-slate-800">
-              {Number(w.staffId) === Number(meId) ? `${w.name} (you)` : <StaffName id={w.staffId} name={w.name} showBadges={false} showDot={false} />}
-            </p>
-            <p className="truncate text-xs text-slate-500">{catalogue?.get(w.key)?.name || w.key} · {w.detail}</p>
+      {people.map((p) => {
+        const me = Number(p.staffId) === Number(meId);
+        return (
+          <div key={p.staffId} className={`rounded-xl px-3 py-2.5 ${me ? "bg-navy-50" : "bg-slate-50"}`}>
+            <div className="flex items-baseline justify-between gap-2">
+              <p className="min-w-0 truncate text-sm font-semibold text-slate-800">
+                {me ? `${p.name} (you)` : <StaffName id={p.staffId} name={p.name} showBadges={false} showDot={false} />}
+              </p>
+              <span className="shrink-0 text-xs text-slate-500">{p.badges.length} badge{p.badges.length === 1 ? "" : "s"}</span>
+            </div>
+            <ul className="mt-2 flex flex-wrap gap-1.5">
+              {p.badges.map((b) => (
+                <li key={b.key}>
+                  <BadgeIcon badgeKey={b.key} kind={b.kind} periodType={periodType} size="sm"
+                    name={`${badgeName(b.key)}: ${b.detail}`} ringGap={me ? "#EFF6FF" : "#F8FAFC"} />
+                </li>
+              ))}
+            </ul>
+            <p className="mt-1.5 text-xs leading-snug text-slate-500">{p.badges.map((b) => badgeName(b.key)).join(", ")}</p>
           </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 };

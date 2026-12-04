@@ -99,7 +99,7 @@ const NameCrown = ({ badges }) => {
   const top = badges[0];
   const label = badges.map((b) => `${b.name} (${b.periodType === "month" ? "monthly" : "weekly"} crown)`).join(", ");
   return (
-    <span className="inline-flex shrink-0 pl-0.5" role="img" aria-label={`Crowns: ${label}`} title={label}>
+    <span className="inline-flex shrink-0" role="img" aria-label={`Crowns: ${label}`} title={label}>
       <BadgeIcon badgeKey={top.key} kind="crown" periodType={top.periodType} size="xs" decorative />
     </span>
   );

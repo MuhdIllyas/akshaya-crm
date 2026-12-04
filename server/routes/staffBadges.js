@@ -200,7 +200,7 @@ router.get('/report', async (req, res) => {
     }
     if (mine.ranked) {
       if (!earnedKeys.has('sure_collector') && m.services >= 5 && m.collection_rate < 95) {
-        next.push({ key: 'sure_collector', pct: m.collection_rate / 95, left: `${Math.ceil(95 - m.collection_rate)}% more collected` });
+        next.push({ key: 'sure_collector', pct: m.collection_rate / 95, left: `collect 95% (now ${Math.floor(m.collection_rate)}%)` });
       }
       if (!earnedKeys.has('early_bird') && m.late_days > 0 && m.present_days > 0) {
         next.push({ key: 'early_bird', pct: (m.present_days - m.late_days) / m.present_days, left: `${m.late_days} late check-in${m.late_days === 1 ? '' : 's'}` });
