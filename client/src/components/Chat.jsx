@@ -1181,7 +1181,7 @@ const Chat = ({
                               : "border-t border-slate-100 bg-white text-slate-800"
                             : `shadow-sm ${
                                 isNote
-                                  ? `bg-violet-50 text-slate-800 ring-1 ring-violet-300 rounded-2xl ${isFirstInRun ? "rounded-tr-md" : ""}`
+                                  ? `bg-[#f3efff] text-slate-800 ring-1 ring-[#c9b8f5] rounded-2xl ${isFirstInRun ? "rounded-tr-md" : ""}`
                                   : isOutgoingSystem
                                   ? `bg-emerald-50 text-slate-800 ring-1 ring-emerald-200 rounded-2xl ${isFirstInRun ? "rounded-tr-md" : ""}`
                                   : isTeamSide
@@ -1196,10 +1196,10 @@ const Chat = ({
                           <p className={`text-xs font-semibold mb-0.5 ${getSenderNameColor(msg.senderId)}`}>{senderLabel}</p>
                         )}
                         {isNote && (
-                          <p className="mb-0.5 flex items-center gap-1 text-[11px] font-semibold text-violet-700">
+                          <p className="mb-0.5 flex items-center gap-1 text-[11px] font-semibold text-[#5b3cc4]">
                             <FiLock size={10} aria-hidden="true" />
                             Internal note · {msg.isCurrentUser ? "You" : senderLabel}
-                            <span className="font-normal text-violet-600">· customer can't see this</span>
+                            <span className="font-normal text-[#6d4fd0]">· customer can't see this</span>
                           </p>
                         )}
                         {isTeamSide && isFirstInRun && !isNote && (
@@ -1391,12 +1391,12 @@ const Chat = ({
                 role="tab"
                 aria-selected={noteMode}
                 onClick={() => { setNoteMode(true); setTimeout(() => chatInputRef.current?.focus(), 0); }}
-                className={`flex items-center gap-1 rounded-md px-3 py-1 transition ${noteMode ? "bg-violet-100 text-violet-800 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}
+                className={`flex items-center gap-1 rounded-md px-3 py-1 transition ${noteMode ? "bg-[#ede7ff] text-[#4a2fa8] shadow-sm" : "text-slate-500 hover:text-slate-700"}`}
               >
                 <FiLock size={11} aria-hidden="true" /> Internal note
               </button>
             </div>
-            {noteMode && <span className="truncate text-[11px] text-violet-700">Only staff see this · @mention to notify someone</span>}
+            {noteMode && <span className="truncate text-[11px] text-[#5b3cc4]">Only staff see this · @mention to notify someone</span>}
           </div>
         )}
 
@@ -1480,7 +1480,7 @@ const Chat = ({
           <div
             className={`flex-1 min-w-0 flex items-end gap-0.5 rounded-xl px-1.5 py-1 transition ring-1 ${
               writingNote
-                ? "bg-violet-50 ring-violet-300 focus-within:ring-violet-400"
+                ? "bg-[#f3efff] ring-[#c9b8f5] focus-within:ring-[#a993ee]"
                 : inputDisabled ? "bg-slate-50 ring-slate-100" : "bg-slate-50 ring-slate-200 focus-within:bg-white focus-within:ring-slate-300"
             }`}
           >
@@ -1547,7 +1547,7 @@ const Chat = ({
             disabled={!canSend}
             className={`h-11 w-11 shrink-0 rounded-xl flex items-center justify-center transition shadow-sm ${
               canSend
-                ? writingNote ? "bg-violet-600 text-white hover:bg-violet-700" : "bg-navy-700 text-white hover:bg-navy-800"
+                ? writingNote ? "bg-[#6d4fd0] text-white hover:bg-[#5b3cc4]" : "bg-navy-700 text-white hover:bg-navy-800"
                 : "bg-slate-200 text-slate-400"
             }`}
             title={writingNote ? "Save internal note" : "Send"}
