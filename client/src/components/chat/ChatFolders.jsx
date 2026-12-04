@@ -2,6 +2,7 @@ import React, { useMemo } from "react";
 import {
   FiList, FiCircle, FiSmartphone, FiUsers, FiBriefcase, FiShield, FiPlus, FiTag,
   FiCheckSquare, FiActivity, FiCalendar, FiGrid, FiClock,
+  FiCornerDownLeft, FiCheckCircle,
 } from "react-icons/fi";
 import { BsPinAngle } from "react-icons/bs";
 import { CHAT_FOLDERS, inFolder, isWaiting } from "./chatUtils";
@@ -15,11 +16,16 @@ const ICONS = {
   staff: FiUsers,
   services: FiBriefcase,
   teams: FiShield,
+  needs_reply: FiCornerDownLeft,
+  awaiting: FiClock,
+  done: FiCheckCircle,
 };
 const ICON_COLOR = {
   customers: "text-emerald-600",
   services: "text-violet-600",
   teams: "text-sky-700",
+  needs_reply: "text-amber-600",
+  done: "text-emerald-600",
 };
 
 /**
@@ -64,6 +70,13 @@ const ChatFolders = ({
 
   const Count = ({ id }) => {
     const s = stats[id] || {};
+    if (id === "needs_reply") {
+      return s.count > 0 ? (
+        <span className="ml-auto shrink-0 rounded-full bg-amber-100 px-1.5 py-px text-[10px] font-semibold text-amber-800">
+          {s.count}
+        </span>
+      ) : null;
+    }
     if (id === "customers" && s.waiting > 0) {
       return (
         <span className="ml-auto shrink-0 rounded-full bg-amber-100 px-1.5 py-px text-[10px] font-semibold text-amber-800">
@@ -129,8 +142,12 @@ const ChatFolders = ({
       <div className={isMenu ? "" : "min-h-0 flex-1 overflow-y-auto pb-4"} style={{ scrollbarWidth: "thin" }}>
         {CHAT_FOLDERS.filter((f) => !f.group).map((f) => <FolderButton key={f.id} f={f} />)}
 
-        {groupHeading("Chats")}
-        {CHAT_FOLDERS.filter((f) => f.group).map((f) => <FolderButton key={f.id} f={f} />)}
+        {[...new Set(CHAT_FOLDERS.filter((f) => f.group).map((f) => f.group))].map((g) => (
+          <React.Fragment key={g}>
+            {groupHeading(g)}
+            {CHAT_FOLDERS.filter((f) => f.group === g).map((f) => <FolderButton key={f.id} f={f} />)}
+          </React.Fragment>
+        ))}
 
         {groupHeading(
           "Your tags",

@@ -41,6 +41,10 @@ export const CHAT_FOLDERS = [
   { id: "all", label: "All chats" },
   { id: "unread", label: "Unread" },
   { id: "pinned", label: "Pinned" },
+  // Customer chats by state: the customer wrote last / we replied last / closed
+  { id: "needs_reply", label: "Needs reply", group: "Customer inbox" },
+  { id: "awaiting", label: "Waiting on customer", group: "Customer inbox" },
+  { id: "done", label: "Done", group: "Customer inbox" },
   { id: "customers", label: "Customers", group: "Chats" },
   { id: "staff", label: "Staff", group: "Chats" },
   { id: "services", label: "Services", group: "Chats" },
@@ -57,7 +61,15 @@ export const getFolderKind = (c) => {
   return "staff";
 };
 
+// A customer chat marked done (by staff, or closed after 3 quiet days).
+// It only shows under "Done" until someone writes in it again.
+export const isDoneChat = (c) => c?.status === "archived";
+
 export const inFolder = (c, folder, tagIds) => {
+  if (folder === "done") return isCustomerChat(c) && isDoneChat(c);
+  if (isDoneChat(c)) return false;
+  if (folder === "needs_reply") return isCustomerChat(c) && !!c.waiting_since;
+  if (folder === "awaiting") return isCustomerChat(c) && !c.waiting_since;
   if (folder === "all") return true;
   if (folder === "unread") return (c.unread || 0) > 0;
   if (folder === "pinned") return !!c.pinned_at;

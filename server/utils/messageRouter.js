@@ -42,7 +42,8 @@ export async function sendMessage({
   external_message_id = null,
   incoming_file_url = null, 
   incoming_file_name = null,
-  mentions = null 
+  mentions = null,
+  is_internal = false // staff-only note: never leaves the CRM (no WhatsApp, no portal)
 }) {
   const client = await pool.connect();
 
@@ -89,7 +90,10 @@ export async function sendMessage({
     /* =========================
        4. DETERMINE FINAL DIRECTION
     ========================= */
-    const finalDirection = direction || (conversation.channel === "whatsapp" ? "outgoing" : "internal");
+    const internalNote = is_internal === true && sender_type === 'staff';
+    const finalDirection = internalNote
+      ? "internal"
+      : direction || (conversation.channel === "whatsapp" ? "outgoing" : "internal");
 
     /* =========================
        5. INSERT MESSAGE
@@ -97,8 +101,8 @@ export async function sendMessage({
     const msgRes = await client.query(
       `
       INSERT INTO chat_messages
-      (conversation_id, sender_type, sender_id, message, message_type, file_url, file_name, file_size, direction, external_message_id, created_at)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NOW())
+      (conversation_id, sender_type, sender_id, message, message_type, file_url, file_name, file_size, direction, external_message_id, is_internal, created_at)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NOW())
       RETURNING *
       `,
       [
@@ -111,7 +115,8 @@ export async function sendMessage({
         fileName,
         fileSize,
         finalDirection,
-        external_message_id || null
+        external_message_id || null,
+        internalNote
       ]
     );
 
@@ -124,6 +129,15 @@ export async function sendMessage({
       `UPDATE chat_conversations SET last_message_at = NOW(), updated_at = NOW() WHERE id = $1`,
       [conversation_id]
     );
+
+    // A customer chat marked Done (archived) comes back to the inbox with any new message
+    const reopened = conversation.status === 'archived' && ['whatsapp', 'portal'].includes(conversation.channel);
+    if (reopened) {
+      await client.query(
+        `UPDATE chat_conversations SET status = 'active', archived_at = NULL WHERE id = $1`,
+        [conversation_id]
+      );
+    }
 
     /* =========================
        7. NO ACTIVITY LOG FOR CHAT MESSAGES
@@ -174,8 +188,18 @@ export async function sendMessage({
       }
     }
 
+    // Internal notes go to each staff member's own room only, never the
+    // conversation room (anyone who joined it, a customer included, would see it).
     if (io) {
-      io.to(`conversation:${conversation_id}`).emit("new_message", completeMessage);
+      if (internalNote) {
+        const staffRes = await pool.query(
+          `SELECT staff_id FROM chat_participants WHERE conversation_id = $1 AND participant_type = 'staff'`,
+          [conversation_id]
+        );
+        for (const { staff_id: id } of staffRes.rows) io.to(`user:${id}`).emit("new_message", completeMessage);
+      } else {
+        io.to(`conversation:${conversation_id}`).emit("new_message", completeMessage);
+      }
     }
 
     // ==========================================
@@ -209,7 +233,9 @@ export async function sendMessage({
             lastMessageSenderType: sender_type,
             lastMessageSender: completeMessage?.sender_name || 'Customer',
             time: completeMessage.created_at,
-            unread: unreadCount
+            unread: unreadCount,
+            isInternal: internalNote,
+            ...(reopened ? { status: 'active' } : {})
           });
         }
       }

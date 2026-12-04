@@ -33,6 +33,10 @@ import {
   FiAlertCircle,
   FiUsers,
   FiGlobe,
+  FiLock,
+  FiCheckCircle,
+  FiInbox,
+  FiUploadCloud,
 } from "react-icons/fi";
 import { FaRegSmile } from "react-icons/fa";
 import { IoCheckmark, IoCheckmarkDone } from "react-icons/io5";
@@ -119,6 +123,10 @@ const formatDate = (dateString) => {
     return "Invalid date";
   }
 };
+
+// Same list the server accepts (routes/collaboration/chat.js multer filter)
+const ALLOWED_FILE = /\.(jpe?g|png|gif|pdf|docx?|xlsx?|txt|pptx?)$/i;
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 const fullFileUrl = (url) => (!url ? null : url.startsWith("http") ? url : `${API_BASE_URL}${url}`);
 
@@ -212,6 +220,8 @@ const Chat = ({
   isPinned = false,
   onTogglePin = null,
   assignedName = null,
+  isDone = false,
+  onToggleDone = null,
 }) => {
   const navigate = useNavigate();
   const [newMessage, setNewMessage] = useState("");
@@ -224,6 +234,11 @@ const Chat = ({
   const [isTyping, setIsTyping] = useState(false);
   const [showTasksModal, setShowTasksModal] = useState(false);
   const [selectedMsgId, setSelectedMsgId] = useState(null);
+  // Customer chats: write an internal note (staff only) instead of a reply
+  const [noteMode, setNoteMode] = useState(false);
+  // A file is being dragged over the chat
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
+  const dragDepthRef = useRef(0);
 
   // WhatsApp 24h window state
   const [lastCustomerMessageTime, setLastCustomerMessageTime] = useState(null);
@@ -318,6 +333,9 @@ const Chat = ({
     setSelectedMsgId(null);
     setIsMoreMenuOpen(false);
     setMentionQuery(null);
+    setNoteMode(false);
+    setIsDraggingFile(false);
+    dragDepthRef.current = 0;
   }, [activeConversation?.id]);
 
   // Pre-fill a draft passed in from another page (e.g. birthday wishes)
@@ -543,6 +561,7 @@ const Chat = ({
       is_read_by_me: true,
       isOptimistic: true,
       mentions,
+      is_internal: noteMode && ["whatsapp", "portal"].includes(activeConversation.channel),
     };
     onSendMessage(newMessage, fileToUpload, optimisticMessage);
     setNewMessage("");
@@ -558,15 +577,66 @@ const Chat = ({
     }
   };
 
-  const handleFileSelect = (e) => {
-    const file = e.target.files[0];
-    if (file) {
-      if (file.size > 10 * 1024 * 1024) {
-        toast.error("File size must be less than 10MB");
-        return;
-      }
-      setFileToUpload(file);
+  // One file per message, from the paperclip, a drop or a paste
+  const pickFile = (file) => {
+    if (!file) return false;
+    if (file.size > MAX_FILE_BYTES) {
+      toast.error("File size must be less than 10MB");
+      return false;
     }
+    // Pasted screenshots come without a usable name
+    const named = file.name && file.name !== "image.png" ? file : new File([file], `pasted-${Date.now()}.${(file.type.split("/")[1] || "png").replace("jpeg", "jpg")}`, { type: file.type });
+    if (!ALLOWED_FILE.test(named.name)) {
+      toast.error("This file type can't be sent. Use an image, PDF, Word, Excel, PowerPoint or text file.");
+      return false;
+    }
+    setFileToUpload(named);
+    setTimeout(() => chatInputRef.current?.focus(), 0);
+    return true;
+  };
+
+  const handleFileSelect = (e) => {
+    pickFile(e.target.files[0]);
+  };
+
+  const hasFiles = (e) => Array.from(e.dataTransfer?.types || []).includes("Files");
+
+  const handleDragEnter = (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepthRef.current += 1;
+    setIsDraggingFile(true);
+  };
+  const handleDragOver = (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+  };
+  const handleDragLeave = (e) => {
+    if (!hasFiles(e)) return;
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) setIsDraggingFile(false);
+  };
+  const handleDrop = (e, disabled) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepthRef.current = 0;
+    setIsDraggingFile(false);
+    if (disabled) {
+      toast.info("Send a template first: the 24-hour reply window has closed.");
+      return;
+    }
+    const files = Array.from(e.dataTransfer.files || []);
+    if (files.length > 1) toast.info("One file at a time: attached the first one.");
+    pickFile(files[0]);
+  };
+
+  // Ctrl+V of a screenshot or a copied file
+  const handlePaste = (e) => {
+    const file = Array.from(e.clipboardData?.files || [])[0];
+    if (!file) return;
+    e.preventDefault();
+    pickFile(file);
   };
 
   const handleEmojiSelect = (emoji) => {
@@ -740,7 +810,9 @@ const Chat = ({
   const showSenderNames = (isFunctionallyGroup && !isWhatsApp) || isPortal;
   const isCustomerConv = isWhatsApp || isPortal;
   const typingList = typingUsers[activeConversation.id] || [];
-  const windowClosed = isWhatsApp && !isWithinWindow;
+  // Notes never go to WhatsApp, so the 24-hour window doesn't apply to them
+  const writingNote = isCustomerConv && noteMode;
+  const windowClosed = isWhatsApp && !isWithinWindow && !writingNote;
   const inputDisabled = isUploading || windowClosed;
   const canSend = (newMessage.trim() || fileToUpload) && !inputDisabled;
 
@@ -797,7 +869,22 @@ const Chat = ({
 
   /* ───────────────────────── Render ───────────────────────── */
   return (
-    <div className="flex flex-col w-full h-full min-h-0 bg-white">
+    <div
+      className="relative flex flex-col w-full h-full min-h-0 bg-white"
+      onDragEnter={handleDragEnter}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={(e) => handleDrop(e, inputDisabled)}
+    >
+      {isDraggingFile && (
+        <div className="pointer-events-none absolute inset-2 z-[60] flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-navy-700 bg-white/90 text-navy-700">
+          <FiUploadCloud size={32} aria-hidden="true" />
+          <p className="text-sm font-semibold">{inputDisabled ? "Reply window closed — send a template first" : "Drop to attach"}</p>
+          <p className="text-xs text-slate-500">
+            {writingNote ? "Goes into your internal note (staff only)" : "Images, PDF, Word, Excel, PowerPoint or text · up to 10MB"}
+          </p>
+        </div>
+      )}
       {/* Header */}
       <div className="shrink-0 h-16 px-2 sm:px-4 flex items-center gap-2 border-b border-slate-200 bg-white">
         <button
@@ -860,6 +947,15 @@ const Chat = ({
           {windowClosed && (
             <HeaderButton onClick={() => setShowTemplateModal(true)} title="Send template" className="bg-emerald-50 !text-emerald-700 hover:!bg-emerald-100">
               <FiMessageSquare size={17} />
+            </HeaderButton>
+          )}
+          {isCustomerConv && onToggleDone && (
+            <HeaderButton
+              onClick={onToggleDone}
+              title={isDone ? "Move back to inbox" : "Mark as done"}
+              className={isDone ? "bg-emerald-50 !text-emerald-700 hover:!bg-emerald-100" : ""}
+            >
+              {isDone ? <FiInbox size={17} /> : <FiCheckCircle size={17} />}
             </HeaderButton>
           )}
           <HeaderButton onClick={() => onOpenTaskModal()} title="Create task" className="hidden sm:flex">
@@ -974,7 +1070,9 @@ const Chat = ({
 
               const isOwn = msg.isCurrentUser || isTeamSide;
               // light bubble on the right (another staff member, template, bot) vs your own navy one
-              const darkBubble = isOwn && !isTeamSide;
+              // Internal note: staff-only, drawn as a yellow sticky note
+              const isNote = !!msg.is_internal;
+              const darkBubble = isOwn && !isTeamSide && !isNote;
               const senderLabel = isOutgoingSystem
                 ? msg.messageType === "template" ? "Template" : "Auto-reply"
                 : msg.sender_type === "customer"
@@ -1075,7 +1173,9 @@ const Chat = ({
                               ? "bg-navy-700 text-white"
                               : "border-t border-slate-100 bg-white text-slate-800"
                             : `shadow-sm ${
-                                isOutgoingSystem
+                                isNote
+                                  ? `bg-amber-50 text-slate-800 ring-1 ring-amber-300 rounded-2xl ${isFirstInRun ? "rounded-tr-md" : ""}`
+                                  : isOutgoingSystem
                                   ? `bg-emerald-50 text-slate-800 ring-1 ring-emerald-200 rounded-2xl ${isFirstInRun ? "rounded-tr-md" : ""}`
                                   : isTeamSide
                                   ? `bg-blue-50 text-slate-800 ring-1 ring-blue-200 rounded-2xl ${isFirstInRun ? "rounded-tr-md" : ""}`
@@ -1088,7 +1188,14 @@ const Chat = ({
                         {showSenderNames && !isOwn && isFirstInRun && (
                           <p className={`text-xs font-semibold mb-0.5 ${getSenderNameColor(msg.senderId)}`}>{senderLabel}</p>
                         )}
-                        {isTeamSide && isFirstInRun && (
+                        {isNote && (
+                          <p className="mb-0.5 flex items-center gap-1 text-[11px] font-semibold text-amber-800">
+                            <FiLock size={10} aria-hidden="true" />
+                            Internal note · {msg.isCurrentUser ? "You" : senderLabel}
+                            <span className="font-normal text-amber-700">· customer can't see this</span>
+                          </p>
+                        )}
+                        {isTeamSide && isFirstInRun && !isNote && (
                           <p className={`text-xs font-semibold mb-0.5 ${isOutgoingSystem ? "text-emerald-700" : "text-navy-700"}`}>{senderLabel}</p>
                         )}
 
@@ -1250,6 +1357,42 @@ const Chat = ({
         className="shrink-0 relative bg-white border-t border-slate-200 px-2 sm:px-4 pt-3"
         style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))" }}
       >
+        {isCustomerConv && isDone && (
+          <div className="mb-2 flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 ring-1 ring-emerald-200">
+            <FiCheckCircle className="shrink-0 text-emerald-600" size={15} aria-hidden="true" />
+            <p className="flex-1 text-xs text-emerald-800">Marked done. Any new message moves it back to the inbox.</p>
+            {onToggleDone && (
+              <button onClick={onToggleDone} className="shrink-0 text-xs font-semibold text-emerald-700 hover:underline">
+                Reopen
+              </button>
+            )}
+          </div>
+        )}
+
+        {isCustomerConv && (
+          <div className="mb-2 flex items-center gap-2">
+            <div role="tablist" aria-label="Message type" className="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs font-semibold">
+              <button
+                role="tab"
+                aria-selected={!noteMode}
+                onClick={() => setNoteMode(false)}
+                className={`rounded-md px-3 py-1 transition ${!noteMode ? "bg-white text-navy-700 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}
+              >
+                Reply to customer
+              </button>
+              <button
+                role="tab"
+                aria-selected={noteMode}
+                onClick={() => { setNoteMode(true); setTimeout(() => chatInputRef.current?.focus(), 0); }}
+                className={`flex items-center gap-1 rounded-md px-3 py-1 transition ${noteMode ? "bg-amber-100 text-amber-900 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}
+              >
+                <FiLock size={11} aria-hidden="true" /> Internal note
+              </button>
+            </div>
+            {noteMode && <span className="truncate text-[11px] text-amber-800">Only staff see this · @mention to notify someone</span>}
+          </div>
+        )}
+
         {windowClosed && (
           <div className="mb-2 flex items-center gap-3 rounded-xl bg-amber-50 ring-1 ring-amber-200 px-3 py-2">
             <FiAlertCircle className="text-amber-600 shrink-0" size={16} />
@@ -1316,7 +1459,7 @@ const Chat = ({
           </div>
         )}
 
-        {!windowClosed && (
+        {!windowClosed && !writingNote && (
           <QuickReplies
             disabled={inputDisabled}
             onPick={(text) => {
@@ -1329,7 +1472,9 @@ const Chat = ({
         <div className="flex items-end gap-2.5">
           <div
             className={`flex-1 min-w-0 flex items-end gap-0.5 rounded-xl px-1.5 py-1 transition ring-1 ${
-              inputDisabled ? "bg-slate-50 ring-slate-100" : "bg-slate-50 ring-slate-200 focus-within:bg-white focus-within:ring-slate-300"
+              writingNote
+                ? "bg-amber-50 ring-amber-300 focus-within:ring-amber-400"
+                : inputDisabled ? "bg-slate-50 ring-slate-100" : "bg-slate-50 ring-slate-200 focus-within:bg-white focus-within:ring-slate-300"
             }`}
           >
             <div className="relative" ref={emojiPickerRef}>
@@ -1366,7 +1511,8 @@ const Chat = ({
               value={newMessage}
               onChange={handleInputChange}
               onKeyDown={handleKeyDown}
-              placeholder={windowClosed ? "Reply window closed — send a template" : "Message"}
+              onPaste={handlePaste}
+              placeholder={windowClosed ? "Reply window closed — send a template" : writingNote ? "Internal note for staff…" : "Message"}
               disabled={inputDisabled}
               className="flex-1 min-w-0 resize-none bg-transparent border-0 focus:ring-0 focus:outline-none text-[15px] leading-6 text-slate-800 placeholder:text-slate-400 py-1.5 px-1 max-h-[140px] disabled:cursor-not-allowed"
             />
@@ -1376,7 +1522,7 @@ const Chat = ({
               ref={fileInputRef}
               className="hidden"
               onChange={handleFileSelect}
-              accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt"
+              accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt,.ppt,.pptx"
             />
             <button
               onClick={() => fileInputRef.current?.click()}
@@ -1393,9 +1539,11 @@ const Chat = ({
             onClick={handleSendMessage}
             disabled={!canSend}
             className={`h-11 w-11 shrink-0 rounded-xl flex items-center justify-center transition shadow-sm ${
-              canSend ? "bg-navy-700 text-white hover:bg-navy-800" : "bg-slate-200 text-slate-400"
+              canSend
+                ? writingNote ? "bg-amber-500 text-white hover:bg-amber-600" : "bg-navy-700 text-white hover:bg-navy-800"
+                : "bg-slate-200 text-slate-400"
             }`}
-            title="Send"
+            title={writingNote ? "Save internal note" : "Send"}
           >
             <FiSend size={18} className="-ml-0.5" />
           </motion.button>
