@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useLayoutEffe
 import { useLocation } from 'react-router-dom';
 import { Chart } from 'chart.js';
 import axios from 'axios';
-import { DEFAULT_THEME, THEMES, normalizeTheme } from '../theme/themes';
+import { DEFAULT_THEME, THEMES, findTheme, normalizeTheme } from '../theme/themes';
 
 const STORAGE_KEY = 'akshaya-theme';
 // The colour theme is saved on the staff account; this copy lets index.html apply it before first paint.
@@ -201,11 +201,22 @@ export const ThemeProvider = ({ children }) => {
     storeColourTheme(themeId);
   }, []);
 
+  // Ordered chart colours for the active theme and mode (Recharts takes colours as props).
+  const chartColors = useMemo(() => {
+    const { series } = findTheme(activeColourTheme);
+    return { series: isDark ? series.dark : series.light };
+  }, [activeColourTheme, isDark]);
+
   const value = useMemo(
-    () => ({ preference, setPreference, isDark, colourTheme, setColourTheme, adoptAccountColourTheme }),
-    [preference, setPreference, isDark, colourTheme, setColourTheme, adoptAccountColourTheme]
+    () => ({ preference, setPreference, isDark, colourTheme, setColourTheme, adoptAccountColourTheme, chartColors }),
+    [preference, setPreference, isDark, colourTheme, setColourTheme, adoptAccountColourTheme, chartColors]
   );
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 };
 
 export const useTheme = () => useContext(ThemeContext);
+
+const FALLBACK_CHART_COLORS = { series: THEMES[0].series.light };
+
+/** Chart colours for the active theme: `series[0]` is the main one, then up to five more. */
+export const useChartColors = () => useContext(ThemeContext)?.chartColors ?? FALLBACK_CHART_COLORS;

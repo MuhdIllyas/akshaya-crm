@@ -7,6 +7,7 @@ import {
 } from 'recharts';
 import { useNavigate } from "react-router-dom";
 import StaffName from "@/components/staff/StaffName";
+import { useChartColors } from "@/context/ThemeContext";
 import {
   FiArrowUp, FiArrowDown, FiBarChart2, FiGlobe, FiMapPin,
   FiLoader, FiPlus, FiSend, FiUserPlus, FiChevronRight
@@ -240,7 +241,7 @@ const Segmented = ({ options, value, onChange }) => (
         role="tab"
         aria-selected={value === o.value}
         onClick={() => onChange(o.value)}
-        className={`whitespace-nowrap rounded-md px-3 py-1 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
+        className={`whitespace-nowrap rounded-md px-3 py-1 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-navy-700 ${
           value === o.value ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"
         }`}
       >
@@ -253,7 +254,9 @@ const Segmented = ({ options, value, onChange }) => (
 const money = (n) =>
   new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(n || 0);
 
-const Sparkline = ({ data = [], color = "#4f46e5" }) => {
+const Sparkline = ({ data = [], color }) => {
+  const { series } = useChartColors();
+  color = color || series[0];
   const pts = data.map(Number).filter(Number.isFinite);
   if (pts.length < 2) return null;
   const w = 104, h = 36;
@@ -455,7 +458,7 @@ const TeamBars = ({ teams }) => {
                       <span className="truncate">{t.centre}</span>
                     </span>
                   ) : (
-                    <span className="mt-0.5 flex items-center gap-1 text-xs font-medium text-indigo-700">
+                    <span className="mt-0.5 flex items-center gap-1 text-xs font-medium text-navy-800">
                       <FiGlobe className="h-3 w-3 flex-shrink-0" aria-hidden="true" />
                       Global
                     </span>
@@ -498,6 +501,7 @@ const HighlightRow = ({ label, name, value, tone = "text-slate-900" }) => (
 // STAFF PERFORMANCE CHART
 // ==========================================
 const StaffPerformanceChart = ({ staffData, scopeLabel = "Ranked across all centres" }) => {
+  const { series } = useChartColors();
   const [metric, setMetric] = useState('serviceCharges');
 
   if (!staffData || staffData.length === 0) {
@@ -518,8 +522,8 @@ const StaffPerformanceChart = ({ staffData, scopeLabel = "Ranked across all cent
         <div className="bg-gray-900 text-white p-3 rounded-lg shadow-xl text-sm border border-gray-700 z-50">
           <p className="font-bold text-base mb-1">{data.name}</p>
           <p className="text-gray-300 text-xs mb-2">{data.centre}</p>
-          <p className="text-blue-400 font-semibold">Service Charges: {formatCurrency(data.serviceCharges)}</p>
-          <p className="text-purple-400 font-semibold">Services: {data.servicesCompleted}</p>
+          <p className="font-semibold"><span className="inline-block h-2 w-2 rounded-full mr-1.5" style={{ background: series[0] }} />Service Charges: {formatCurrency(data.serviceCharges)}</p>
+          <p className="font-semibold"><span className="inline-block h-2 w-2 rounded-full mr-1.5" style={{ background: series[1] }} />Services: {data.servicesCompleted}</p>
         </div>
       );
     }
@@ -533,8 +537,8 @@ const StaffPerformanceChart = ({ staffData, scopeLabel = "Ranked across all cent
         <div className="bg-gray-900 text-white p-3 rounded-lg shadow-xl text-sm border border-gray-700 z-50">
           <p className="font-bold text-base mb-1">{data.name}</p>
           <p className="text-gray-300 text-xs mb-2">{data.centre}</p>
-          <p className="text-purple-400 font-semibold">Services: {data.servicesCompleted}</p>
-          <p className="text-blue-400 font-semibold">Service Charges: {formatCurrency(data.serviceCharges)}</p>
+          <p className="font-semibold"><span className="inline-block h-2 w-2 rounded-full mr-1.5" style={{ background: series[1] }} />Services: {data.servicesCompleted}</p>
+          <p className="font-semibold"><span className="inline-block h-2 w-2 rounded-full mr-1.5" style={{ background: series[0] }} />Service Charges: {formatCurrency(data.serviceCharges)}</p>
         </div>
       );
     }
@@ -552,7 +556,7 @@ const StaffPerformanceChart = ({ staffData, scopeLabel = "Ranked across all cent
           <button
             onClick={() => setMetric('serviceCharges')}
             className={`px-3 py-1 text-xs font-semibold rounded-md transition-all ${
-              metric === 'serviceCharges' ? 'bg-white text-blue-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'
+              metric === 'serviceCharges' ? 'bg-white text-navy-700 shadow-sm' : 'text-gray-500 hover:text-gray-700'
             }`}
           >
             Service Charges
@@ -560,7 +564,7 @@ const StaffPerformanceChart = ({ staffData, scopeLabel = "Ranked across all cent
           <button
             onClick={() => setMetric('servicesCompleted')}
             className={`px-3 py-1 text-xs font-semibold rounded-md transition-all ${
-              metric === 'servicesCompleted' ? 'bg-white text-purple-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'
+              metric === 'servicesCompleted' ? 'bg-white text-navy-700 shadow-sm' : 'text-gray-500 hover:text-gray-700'
             }`}
           >
             Apps
@@ -613,7 +617,7 @@ const StaffPerformanceChart = ({ staffData, scopeLabel = "Ranked across all cent
               />
               <ZAxis type="number" dataKey="serviceCharges" range={[100, 500]} name="Volume" />
               <Tooltip content={<ScatterTooltip />} cursor={{ strokeDasharray: '3 3' }} />
-              <Scatter name="Staff" data={staffData} fill="#10B981" opacity={0.7} />
+              <Scatter name="Staff" data={staffData} fill={series[0]} opacity={0.7} />
             </ScatterChart>
           ) : (
             <BarChart data={staffData} layout="vertical" margin={{ top: 5, right: 60, left: 10, bottom: 5 }}>
@@ -637,7 +641,7 @@ const StaffPerformanceChart = ({ staffData, scopeLabel = "Ranked across all cent
                 {staffData.map((entry, index) => (
                   <Cell
                     key={`cell-${index}`}
-                    fill={metric === 'serviceCharges' ? '#3B82F6' : '#8B5CF6'}
+                    fill={metric === 'serviceCharges' ? series[0] : series[1]}
                     className="hover:opacity-80 transition-opacity duration-200 cursor-pointer"
                   />
                 ))}
@@ -714,7 +718,7 @@ const StaffTargets = ({ targets, scoped }) => {
       ) : (
         <ul className="mt-2 divide-y divide-slate-100">
           {visible.map((x) => {
-            const monthTone = x.progress >= 100 ? "bg-emerald-500" : x.onPace ? "bg-indigo-500" : "bg-amber-500";
+            const monthTone = x.progress >= 100 ? "bg-emerald-500" : x.onPace ? "bg-navy-500" : "bg-amber-500";
             return (
               <li key={x.id} className="grid grid-cols-1 gap-x-6 gap-y-2 py-3 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.3fr)_4.5rem] md:items-center">
                 <div className="min-w-0">
@@ -728,7 +732,7 @@ const StaffTargets = ({ targets, scoped }) => {
                       {x.todayMet ? "Met · " : ""}{money(x.today)} / {money(x.dailyTarget)}
                     </span>
                   </div>
-                  <TargetBar value={x.today} max={x.dailyTarget} tone={x.todayMet ? "bg-emerald-500" : "bg-indigo-500"} />
+                  <TargetBar value={x.today} max={x.dailyTarget} tone={x.todayMet ? "bg-emerald-500" : "bg-navy-500"} />
                 </div>
                 <div>
                   <div className="mb-1 flex items-baseline justify-between text-xs">
@@ -753,7 +757,7 @@ const StaffTargets = ({ targets, scoped }) => {
       )}
       {rows.length > 8 && (
         <button type="button" onClick={() => setShowAll((v) => !v)}
-          className="mt-2 text-xs font-medium text-indigo-600 hover:text-indigo-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600">
+          className="mt-2 text-xs font-medium text-navy-700 hover:text-navy-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-navy-700">
           {showAll ? "Show fewer" : `Show all ${rows.length}`}
         </button>
       )}
@@ -762,10 +766,10 @@ const StaffTargets = ({ targets, scoped }) => {
 };
 
 /* Revenue / expense mix: donut + ranked legend, top 6 + "Other". Rows with subcategories expand on click. */
-const MIX_COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300"];
 const MIX_OTHER = "#94a3b8";
 
 const MixDonut = ({ rows, totalLabel, emptyText }) => {
+  const { series } = useChartColors();
   const [open, setOpen] = useState(null);
   const clean = (rows || [])
     .map((r) => ({ name: r.category || "Uncategorised", amount: Number(r.amount) || 0, subs: r.subcategories || [] }))
@@ -775,7 +779,7 @@ const MixDonut = ({ rows, totalLabel, emptyText }) => {
   const total = clean.reduce((a, r) => a + r.amount, 0);
   const rest = clean.slice(6).reduce((a, r) => a + r.amount, 0);
   const list = [
-    ...clean.slice(0, 6).map((r, i) => ({ ...r, color: MIX_COLORS[i] })),
+    ...clean.slice(0, 6).map((r, i) => ({ ...r, color: series[i] })),
     ...(rest > 0 ? [{ name: `Other (${clean.length - 6})`, amount: rest, subs: [], color: MIX_OTHER }] : []),
   ];
   return (
@@ -802,7 +806,7 @@ const MixDonut = ({ rows, totalLabel, emptyText }) => {
             <li key={r.name}>
               <Row
                 {...(expandable ? { type: "button", onClick: () => setOpen(isOpen ? null : r.name), "aria-expanded": isOpen } : {})}
-                className={`flex w-full items-center gap-2 rounded px-1 py-1 text-left text-sm ${expandable ? "hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600" : ""}`}
+                className={`flex w-full items-center gap-2 rounded px-1 py-1 text-left text-sm ${expandable ? "hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-navy-700" : ""}`}
               >
                 <span className="flex h-4 w-4 flex-shrink-0 items-center justify-center">
                   {expandable && <FiChevronRight className={`h-3.5 w-3.5 text-slate-400 transition-transform ${isOpen ? "rotate-90" : ""}`} />}
@@ -832,9 +836,11 @@ const MixDonut = ({ rows, totalLabel, emptyText }) => {
   );
 };
 
-const TREND_COLORS = { revenue: "#4f46e5", serviceCharges: "#0891b2", profit: "#059669", expenses: "#e11d48" };
+// Revenue and service charges follow the colour theme; profit and expenses keep green and red.
+const TREND_COLORS = { profit: "#059669", expenses: "#e11d48" };
 const TREND_LABELS = { revenue: "Revenue", serviceCharges: "Service charges", profit: "Profit", expenses: "Expenses" };
 const RevenueChart = ({ data, view }) => {
+  const { series } = useChartColors();
   if (!data || data.length === 0) {
     return <div className="flex h-[280px] items-center justify-center text-sm text-slate-500">No data for this period</div>;
   }
@@ -852,7 +858,8 @@ const RevenueChart = ({ data, view }) => {
   };
 
   const short = (v) => shortINR(v);
-  const color = TREND_COLORS[view] || TREND_COLORS.revenue;
+  const trendColors = { revenue: series[0], serviceCharges: series[1], ...TREND_COLORS };
+  const color = trendColors[view] || trendColors.revenue;
   const seriesName = TREND_LABELS[view] || "Revenue";
   const gid = `fill-${view}`;
 
@@ -888,6 +895,7 @@ const RevenueChart = ({ data, view }) => {
 // MAIN DASHBOARD
 // ==========================================
 const SuperadminDashboard = () => {
+  const { series } = useChartColors();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [dashboard, setDashboard] = useState(null);
@@ -996,7 +1004,7 @@ const SuperadminDashboard = () => {
   if (loading && !dashboard) {
     return (
       <div className="bg-white rounded-2xl shadow-lg border border-gray-100 p-6 flex items-center justify-center min-h-[400px]">
-        <svg className="animate-spin h-8 w-8 text-indigo-600 mr-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+        <svg className="animate-spin h-8 w-8 text-navy-700 mr-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
           <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
           <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
         </svg>
@@ -1052,9 +1060,9 @@ const SuperadminDashboard = () => {
   );
 
   const walletParts = [
-    { label: "Cash", value: walletCash, color: "#2a78d6" },
-    { label: "Bank", value: walletBank, color: "#eb6834" },
-    { label: "Digital", value: walletDigital, color: "#1baf7a" },
+    { label: "Cash", value: walletCash, color: series[0] },
+    { label: "Bank", value: walletBank, color: series[1] },
+    { label: "Digital", value: walletDigital, color: series[2] },
   ];
   const walletSum = walletParts.reduce((a, p) => a + (Number(p.value) || 0), 0) || 1;
 
@@ -1113,12 +1121,12 @@ const SuperadminDashboard = () => {
   };
 
   const btnPrimary =
-    "inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2";
+    "inline-flex items-center gap-1.5 rounded-lg bg-navy-700 px-3 py-2 text-sm font-medium text-white hover:bg-navy-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-navy-700 focus-visible:ring-offset-2";
   const btnGhost =
-    "inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600";
+    "inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-navy-700";
   const serviceItems = [
     { name: "Pending", value: pendingServices ?? 0, color: "#d97706" },
-    { name: "In progress", value: inProgressServices ?? 0, color: "#2563eb" },
+    { name: "In progress", value: inProgressServices ?? 0, color: series[0] },
     { name: "Delayed", value: delayedServices ?? 0, color: "#e11d48" },
   ];
 
@@ -1130,7 +1138,7 @@ const SuperadminDashboard = () => {
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
             Superadmin dashboard
             {scoped && selectedCentreName && (
-              <span className="ml-3 rounded-full bg-indigo-50 px-2.5 py-1 align-middle text-xs font-semibold text-indigo-700">
+              <span className="ml-3 rounded-full bg-navy-50 px-2.5 py-1 align-middle text-xs font-semibold text-navy-800">
                 {selectedCentreName}
               </span>
             )}
@@ -1146,11 +1154,11 @@ const SuperadminDashboard = () => {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {loading && <FiLoader className="h-5 w-5 animate-spin text-indigo-600" />}
+          {loading && <FiLoader className="h-5 w-5 animate-spin text-navy-700" />}
           <select
             value={centreId}
             onChange={(e) => setCentreId(e.target.value)}
-            className="max-w-[200px] rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+            className="max-w-[200px] rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-navy-700"
             aria-label="Select centre"
           >
             <option value="all">All centres</option>
@@ -1161,7 +1169,7 @@ const SuperadminDashboard = () => {
           <select
             value={period}
             onChange={(e) => setPeriod(e.target.value)}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-navy-700"
             aria-label="Select period"
           >
             {PERIOD_OPTIONS.map((opt) => (
@@ -1192,7 +1200,7 @@ const SuperadminDashboard = () => {
           context={periodLabel}
           note={previous ? <CompareNote value={formatCurrency(previous.revenue)} label={COMPARE_LABELS[dataPeriod]} /> : "Total billed"}
           spark={revSpark}
-          sparkColor="#4f46e5"
+          sparkColor={series[0]}
         />
         <Kpi
           label="Profit"
@@ -1319,7 +1327,7 @@ const SuperadminDashboard = () => {
                 value={closingDate || closingData.date || ""}
                 max={todayIST()}
                 onChange={(e) => setClosingDate(e.target.value)}
-                className="rounded-lg border border-slate-300 px-2 py-1 text-xs text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+                className="rounded-lg border border-slate-300 px-2 py-1 text-xs text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-navy-700"
                 aria-label="Accounting date"
               />
             }
@@ -1350,7 +1358,7 @@ const SuperadminDashboard = () => {
             <div className="max-h-96 overflow-y-auto">
               {closingLoading ? (
                 <div className="flex justify-center py-8">
-                  <FiLoader className="h-6 w-6 animate-spin text-indigo-600" />
+                  <FiLoader className="h-6 w-6 animate-spin text-navy-700" />
                 </div>
               ) : closingError ? (
                 <p className="rounded-lg bg-rose-50 p-4 text-center text-sm text-rose-600">
@@ -1466,7 +1474,7 @@ const SuperadminDashboard = () => {
                       ? "border-rose-500 bg-rose-50"
                       : n.priority === "warning"
                       ? "border-amber-500 bg-amber-50"
-                      : "border-sky-500 bg-sky-50"
+                      : "border-navy-500 bg-navy-50"
                   }`}
                 >
                   <p className="text-sm font-medium text-slate-900">{n.title}</p>

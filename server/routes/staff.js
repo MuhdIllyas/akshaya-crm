@@ -122,7 +122,7 @@ router.put("/me", authMiddleware(["staff", "supervisor", "admin", "superadmin"])
 });
 
 // Save the logged-in user's colour theme. Keep the list in sync with client/src/theme/themes.js.
-const UI_THEMES = ["ocean", "emerald", "plum", "terracotta", "slate"];
+const UI_THEMES = ["ocean", "indigo", "emerald", "teal", "plum", "terracotta", "slate"];
 router.put("/me/theme", authMiddleware(["staff", "supervisor", "admin", "superadmin"]), async (req, res) => {
   const { theme } = req.body || {};
   if (!UI_THEMES.includes(theme)) return res.status(400).json({ error: "Unknown theme" });

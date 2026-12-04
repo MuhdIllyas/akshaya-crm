@@ -1,5 +1,6 @@
 // src/pages/AdminDashboard.jsx
 import { useState, useEffect, useRef, useCallback } from "react";
+import { useChartColors } from "../context/ThemeContext";
 import { toast } from "react-toastify";
 import { useNavigate } from "react-router-dom";
 import StaffName from "@/components/staff/StaffName";
@@ -48,7 +49,7 @@ const Segmented = ({ options, value, onChange }) => (
         role="tab"
         aria-selected={value === o.value}
         onClick={() => onChange(o.value)}
-        className={`whitespace-nowrap rounded-md px-3 py-1 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
+        className={`whitespace-nowrap rounded-md px-3 py-1 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-navy-700 ${
           value === o.value ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"
         }`}
       >
@@ -58,7 +59,9 @@ const Segmented = ({ options, value, onChange }) => (
   </div>
 );
 
-const Sparkline = ({ data = [], color = "#4f46e5" }) => {
+const Sparkline = ({ data = [], color }) => {
+  const { series } = useChartColors();
+  color = color || series[0];
   const pts = data.map(Number).filter(Number.isFinite);
   if (pts.length < 2) return null;
   const w = 104, h = 36;
@@ -213,7 +216,7 @@ const StaffTargets = ({ targets, scoped }) => {
       ) : (
         <ul className="mt-2 divide-y divide-slate-100">
           {visible.map((x) => {
-            const monthTone = x.progress >= 100 ? "bg-emerald-500" : x.onPace ? "bg-indigo-500" : "bg-amber-500";
+            const monthTone = x.progress >= 100 ? "bg-emerald-500" : x.onPace ? "bg-navy-500" : "bg-amber-500";
             return (
               <li key={x.id} className="grid grid-cols-1 gap-x-6 gap-y-2 py-3 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.3fr)_4.5rem] md:items-center">
                 <div className="min-w-0">
@@ -227,7 +230,7 @@ const StaffTargets = ({ targets, scoped }) => {
                       {x.todayMet ? "Met · " : ""}{money(x.today)} / {money(x.dailyTarget)}
                     </span>
                   </div>
-                  <TargetBar value={x.today} max={x.dailyTarget} tone={x.todayMet ? "bg-emerald-500" : "bg-indigo-500"} />
+                  <TargetBar value={x.today} max={x.dailyTarget} tone={x.todayMet ? "bg-emerald-500" : "bg-navy-500"} />
                 </div>
                 <div>
                   <div className="mb-1 flex items-baseline justify-between text-xs">
@@ -252,7 +255,7 @@ const StaffTargets = ({ targets, scoped }) => {
       )}
       {rows.length > 8 && (
         <button type="button" onClick={() => setShowAll((v) => !v)}
-          className="mt-2 text-xs font-medium text-indigo-600 hover:text-indigo-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600">
+          className="mt-2 text-xs font-medium text-navy-700 hover:text-navy-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-navy-700">
           {showAll ? "Show fewer" : `Show all ${rows.length}`}
         </button>
       )}
@@ -260,10 +263,12 @@ const StaffTargets = ({ targets, scoped }) => {
   );
 };
 
-const TREND_COLORS = { revenue: "#4f46e5", serviceCharges: "#0891b2", profit: "#059669", expenses: "#e11d48" };
+// Revenue and service charges follow the colour theme; profit and expenses keep green and red.
+const TREND_COLORS = { profit: "#059669", expenses: "#e11d48" };
 const TREND_LABELS = { revenue: "Revenue", serviceCharges: "Service charges", profit: "Profit", expenses: "Expenses" };
 
 const RevenueChart = ({ data, view, height = 280 }) => {
+  const { series } = useChartColors();
   if (!data || data.length === 0) {
     return <div className="flex h-[240px] items-center justify-center text-sm text-slate-500">No data for this period</div>;
   }
@@ -281,7 +286,8 @@ const RevenueChart = ({ data, view, height = 280 }) => {
   };
 
   const short = (v) => shortINR(v);
-  const color = TREND_COLORS[view] || TREND_COLORS.revenue;
+  const trendColors = { revenue: series[0], serviceCharges: series[1], ...TREND_COLORS };
+  const color = trendColors[view] || trendColors.revenue;
   const seriesName = TREND_LABELS[view] || "Revenue";
   const gid = `fill-${view}`;
 
@@ -491,7 +497,7 @@ const AttentionTile = ({ tone, title, detail, onClick }) => {
       type={onClick ? "button" : undefined}
       onClick={onClick}
       className={`flex w-full items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 text-left ${
-        onClick ? "transition-colors hover:border-indigo-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600" : ""
+        onClick ? "transition-colors hover:border-navy-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-navy-700" : ""
       }`}
     >
       <span className={`mt-1.5 h-2.5 w-2.5 flex-shrink-0 rounded-full ${dot}`} aria-hidden="true" />
@@ -531,7 +537,7 @@ const TopStaffBars = ({ staff }) => {
             <span className="text-sm font-semibold tabular-nums text-slate-900">{money(r.charges)}</span>
           </div>
           <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-100">
-            <div className="h-full rounded-full bg-cyan-600" style={{ width: `${(r.charges / max) * 100}%` }} />
+            <div className="h-full rounded-full bg-navy-500" style={{ width: `${(r.charges / max) * 100}%` }} />
           </div>
           <p className="mt-1 text-xs text-slate-500">{r.services} {r.services === 1 ? "service" : "services"}</p>
         </li>
@@ -594,9 +600,9 @@ const TransactionList = ({ rows }) => {
 // ==========================================
 // MAIN DASHBOARD
 // ==========================================
-const WALLET_COLORS = { cash: "#2a78d6", bank: "#eb6834", digital: "#1baf7a" };
 
 const AdminDashboard = () => {
+  const { series: chartSeries } = useChartColors();
   const navigate = useNavigate();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -653,7 +659,7 @@ const AdminDashboard = () => {
   if (loading && !data) {
     return (
       <div className="flex h-full min-h-[400px] items-center justify-center">
-        <FiLoader className="h-8 w-8 animate-spin text-indigo-600" />
+        <FiLoader className="h-8 w-8 animate-spin text-navy-700" />
       </div>
     );
   }
@@ -691,9 +697,9 @@ const AdminDashboard = () => {
 
   // ---- Wallet split ----
   const walletParts = [
-    { label: "Cash", value: stats.cashInHand, color: WALLET_COLORS.cash },
-    { label: "Bank", value: stats.bankBalance, color: WALLET_COLORS.bank },
-    { label: "Digital", value: stats.digitalBalance, color: WALLET_COLORS.digital },
+    { label: "Cash", value: stats.cashInHand, color: chartSeries[0] },
+    { label: "Bank", value: stats.bankBalance, color: chartSeries[1] },
+    { label: "Digital", value: stats.digitalBalance, color: chartSeries[2] },
   ];
   const walletSum = walletParts.reduce((a, p) => a + (Number(p.value) || 0), 0) || 1;
 
@@ -701,7 +707,7 @@ const AdminDashboard = () => {
   const ss = charts.serviceStatus || {};
   const openItems = [
     { name: "Pending", value: Number(ss.pending) || 0, color: "#eda100" },
-    { name: "In progress", value: Number(ss.in_progress) || 0, color: "#2a78d6" },
+    { name: "In progress", value: Number(ss.in_progress) || 0, color: chartSeries[0] },
     { name: "Delayed", value: Number(ss.delayed) || 0, color: "#e11d48" },
   ];
 
@@ -744,7 +750,7 @@ const AdminDashboard = () => {
         <select
           value={period}
           onChange={(e) => setPeriod(e.target.value)}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-navy-700"
           aria-label="Select period"
         >
           {PERIOD_OPTIONS.map((opt) => (
@@ -755,7 +761,7 @@ const AdminDashboard = () => {
           type="button"
           onClick={() => load(true)}
           disabled={refreshing}
-          className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 disabled:opacity-60"
+          className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-navy-700 disabled:opacity-60"
         >
           <FiRefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} aria-hidden="true" />
           Refresh
@@ -796,7 +802,7 @@ const AdminDashboard = () => {
           context={periodLabel}
           note={prev ? <CompareNote value={money(prev.serviceCharges)} label={compareLabel} /> : "Earned on completed services"}
           spark={sparkOf("serviceCharges")}
-          sparkColor="#0891b2"
+          sparkColor={chartSeries[1]}
         />
         <Kpi
           label="Revenue billed"
@@ -806,7 +812,7 @@ const AdminDashboard = () => {
           context={periodLabel}
           note={prev ? <CompareNote value={money(prev.revenue)} label={compareLabel} /> : "Total billed to customers"}
           spark={sparkOf("revenue")}
-          sparkColor="#4f46e5"
+          sparkColor={chartSeries[0]}
         />
         <Kpi
           label="Net profit"
@@ -913,7 +919,7 @@ const AdminDashboard = () => {
           title="Recent wallet transactions"
           hint="Latest 10 movements"
           action={
-            <button type="button" onClick={to("/dashboard/admin/wallets")} className="text-xs font-medium text-indigo-600 hover:text-indigo-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600">
+            <button type="button" onClick={to("/dashboard/admin/wallets")} className="text-xs font-medium text-navy-700 hover:text-navy-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-navy-700">
               Open wallets
             </button>
           }
