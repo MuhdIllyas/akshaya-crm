@@ -2890,6 +2890,15 @@ router.post('/expiry-review/apply', authenticateToken, async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    // the dates as they are now, so the audit log can say what each one was before
+    const { rows: before } = await client.query(
+      `SELECT se.id, to_char(se.expiry_date, 'YYYY-MM-DD') AS old
+         FROM service_entries se JOIN staff sf ON sf.id = se.staff_id
+        WHERE se.id = ANY($1::int[]) AND ($2::int IS NULL OR sf.centre_id = $2)
+        FOR UPDATE OF se`,
+      [clean.map((c) => c.id), centreId]
+    );
+    const oldById = new Map(before.map((r) => [r.id, r.old]));
     // a changed date is a new reminder, so an earlier "dismissed" no longer applies
     const { rowCount } = await client.query(
       `UPDATE service_entries se
@@ -2901,12 +2910,18 @@ router.post('/expiry-review/apply', authenticateToken, async (req, res) => {
           AND ($3::int IS NULL OR sf.centre_id = $3)`,
       [clean.map((c) => c.id), clean.map((c) => c.date), centreId]
     );
-    await client.query(
-      `INSERT INTO audit_logs (action, performed_by, details, centre_id, created_at) VALUES ($1, $2, $3, $4, NOW())`,
-      ['Expiry Dates Corrected', req.user.username,
-       `Corrected expiry dates on ${rowCount} entries (${clean.slice(0, 50).map((c) => `#${c.id}→${c.date ?? 'none'}`).join(', ')}${clean.length > 50 ? ', …' : ''})`,
-       req.user.centre_id || null]
-    );
+    // Every change with its old date (#id old→new), 500 per audit row, so any date can be put back.
+    const changed = clean.filter((c) => oldById.has(c.id));
+    for (let i = 0; i < changed.length; i += 500) {
+      const part = changed.slice(i, i + 500);
+      await client.query(
+        `INSERT INTO audit_logs (action, performed_by, details, centre_id, created_at) VALUES ($1, $2, $3, $4, NOW())`,
+        ['Expiry Dates Corrected', req.user.username,
+         `Corrected expiry dates (${i + 1}–${i + part.length} of ${changed.length}): ` +
+           part.map((c) => `#${c.id} ${oldById.get(c.id) ?? 'none'}→${c.date ?? 'none'}`).join(', '),
+         req.user.centre_id || null]
+      );
+    }
     await client.query('COMMIT');
     res.json({ updated: rowCount });
   } catch (err) {
