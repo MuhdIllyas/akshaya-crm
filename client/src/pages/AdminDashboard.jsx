@@ -2,6 +2,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { toast } from "react-toastify";
 import { useNavigate } from "react-router-dom";
+import StaffName from "@/components/staff/StaffName";
 import {
   BarChart, Bar, CartesianGrid, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, PieChart, Pie
 } from "recharts";
@@ -216,7 +217,7 @@ const StaffTargets = ({ targets, scoped }) => {
             return (
               <li key={x.id} className="grid grid-cols-1 gap-x-6 gap-y-2 py-3 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.3fr)_4.5rem] md:items-center">
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-medium text-slate-900">{x.name}</p>
+                  <p className="truncate text-sm font-medium text-slate-900"><StaffName id={x.id} name={x.name} showDot={false} /></p>
                   {!scoped && <p className="truncate text-xs text-slate-500">{x.centre || "No centre"}</p>}
                 </div>
                 <div>
@@ -507,6 +508,7 @@ const AttentionTile = ({ tone, title, detail, onClick }) => {
 const TopStaffBars = ({ staff }) => {
   const rows = [...(staff || [])]
     .map((s) => ({
+      id: s.staff_id,
       name: s.staff_name || s.name,
       services: Number(s.service_count) || 0,
       charges: Number(s.total_revenue) || 0,
@@ -524,7 +526,7 @@ const TopStaffBars = ({ staff }) => {
           <div className="flex items-baseline justify-between gap-3">
             <span className="flex min-w-0 items-center gap-2">
               <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-md bg-slate-100 text-[11px] font-semibold text-slate-600">{i + 1}</span>
-              <span className="truncate text-sm font-medium text-slate-900">{r.name}</span>
+              <span className="min-w-0 truncate text-sm font-medium text-slate-900"><StaffName id={r.id} name={r.name} showDot={false} /></span>
             </span>
             <span className="text-sm font-semibold tabular-nums text-slate-900">{money(r.charges)}</span>
           </div>

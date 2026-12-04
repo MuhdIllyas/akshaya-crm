@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { FiMessageCircle, FiLink, FiUser, FiX, FiCheckSquare, FiGift } from "react-icons/fi";
@@ -21,8 +21,8 @@ import { useIsOnline, loadStaffDirectory, currentUserId, openStaffChat, findIdBy
  * `profilePath` defaults to the admin staff profile for admins and superadmins;
  * pass `profilePath={null}` explicitly to hide "View profile".
  *
- * Up to three of the person's latest crowns (last finished week and month) sit
- * after the name; `showBadges={false}` hides them where space is tight.
+ * The person's best recent crown (last finished week or month) sits after the
+ * name when there is room for both; `showBadges={false}` turns it off.
  */
 const StaffName = ({ id: givenId, name: givenName, context = null, profilePath, className = "", showDot = true, showBadges = true, fallback = "—" }) => {
   const ref = useRef(null);
@@ -41,6 +41,9 @@ const StaffName = ({ id: givenId, name: givenName, context = null, profilePath, 
   const id = hasId(givenId) ? givenId : matchedId;
   const online = useIsOnline(id);
   const isSelf = id != null && String(id) === String(currentUserId());
+  const nameRef = useRef(null);
+  const crowns = useNameBadges(showBadges && hasId(id) && !isSelf ? id : null);
+  const crownFits = useCrownFits(ref, nameRef, crowns.length > 0, name);
 
   useEffect(() => {
     if (hasId(givenId) || !name) return;
@@ -71,8 +74,8 @@ const StaffName = ({ id: givenId, name: givenName, context = null, profilePath, 
         {showDot && (
           <span className={`h-2 w-2 shrink-0 rounded-full ${online ? "bg-emerald-500" : "bg-slate-300"}`} aria-hidden="true" />
         )}
-        <span className="truncate">{name}</span>
-        {showBadges && <NameBadgeRow id={id} />}
+        <span ref={nameRef} className="truncate">{name}</span>
+        {crownFits && <NameCrown badges={crowns} />}
       </span>
       {open && (
         <StaffCard
@@ -90,21 +93,66 @@ const StaffName = ({ id: givenId, name: givenName, context = null, profilePath, 
   );
 };
 
-// The person's latest crowns, small, right after their name.
-const NameBadgeRow = ({ id }) => {
-  const badges = useNameBadges(id);
-  if (!badges.length) return null;
-  const shown = badges.slice(0, 3);
+// One crown after the name (monthly first); its tooltip lists all of them,
+// and the staff card shows the rest.
+const NameCrown = ({ badges }) => {
+  const top = badges[0];
+  const label = badges.map((b) => `${b.name} (${b.periodType === "month" ? "monthly" : "weekly"} crown)`).join(", ");
   return (
-    <span className="inline-flex shrink-0 items-center gap-1 pl-0.5">
-      {shown.map((b) => (
-        <BadgeIcon key={`${b.periodType}-${b.key}`} badgeKey={b.key} kind="crown" periodType={b.periodType} size="xs" name={b.name} />
-      ))}
-      {badges.length > shown.length && (
-        <span className="text-[11px] font-semibold text-slate-500">+{badges.length - shown.length}</span>
-      )}
+    <span className="inline-flex shrink-0 pl-0.5" role="img" aria-label={`Crowns: ${label}`} title={label}>
+      <BadgeIcon badgeKey={top.key} kind="crown" periodType={top.periodType} size="xs" decorative />
     </span>
   );
+};
+
+// The nearest ancestor that has a width of its own (inline elements don't).
+const sizedParent = (el) => {
+  let p = el?.parentElement;
+  while (p && /^(inline|contents)/.test(getComputedStyle(p).display)) p = p.parentElement;
+  return p;
+};
+
+const isCut = (el) => !!el && el.scrollWidth > el.clientWidth + 0.5;
+
+/**
+ * The name always wins: the crown is tried next to the name (before the
+ * browser paints) and kept only if the whole name still shows, so narrow
+ * cards and table cells show "Subitha A", never "S…" and a crown. After it
+ * is dropped it is tried again only when the space around the name grows.
+ */
+const useCrownFits = (outerRef, nameRef, hasCrown, name) => {
+  const [mode, setMode] = useState("try"); // try → show | hide
+  const triedWidth = useRef(0);
+  const boxWidth = () => sizedParent(outerRef.current)?.getBoundingClientRect().width || 0;
+
+  useLayoutEffect(() => { setMode("try"); }, [hasCrown, name]);
+
+  // Settles a try straight away, before the browser paints.
+  useLayoutEffect(() => {
+    if (!hasCrown || mode !== "try" || !nameRef.current) return;
+    triedWidth.current = boxWidth();
+    setMode(isCut(nameRef.current) ? "hide" : "show");
+  }, [hasCrown, mode]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!hasCrown) return undefined;
+    const box = sizedParent(outerRef.current);
+    if (!box) return undefined;
+    const ro = new ResizeObserver(() => {
+      setMode((m) => {
+        if (m === "show" && isCut(nameRef.current)) { triedWidth.current = boxWidth(); return "hide"; }
+        if (m === "hide" && boxWidth() > triedWidth.current + 1) return "try";
+        return m;
+      });
+    });
+    ro.observe(box);
+    // A box that sizes to its content won't grow on its own; a wider window may make room.
+    const retry = () => setMode((m) => (m === "hide" ? "try" : m));
+    window.addEventListener("resize", retry);
+    return () => { ro.disconnect(); window.removeEventListener("resize", retry); };
+  }, [hasCrown]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return hasCrown && mode !== "hide";
 };
 
 const CARD_W = 272;

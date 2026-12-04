@@ -7,6 +7,7 @@ import {
 } from "react-icons/fi";
 import QuickServiceModal from "@/components/QuickServiceModal";
 import MiniBars from "@/components/MiniBars";
+import StaffName from "@/components/staff/StaffName";
 import { getTokens } from "/src/services/serviceService";
 import { getWalletsForCentre } from "@/services/walletService";
 import { postAttendance, getAllAttendance } from "/src/services/salaryService";
@@ -618,7 +619,7 @@ const SupervisorDashboard = () => {
                             <div className="font-semibold text-slate-900">{p.service_name || "Service"}{p.subcategory_name ? ` · ${p.subcategory_name}` : ""}</div>
                             <div className="text-xs text-stone-600">{p.customer_name || "Customer"} · ID {p.service_entry_id}</div>
                           </td>
-                          <td className="px-5 py-3">{p.staff_name}</td>
+                          <td className="px-5 py-3"><StaffName id={p.staff_id} name={p.staff_name} showDot={false} /></td>
                           <td className="px-5 py-3 text-stone-600">{new Date(p.created_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" })}</td>
                           <td className="px-5 py-3 text-right">{rupees(p.total_charges)}</td>
                           <td className="px-5 py-3 text-right font-bold text-amber-700">{rupees(p.pending_amount)}</td>

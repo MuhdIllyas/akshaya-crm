@@ -6,6 +6,7 @@ import {
   Tooltip, ResponsiveContainer, Cell, PieChart, Pie, LabelList
 } from 'recharts';
 import { useNavigate } from "react-router-dom";
+import StaffName from "@/components/staff/StaffName";
 import {
   FiArrowUp, FiArrowDown, FiBarChart2, FiGlobe, FiMapPin,
   FiLoader, FiPlus, FiSend, FiUserPlus, FiChevronRight
@@ -717,7 +718,7 @@ const StaffTargets = ({ targets, scoped }) => {
             return (
               <li key={x.id} className="grid grid-cols-1 gap-x-6 gap-y-2 py-3 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.3fr)_4.5rem] md:items-center">
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-medium text-slate-900">{x.name}</p>
+                  <p className="truncate text-sm font-medium text-slate-900"><StaffName id={x.id} name={x.name} showDot={false} /></p>
                   {!scoped && <p className="truncate text-xs text-slate-500">{x.centre || "No centre"}</p>}
                 </div>
                 <div>

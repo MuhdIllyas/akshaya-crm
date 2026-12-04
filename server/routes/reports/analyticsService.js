@@ -41,7 +41,7 @@ const fetchStaffAnalytics = async (client, centreId, dates) => {
       GROUP BY a.date ORDER BY a.date ASC
     `, [centreId, dates.sevenDaysAgo]),
     client.query(`
-      SELECT s.name as staff_name, COUNT(se.id) as service_count, COALESCE(SUM(se.service_charges), 0) as total_revenue
+      SELECT s.id as staff_id, s.name as staff_name, COUNT(se.id) as service_count, COALESCE(SUM(se.service_charges), 0) as total_revenue
       FROM staff s 
       LEFT JOIN service_entries se ON s.id = se.staff_id AND se.created_at::date >= $2 AND se.created_at::date <= $3
       WHERE s.centre_id = $1 AND s.role IN ('staff', 'supervisor')

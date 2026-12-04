@@ -12,6 +12,9 @@ const SIZES = {
 // Weekly crown: silver ring. Monthly crown: gold double ring. Milestone: no ring.
 const ring = (kind, periodType, size, gap) => {
   if (kind !== "crown") return undefined;
+  // Beside names the ring goes inside the circle: lists and cards often clip
+  // what sticks out (overflow hidden), which left a cut-off "(" on screen.
+  if (size === "xs") return `inset 0 0 0 1.5px ${periodType === "month" ? "#D97706" : "#94A3B8"}`;
   const thin = size === "xs" || size === "sm";
   const g = `0 0 0 ${thin ? 1.5 : 2}px ${gap}`;
   if (periodType === "month") {
