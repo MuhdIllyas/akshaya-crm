@@ -420,9 +420,21 @@ export const pickAwards = (rows, type, start) => {
   return awards;
 };
 
-const rankRows = (rows) => {
-  const scores = rows.filter((r) => r.ranked).map((r) => r.metrics.score);
-  rows.forEach((r) => { r.rank = r.ranked ? 1 + scores.filter((s) => s > r.metrics.score).length : null; });
+// Rank by score. The score tops out easily (full service-charge marks at ₹600 a day),
+// so many staff tie on it: equal scores are split by service charge, then by
+// collection rate. Only staff equal on all three share a place.
+// Keep in step with migrations/2026-12-08-staff-rank-tiebreak.sql.
+const RANK_KEYS = ['score', 'service_charge', 'collection_rate'];
+const rankCompare = (a, b) => {
+  for (const k of RANK_KEYS) {
+    const d = (Number(b.metrics[k]) || 0) - (Number(a.metrics[k]) || 0);
+    if (d) return d;
+  }
+  return 0;
+};
+export const rankRows = (rows) => {
+  const ranked = rows.filter((r) => r.ranked);
+  rows.forEach((r) => { r.rank = r.ranked ? 1 + ranked.filter((o) => rankCompare(o, r) < 0).length : null; });
 };
 
 /**
