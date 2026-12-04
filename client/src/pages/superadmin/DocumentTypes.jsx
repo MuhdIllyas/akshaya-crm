@@ -52,6 +52,58 @@ const FILTERS = [
   { id: "off", label: "Switched off" },
 ];
 
+// "Passport – Minor Passport" labels grouped by service: [{ service, subs: ["Minor Passport"], whole }]
+const groupUsage = (labels = []) => {
+  const map = new Map();
+  for (const label of labels) {
+    const i = label.indexOf(" – ");
+    const service = i < 0 ? label : label.slice(0, i);
+    if (!map.has(service)) map.set(service, { service, subs: [], whole: false });
+    if (i < 0) map.get(service).whole = true; // asked for by the service itself
+    else map.get(service).subs.push(label.slice(i + 3));
+  }
+  return [...map.values()];
+};
+
+const SHOWN = 4;
+
+// Which services ask for this document. Collapsed: service names; open: every sub-category.
+function UsedIn({ usedIn, open, onToggle }) {
+  const groups = groupUsage(usedIn);
+  if (!groups.length) return null;
+  const name = (g) => (g.subs.length ? `${g.service} (${g.subs.length})` : g.service);
+  return (
+    <div className="mt-1 text-xs text-slate-600">
+      {open ? (
+        <ul className="mt-1 space-y-1 rounded-lg bg-slate-50 p-2">
+          {groups.map((g) => (
+            <li key={g.service}>
+              <span className="font-medium text-slate-800">{g.service}</span>
+              {g.subs.length > 0 && (
+                <span className="text-slate-600">
+                  {": "}
+                  {g.whole && "the service itself, "}
+                  {g.subs.join(", ")}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <span className="break-words">
+          {groups.slice(0, SHOWN).map(name).join(", ")}
+          {groups.length > SHOWN && ` and ${groups.length - SHOWN} more`}
+        </span>
+      )}
+      {(groups.length > SHOWN || groups.some((g) => g.subs.length)) && (
+        <button type="button" onClick={onToggle} className="ml-1 font-medium text-navy-700 hover:underline" aria-expanded={open}>
+          {open ? "Show less" : "Show all"}
+        </button>
+      )}
+    </div>
+  );
+}
+
 // embedded: shown as a tab inside Service Management (the page title is already there)
 export default function DocumentTypes({ embedded = false }) {
   const Heading = embedded ? "h2" : "h1";
@@ -67,6 +119,7 @@ export default function DocumentTypes({ embedded = false }) {
   const [newName, setNewName] = useState("");
   const [similar, setSimilar] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [openUsage, setOpenUsage] = useState(null); // document whose service list is expanded
 
   const load = () =>
     api
@@ -257,6 +310,11 @@ export default function DocumentTypes({ embedded = false }) {
                         {t.used_by === 0 ? "Not used by any service" : `Used by ${t.used_by} service${t.used_by === 1 ? "" : "s"}`}
                         {t.uploads > 0 && ` · ${t.uploads} customer upload${t.uploads === 1 ? "" : "s"}`}
                       </p>
+                      <UsedIn
+                        usedIn={t.used_in}
+                        open={openUsage === t.id}
+                        onToggle={() => setOpenUsage(openUsage === t.id ? null : t.id)}
+                      />
                     </div>
                   )}
                 </div>
