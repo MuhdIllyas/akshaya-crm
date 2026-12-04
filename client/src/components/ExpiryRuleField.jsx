@@ -87,11 +87,43 @@ export default function ExpiryRuleField({ value, onChange, allowInherit = false,
         </div>
       )}
 
+      {type === "manual" && (
+        <div className="grid grid-cols-[auto_1fr_1fr] items-center gap-2">
+          <span className="text-xs text-slate-600">Suggest</span>
+          <input
+            type="number"
+            min="1"
+            max="1200"
+            placeholder="none"
+            className={selectCls}
+            value={value.suggest?.amount ?? ""}
+            onChange={(e) => {
+              const amount = e.target.value === "" ? "" : parseInt(e.target.value, 10);
+              set({ suggest: amount === "" ? undefined : { unit: value.suggest?.unit || "years", amount } });
+            }}
+            aria-label="Suggested period"
+          />
+          <select
+            className={selectCls}
+            value={value.suggest?.unit || "years"}
+            disabled={!value.suggest}
+            onChange={(e) => set({ suggest: { ...value.suggest, unit: e.target.value } })}
+            aria-label="Suggested period unit"
+          >
+            <option value="days">days</option>
+            <option value="months">months</option>
+            <option value="years">years</option>
+          </select>
+        </div>
+      )}
+
       <p className="text-xs text-slate-500">
         {shown?.type === "after" || shown?.type === "yearly"
           ? `Filled in automatically. An application made today expires on ${fmt(example)}.`
           : shown?.type === "manual"
-            ? "Staff must type the expiry date for every application."
+            ? shown.suggest
+              ? `The form fills in ${shown.suggest.amount} ${shown.suggest.unit} after the application; staff change it when needed.`
+              : "Staff must type the expiry date for every application."
             : "Applications won't have an expiry date or a calendar reminder."}
       </p>
     </div>

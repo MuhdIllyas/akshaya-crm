@@ -20,7 +20,16 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July",
 export function normalizeRule(raw) {
   if (raw == null || raw === "" || raw.type === "inherit") return null;
   const type = raw.type;
-  if (type === "none" || type === "manual") return { type };
+  if (type === "none") return { type };
+  if (type === "manual") {
+    // optional suggested period: the entry form fills it in and staff change it when needed
+    const s = raw.suggest;
+    if (!s || s.amount === "" || s.amount == null) return { type };
+    const amount = parseInt(s.amount, 10);
+    if (!Number.isInteger(amount) || amount < 1 || amount > 1200) throw new Error("Expiry: the suggested period needs a number");
+    if (!UNITS.includes(s.unit)) throw new Error("Expiry: choose days, months or years for the suggestion");
+    return { type, suggest: { amount, unit: s.unit } };
+  }
   if (type === "after") {
     const amount = parseInt(raw.amount, 10);
     if (!Number.isInteger(amount) || amount < 1 || amount > 1200) throw new Error("Expiry: enter how many days, months or years");
@@ -74,15 +83,16 @@ export function computeExpiry(rule, appliedOn) {
   return null;
 }
 
+const period = ({ amount, unit }) => `${amount} ${amount === 1 ? unit.slice(0, -1) : unit}`;
+
 /** "10 years after the application", "Every 31 March", ... */
 export function describeRule(rule) {
   if (!rule) return "Same as the service";
   if (rule.type === "none") return "No expiry";
-  if (rule.type === "manual") return "Staff enter the date";
-  if (rule.type === "after") {
-    const unit = rule.amount === 1 ? rule.unit.slice(0, -1) : rule.unit;
-    return `${rule.amount} ${unit} after the application`;
+  if (rule.type === "manual") {
+    return rule.suggest ? `Staff enter the date (usually ${period(rule.suggest)})` : "Staff enter the date";
   }
+  if (rule.type === "after") return `${period(rule)} after the application`;
   if (rule.type === "yearly") return `Next ${rule.day} ${MONTHS[rule.month - 1]}`;
   return "";
 }

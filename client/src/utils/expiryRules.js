@@ -43,14 +43,19 @@ export function computeExpiry(rule, appliedOn) {
   return null;
 }
 
+const period = ({ amount, unit }) => `${amount} ${amount === 1 ? unit.slice(0, -1) : unit}`;
+
+/** The date a "staff enter the date" rule suggests, if it has a suggested period. */
+export const suggestedExpiry = (rule, appliedOn) =>
+  rule?.type === "manual" && rule.suggest ? computeExpiry({ type: "after", ...rule.suggest }, appliedOn) : null;
+
 export function describeRule(rule) {
   if (!rule) return "Same as the service";
   if (rule.type === "none") return "No expiry";
-  if (rule.type === "manual") return "Staff enter the date";
-  if (rule.type === "after") {
-    const unit = rule.amount === 1 ? rule.unit.slice(0, -1) : rule.unit;
-    return `${rule.amount} ${unit} after the application`;
+  if (rule.type === "manual") {
+    return rule.suggest ? `Staff enter the date (usually ${period(rule.suggest)})` : "Staff enter the date";
   }
+  if (rule.type === "after") return `${period(rule)} after the application`;
   if (rule.type === "yearly") return `Next ${rule.day} ${MONTHS[rule.month - 1]}`;
   return "";
 }

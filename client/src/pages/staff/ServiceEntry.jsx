@@ -38,7 +38,7 @@ import ScheduledActionsPanel from '@/components/automations/ScheduledActionsPane
 import { validateDraft, toApiAction } from '@/utils/automations/automationUtils';
 import { getPresets , createAutomations } from '@/services/automationService';
 import { todayIST, ymdIST } from "@/utils/dates";
-import { effectiveRule, isAuto, ruleHasExpiry, computeExpiry, describeRule } from "@/utils/expiryRules";
+import { effectiveRule, isAuto, ruleHasExpiry, computeExpiry, describeRule, suggestedExpiry } from "@/utils/expiryRules";
 import { printServiceChecklist, collectRequiredDocuments } from '@/utils/pdf/requiredDocumentsPdf';
 import ServiceFilesPopover from '@/components/files/ServiceFilesPopover';
 import StaffName from '@/components/staff/StaffName';
@@ -1488,6 +1488,12 @@ const ServiceEntry = () => {
         svc.totalCharge = String((parseFloat(svc.serviceCharge) || 0) + (parseFloat(svc.departmentCharge) || 0));
       }
 
+      // A "staff enter the date" rule with a suggested period starts with that date filled in
+      if (field === 'category' || field === 'subcategory') {
+        const suggested = suggestedExpiry(expiryRuleFor(svc), svc.appliedOn || todayIST());
+        if (suggested) svc.expiryDate = suggested;
+      }
+
       updated[index] = svc;
       return { ...prev, services: updated };
     });
@@ -2389,6 +2395,27 @@ const ServiceEntry = () => {
                                         </div>
                                         <input type="date" value={svc.expiryDate} onChange={(e) => handleCartChange(index, 'expiryDate', e.target.value)} required
                                           className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-lg text-base sm:text-sm focus:ring-navy-500/30 focus:border-navy-500" />
+                                      </div>
+                                    )}
+                                    {!auto && (
+                                      <div className="flex flex-wrap items-center gap-1.5 mt-1.5" role="group" aria-label="Quick expiry periods">
+                                        {[1, 2, 3, 5].map((years) => {
+                                          const quick = computeExpiry({ type: 'after', amount: years, unit: 'years' }, svc.appliedOn || todayIST());
+                                          return (
+                                            <button
+                                              key={years}
+                                              type="button"
+                                              onClick={() => handleCartChange(index, 'expiryDate', quick)}
+                                              className={`px-2 py-0.5 rounded-md border text-xs font-medium ${
+                                                svc.expiryDate === quick
+                                                  ? 'border-navy-500 bg-navy-500/10 text-navy-800'
+                                                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                                              }`}
+                                            >
+                                              +{years} yr
+                                            </button>
+                                          );
+                                        })}
                                       </div>
                                     )}
                                     {daysLeft !== null && (
