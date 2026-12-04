@@ -7,6 +7,7 @@ import { FiUser, FiLock, FiEye, FiEyeOff, FiPhone, FiCheck } from "react-icons/f
 import AuthShell, { Field, OtpInput, Spinner, pillPrimary, pillSecondary } from "../components/login/AuthShell";
 import { getPreferredCentreId, saveCustomerSession } from "@/tenancy/centres";
 import { useTheme } from "@/context/ThemeContext";
+import { INACTIVE_NOTICE_KEY } from "@/tenancy/org";
 
 // Array of services for the animation
 const servicesList = [
@@ -51,6 +52,18 @@ const Login = () => {
 
   // Handle session expired toast from ProtectedRoute redirect
   useEffect(() => {
+    // Signed out because an admin set this account On Leave / Terminated
+    let inactiveNotice = null;
+    try {
+      inactiveNotice = sessionStorage.getItem(INACTIVE_NOTICE_KEY);
+      sessionStorage.removeItem(INACTIVE_NOTICE_KEY);
+    } catch {
+      /* storage blocked */
+    }
+    if (inactiveNotice) {
+      toast.error(inactiveNotice, { position: "top-right", autoClose: 6000, toastId: "staff-inactive" });
+      return;
+    }
     if (location.state?.reason === "session_expired") {
       toast.error("Session expired, please log in again", {
         position: "top-right",

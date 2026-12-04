@@ -1,6 +1,7 @@
 // backend/utils/staffTargets.js
 // `db` can be the pg pool OR a checked-out client.
 import { istParts } from "./dates.js";
+import { activeStaffSql } from "./staffStatus.js";
 
 const THROTTLE_MS = 60_000;
 const lastSync = new Map();
@@ -43,7 +44,8 @@ export const ensureTargets = (db, { month = null, centreId = null, staffId = nul
         GROUP BY date_trunc('month', se.created_at)
       ) x
     ) b ON true
-    WHERE s.role IN ('staff', 'supervisor')                                   -- add AND s.is_active if you have such a column
+    WHERE s.role IN ('staff', 'supervisor')
+      AND ${activeStaffSql('s')}                                               -- no new targets while On Leave / Terminated
       AND ($2::int  IS NULL OR s.centre_id = $2::int)
       AND ($3::text IS NULL OR s.id::text = $3::text)
       AND NOT EXISTS (

@@ -4,6 +4,7 @@ import notificationService from '../../utils/notificationService.js';
 import { notificationTemplates } from '../../utils/notificationTemplates.js';
 import { KnowledgeError, can, REVIEWER_ROLES } from './permissions.js';
 import * as notify from './notify.js';
+import { activeStaffSql } from "../../utils/staffStatus.js";
 
 // ==========================================
 // PHASE 2: lookups used for permission checks
@@ -1003,7 +1004,7 @@ export const searchStaffForMentions = async (searchQuery) => {
     const res = await pool.query(
         `SELECT id, name as display 
          FROM staff 
-         WHERE name ILIKE $1 
+         WHERE name ILIKE $1 AND ${activeStaffSql()}
          LIMIT 10`,
         [`%${searchQuery}%`]
     );

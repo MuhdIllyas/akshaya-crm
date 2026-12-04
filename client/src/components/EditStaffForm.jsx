@@ -3,6 +3,7 @@ import axios from "axios";
 import { toast } from "react-toastify";
 import { FiX, FiUser, FiCamera, FiArrowLeft } from "react-icons/fi";
 import { useParams, useNavigate } from "react-router-dom";
+import { isActiveStaff } from "@/utils/staffStatus";
 
 // ---------- helpers ----------
 const API = import.meta.env.VITE_API_URL;
@@ -151,7 +152,7 @@ const EditStaffForm = ({ staff, onUpdate, onClose }) => {
           const res = await axios.get(`${API}/api/staff/all`, { headers: authHeaders() });
           setReportsToOptions(
             (res.data || []).filter(
-              (s) => (s.role === "superadmin" || s.role === "admin") && String(s.id) !== String(staffId)
+              (s) => (s.role === "superadmin" || s.role === "admin") && String(s.id) !== String(staffId) && isActiveStaff(s)
             )
           );
         } catch (err) {

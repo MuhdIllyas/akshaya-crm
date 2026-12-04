@@ -15,6 +15,7 @@ import { todayIST, istParts } from '../utils/dates.js';
 import { lockServiceTask, completeServiceTask, afterServiceTaskCompleted } from '../services/serviceTaskLink.js';
 import { scheduleUpiMatch } from "../services/upiMatcher.js";
 import { isStaffLike, staffLimitsApply, ENTRY_MANAGERS } from "../utils/roles.js";
+import { activeStaffSql } from "../utils/staffStatus.js";
 import {
   normalizeRule, resolveEntryExpiry, syncHasExpiry, effectiveRule, isAuto, computeExpiry, describeRule,
 } from "../utils/expiryRules.js";
@@ -4295,13 +4296,17 @@ router.get('/staff', authenticateToken, async (req, res) => {
       FROM staff
     `;
     const values = [];
+    const where = [];
     if (req.user.role !== 'superadmin') {
-      query += ` WHERE centre_id = $1`;
       values.push(req.user.centre_id);
+      where.push(`centre_id = $${values.length}`);
     } else if (centre_id) {
-      query += ` WHERE centre_id = $1`;
       values.push(centre_id);
+      where.push(`centre_id = $${values.length}`);
     }
+    // On Leave / Terminated staff are left out of pickers unless asked for.
+    if (req.query.include_inactive !== '1') where.push(activeStaffSql());
+    if (where.length) query += ` WHERE ${where.join(' AND ')}`;
     query += ` ORDER BY id`;
 
     const result = await pool.query(query, values);

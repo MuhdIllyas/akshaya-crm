@@ -1,6 +1,7 @@
 // analyticsService.js
 import pool from "../../db.js";
 import { todayIST , addDays, toYMD } from "../../utils/dates.js";
+import { activeStaffSql } from "../../utils/staffStatus.js";
 
 // ==========================================
 // UTILS
@@ -45,6 +46,7 @@ const fetchStaffAnalytics = async (client, centreId, dates) => {
       FROM staff s 
       LEFT JOIN service_entries se ON s.id = se.staff_id AND se.created_at::date >= $2 AND se.created_at::date <= $3
       WHERE s.centre_id = $1 AND s.role IN ('staff', 'supervisor')
+        AND (${activeStaffSql('s')} OR se.id IS NOT NULL)
       GROUP BY s.id, s.name ORDER BY total_revenue DESC LIMIT 5
     `, [centreId, dates.periodFrom || dates.firstDayOfMonth, dates.periodTo || dates.today])
   ]);
@@ -988,6 +990,7 @@ const fetchIncentiveAnalytics = async (client, centreId, dates) => {
       LEFT JOIN payment_agg pa ON pa.staff_id = s.id
       LEFT JOIN review_agg ra ON ra.staff_id = s.id
       WHERE s.role IN ('staff', 'supervisor') AND s.centre_id = $1
+        AND (${activeStaffSql('s')} OR sa.staff_id IS NOT NULL)
       ORDER BY incentive_score DESC NULLS LAST
     `, [centreId, dates.fromDate, dates.toDate]);
 

@@ -3,6 +3,7 @@ import jwt from "jsonwebtoken";
 import crypto from "crypto";
 import notificationService from "../utils/notificationService.js"; 
 import { isStaffLike } from "../utils/roles.js";
+import { activeStaffSql } from "../utils/staffStatus.js";
 
 const router = express.Router();
 
@@ -229,7 +230,7 @@ router.post("/", async (req, res) => {
       try {
         // Admins and supervisors of this centre (never the person who added it)
         const adminsRes = await client.query(
-          `SELECT id FROM staff WHERE centre_id = $1 AND role IN ('admin', 'superadmin', 'supervisor') AND id <> $2`,
+          `SELECT id FROM staff WHERE centre_id = $1 AND role IN ('admin', 'superadmin', 'supervisor') AND id <> $2 AND ${activeStaffSql()}`,
           [centreId, staffId]
         );
         const adminIds = adminsRes.rows.map(r => r.id);

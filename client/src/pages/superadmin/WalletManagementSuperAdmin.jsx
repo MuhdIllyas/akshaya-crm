@@ -22,6 +22,7 @@ import {
   getWalletTodayBalance,
 } from "@/services/walletService";
 import StaffName from '@/components/staff/StaffName';
+import { activeStaffOptions } from "@/utils/staffStatus";
 
 // Old transfers were saved as "Transfer from wallet 91 to wallet 82".
 // Show "Transfer from HDFC Bank (#91) to Cash (#82)" instead — display only, the database is untouched.
@@ -558,7 +559,7 @@ const WalletManagementSuperAdmin = () => {
 
   const formCentre = walletForm ? (walletForm.mode === "add" ? walletForm.data.centreId : walletForm.centreId) : null;
   const formStaffOptions = walletForm
-    ? staffMembers.filter((s) => !formCentre || String(staffCentre(s)) === String(formCentre))
+    ? activeStaffOptions(staffMembers, walletForm.data.staffId).filter((s) => !formCentre || String(staffCentre(s)) === String(formCentre))
     : [];
   const transferFrom = transfer ? walletById[transfer.from] : null;
   const transferExceeds = transfer && transferFrom && Number(transfer.amount) > Number(transferFrom.balance);

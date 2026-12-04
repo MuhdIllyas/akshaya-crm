@@ -18,6 +18,7 @@ import {
   getWalletTodayBalance,
 } from "@/services/walletService";
 import StaffName from '@/components/staff/StaffName';
+import { activeStaffOptions } from "@/utils/staffStatus";
 
 // Old transfers were saved as "Transfer from wallet 91 to wallet 82".
 // Show "Transfer from HDFC Bank (#91) to Cash (#82)" instead — display only, the database is untouched.
@@ -935,7 +936,7 @@ const WalletManagement = () => {
             <Field label="Assign to staff">
               <select value={walletForm.data.staffId} onChange={(e) => setFormField("staffId", e.target.value)} className={inputCls}>
                 <option value="">Not assigned</option>
-                {staffMembers.map((s) => (
+                {activeStaffOptions(staffMembers, walletForm.data.staffId).map((s) => (
                   <option key={s.id} value={String(s.id)}>{s.name} ({s.role})</option>
                 ))}
               </select>

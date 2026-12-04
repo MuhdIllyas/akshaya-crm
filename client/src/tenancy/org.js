@@ -63,6 +63,32 @@ const isApiUrl = (url) => {
   return u.startsWith("/api");
 };
 
+/* ---------- staff put On Leave / Terminated ---------- */
+// The server refuses every request from a staff member who is no longer Active
+// (code STAFF_INACTIVE). Sign them out once, and let the login page say why.
+
+export const INACTIVE_NOTICE_KEY = "staff_inactive_notice";
+let signingOut = false;
+
+function signOutInactive(message) {
+  if (signingOut || typeof window === "undefined") return;
+  const path = window.location.pathname;
+  if (path.endsWith("/login") || path === "/logout") return;
+  signingOut = true;
+  try {
+    sessionStorage.setItem(INACTIVE_NOTICE_KEY, message || "Your account is no longer active.");
+  } catch {
+    /* storage blocked: the login page just won't explain */
+  }
+  window.location.assign("/logout");
+}
+
+function checkInactive(error) {
+  const data = error?.response?.data;
+  if (error?.response?.status === 401 && data?.code === "STAFF_INACTIVE") signOutInactive(data.error);
+  return Promise.reject(error);
+}
+
 /* ---------------- axios ---------------- */
 
 function addHeader(config) {
@@ -77,11 +103,13 @@ function addHeader(config) {
 }
 
 axios.interceptors.request.use(addHeader);
+axios.interceptors.response.use(undefined, checkInactive);
 
 const originalCreate = axios.create.bind(axios);
 axios.create = (...args) => {
   const instance = originalCreate(...args);
   instance.interceptors.request.use(addHeader);
+  instance.interceptors.response.use(undefined, checkInactive);
   return instance;
 };
 
@@ -96,6 +124,13 @@ if (typeof window !== "undefined" && window.fetch) {
 
     const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
     if (!headers.has("X-Org-Slug")) headers.set("X-Org-Slug", slug);
-    return originalFetch(input, { ...init, headers });
+    return originalFetch(input, { ...init, headers }).then((res) => {
+      if (res.status === 401) {
+        res.clone().json().then((data) => {
+          if (data?.code === "STAFF_INACTIVE") signOutInactive(data.error);
+        }).catch(() => {});
+      }
+      return res;
+    });
   };
 }

@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import { FiX, FiUser, FiCamera, FiEye, FiEyeOff } from "react-icons/fi";
 import axios from "axios";
 import { toast } from "react-toastify";
+import { activeStaffOptions } from "@/utils/staffStatus";
 
 // Superadmin version: centre picker, all roles, reports-to dropdown, inline validation.
 
@@ -70,7 +71,7 @@ const AddStaffForm = ({ onAdd, onClose, centres = [] }) => {
         headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
         params: { role: "admin,superadmin,supervisor" },
       })
-      .then((res) => setSupervisors(Array.isArray(res.data) ? res.data : []))
+      .then((res) => setSupervisors(activeStaffOptions(res.data)))
       .catch((err) => {
         console.error("Error fetching supervisors:", err);
         toast.error("Failed to load supervisors", { toastId: "fetch-supervisors-error" });

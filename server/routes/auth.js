@@ -5,6 +5,7 @@ import bcrypt from "bcryptjs";
 import { currentTenant } from "../tenancy/context.js";
 import { authMiddleware } from "./staff.js";
 import { LOCK_MINUTES, isLocked, previousSignIn, recordSignIn } from "../utils/staffLogins.js";
+import { isActiveStatus, inactiveMessage, STAFF_INACTIVE_CODE } from "../utils/staffStatus.js";
 
 const router = express.Router();
 
@@ -61,7 +62,7 @@ router.post("/login", async (req, res) => {
 
     // LEFT JOIN so superadmin (no centre) still logs in
     const result = await pool.query(
-      `SELECT s.id, s.name, s.username, s.password, s.role, s.centre_id, s.photo, s.ui_theme,
+      `SELECT s.id, s.name, s.username, s.password, s.role, s.centre_id, s.photo, s.ui_theme, s.status,
               c.name AS centre_name
          FROM staff s
          LEFT JOIN centres c ON c.id = s.centre_id
@@ -81,6 +82,11 @@ router.post("/login", async (req, res) => {
     if (!isMatch) {
       await recordSignIn(req, { staffId: user.id, username, success: false });
       return res.status(401).json({ error: "Invalid username or password" });
+    }
+    // On Leave / Terminated: right password, but no access until an admin sets them Active again.
+    // (Not recorded as a failed sign-in: that list and the lockout are for wrong passwords.)
+    if (!isActiveStatus(user.status)) {
+      return res.status(403).json({ error: inactiveMessage(user.status), code: STAFF_INACTIVE_CODE });
     }
     await recordSignIn(req, { staffId: user.id, username, success: true });
 
@@ -123,7 +129,7 @@ router.get("/verify", async (req, res) => {
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
     const result = await pool.query(
-      `SELECT s.id, s.name, s.username, s.role, s.centre_id, s.photo, s.ui_theme,
+      `SELECT s.id, s.name, s.username, s.role, s.centre_id, s.photo, s.ui_theme, s.status,
               c.name AS centre_name
          FROM staff s
          LEFT JOIN centres c ON c.id = s.centre_id
@@ -137,6 +143,9 @@ router.get("/verify", async (req, res) => {
     }
 
     const user = result.rows[0];
+    if (!isActiveStatus(user.status)) {
+      return res.status(401).json({ error: inactiveMessage(user.status), code: STAFF_INACTIVE_CODE });
+    }
     res.json({
       id: user.id,
       name: user.name,
