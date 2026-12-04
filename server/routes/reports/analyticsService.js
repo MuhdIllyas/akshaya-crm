@@ -989,7 +989,8 @@ const fetchIncentiveAnalytics = async (client, centreId, dates) => {
       LEFT JOIN service_agg sa ON sa.staff_id = s.id
       LEFT JOIN payment_agg pa ON pa.staff_id = s.id
       LEFT JOIN review_agg ra ON ra.staff_id = s.id
-      WHERE s.role IN ('staff', 'supervisor') AND s.centre_id = $1
+      WHERE s.role IN ('staff', 'supervisor')
+        AND ($1::int IS NULL OR s.centre_id = $1::int)   -- no centre = all centres (superadmin "All")
         AND (${activeStaffSql('s')} OR sa.staff_id IS NOT NULL)
       ORDER BY incentive_score DESC NULLS LAST
     `, [centreId, dates.fromDate, dates.toDate]);
