@@ -88,6 +88,13 @@ router.get(
       `SELECT dm.id, dm.name, dm.scope, dm.active, dm.requires_number, dm.requires_expiry, dm.creates_household,
               (SELECT count(DISTINCT coalesce(rd.sub_category_id::text, 's' || rd.service_id))::int
                  FROM required_documents rd WHERE rd.document_type_id = dm.id) AS used_by,
+              -- which services ask for it: "Passport" or "Passport – Minor Passport"
+              (SELECT COALESCE(json_agg(u.label ORDER BY lower(u.label)), '[]'::json)
+                 FROM (SELECT DISTINCT CASE WHEN sc.id IS NOT NULL THEN s.name || ' – ' || sc.name ELSE s.name END AS label
+                         FROM required_documents rd
+                         JOIN services s ON s.id = rd.service_id
+                         LEFT JOIN subcategories sc ON sc.id = rd.sub_category_id
+                        WHERE rd.document_type_id = dm.id) u) AS used_in,
               (SELECT count(*)::int FROM customer_documents cd WHERE cd.document_type_id = dm.id) AS uploads
          FROM document_master dm
         WHERE ($1::boolean = false OR dm.active = true)
