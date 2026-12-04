@@ -52,7 +52,9 @@ const FILTERS = [
   { id: "off", label: "Switched off" },
 ];
 
-export default function DocumentTypes() {
+// embedded: shown as a tab inside Service Management (the page title is already there)
+export default function DocumentTypes({ embedded = false }) {
+  const Heading = embedded ? "h2" : "h1";
   const [types, setTypes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
@@ -161,7 +163,7 @@ export default function DocumentTypes() {
     <div className="space-y-4">
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="flex flex-col gap-1">
-          <h1 className="text-xl font-semibold text-slate-900">Document Types</h1>
+          <Heading className={embedded ? "text-base font-semibold text-slate-900" : "text-xl font-semibold text-slate-900"}>Document Types</Heading>
           <p className="text-sm text-slate-500">
             The one list of documents that services ask for and customers upload. Merge duplicates so the same
             document isn't listed twice.
