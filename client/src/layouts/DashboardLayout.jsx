@@ -12,6 +12,7 @@ import useLiveOtps from '@/hooks/useLiveOtps';
 import useUpiCreditAlerts from '@/hooks/useUpiCreditAlerts';
 import useMyQueue from '@/hooks/useMyQueue';
 import UpiChip from '@/components/upi/UpiChip';
+import ScreenShareChip from '@/components/screenshare/ScreenShareChip';
 import { copyOtp, otpTimeLeft } from '@/utils/otpAlert';
 import { FiCopy } from 'react-icons/fi';
 
@@ -326,6 +327,7 @@ const DashboardLayout = () => {
       { path: "/dashboard/superadmin/calendar", label: "Calendar", icon: EventsIcon },
       { path: "/dashboard/superadmin/notes", label: "Notes", icon: NotesIconWithBadge },
       { path: "/dashboard/superadmin/staffmanagement", label: "Staff Management", icon: UsersIcon },
+      { path: "/dashboard/superadmin/livescreens", label: "Live Screens", icon: LiveScreensIcon },
       { path: "/dashboard/superadmin/walletmanagement", label: "Wallets", icon: WalletIcon },
       { path: "/dashboard/superadmin/servicemanagement", label: "Service Management", icon: ServicesIcon },
       { path: "/dashboard/superadmin/documenttypes", label: "Document Types", icon: DocumentTypesIcon },
@@ -349,6 +351,7 @@ const DashboardLayout = () => {
       { path: "/dashboard/admin/calendar", label: "Calendar", icon: EventsIcon },
       { path: "/dashboard/admin/notes", label: "Notes", icon: NotesIconWithBadge },
       { path: "/dashboard/admin/staff", label: "Staff Management", icon: UsersIcon },
+      { path: "/dashboard/admin/livescreens", label: "Live Screens", icon: LiveScreensIcon },
       { path: "/dashboard/admin/wallets", label: "Wallets", icon: WalletIcon },
       { path: "/dashboard/admin/services", label: "Service Management", icon: ServicesIcon },
       { path: "/dashboard/admin/servicelogs", label: "Service Logs", icon: ServiceLogsIcon },
@@ -450,7 +453,7 @@ const DashboardLayout = () => {
     "Service Management": "Operations", "Document Types": "Operations", "Token Generator": "Operations", "Pending Payments": "Operations",
     "Leads": "Operations", "Campaigns": "Operations", "Customers Profile": "Operations", "Customers": "Operations",
     "My Services": "Operations", "My Documents": "Operations", "Approvals": "Operations",
-    "Staff Management": "People", "Teams": "People", "My Team": "People", "Centre Management": "People",
+    "Staff Management": "People", "Live Screens": "People", "Teams": "People", "My Team": "People", "Centre Management": "People",
     "Salary Calculations": "People", "Salary & Attendance": "People", "Performance": "People",
     "Wallets": "Money", "Expense Management": "Money", "Expense Entry": "Money",
     "Reports": "Insights", "Analytics": "Insights",
@@ -934,6 +937,9 @@ const DashboardLayout = () => {
               </Link>
             )}
             {(role === "staff" || role === "supervisor" || role === "admin") && <UpiChip />}
+            {(role === "staff" || role === "supervisor" || role === "admin") && (
+              <ScreenShareChip role={role} liveScreensPath={role === "admin" ? "/dashboard/admin/livescreens" : null} />
+            )}
             {showTicker && liveOtps.length > 0 && (
               <OtpPill otp={liveOtps[0]} count={liveOtps.length} onOpen={() => otpsPath && navigate(otpsPath)} />
             )}
@@ -993,9 +999,9 @@ const DashboardLayout = () => {
 
       {/* Color definitions and custom scrollbar styles */}
       <style>{`
-        .bg-navy-800 { background-color: #172a45; }
-        .bg-navy-700 { background-color: #1e3a5f; }
-        .border-navy-700 { border-color: #1e3a5f; }
+        .bg-navy-800 { background-color: var(--color-navy-800); }
+        .bg-navy-700 { background-color: var(--color-navy-700); }
+        .border-navy-700 { border-color: var(--color-navy-700); }
         .text-blue-200 { color: #bfdbfe; }
         
         /* Sidebar scrollbar - hidden by default, shows on hover */
@@ -1360,4 +1366,5 @@ const TrackServiceIcon = createIcon("M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1
 const CustomersIcon = createIcon("M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z");
 const ServiceLogsIcon = createIcon("M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01");
 const KnowledgeHubIcon = createIcon("M12 2a7 7 0 00-4 12.74V17a1 1 0 001 1h6a1 1 0 001-1v-2.26A7 7 0 0012 2zm-2 18h4m-3 2h2");
-export default DashboardLayout;
+const LiveScreensIcon = createIcon("M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z");
+export default DashboardLayout;

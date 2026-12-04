@@ -320,7 +320,7 @@ const NoteEditorModal = ({
                   data={fetchStaffSuggestions}
                   markup="@[__display__](__id__)"
                   displayTransform={(id, display) => `@${display}`}
-                  style={{ backgroundColor: 'rgba(30,58,95,0.14)', borderRadius: 4 }}
+                  style={{ backgroundColor: 'color-mix(in srgb, var(--color-navy-700) 14%, transparent)', borderRadius: 4 }}
                   renderSuggestion={(suggestion, search, highlightedDisplay) => (
                     <div className="flex items-center gap-2">
                       {suggestion.id === 'all' ? (

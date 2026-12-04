@@ -2,8 +2,27 @@
 @import "tw-animate-css";
 @import "./theme/softDim.css";
 @import "./theme/toast.css";
+@import "./theme/themes.css";
 
 @custom-variant dark (&:is(.dark *));
+
+/*
+ * Brand scale for Akshaya components. Kept out of `@theme inline` so utilities
+ * use var(--color-navy-*), which src/theme/themes.css redefines for each colour theme.
+ * `static` emits every shade, including ones only reached through softDim.css variables.
+ */
+@theme static {
+  --color-navy-50: #f0f4f8;
+  --color-navy-100: #d9e2ec;
+  --color-navy-200: #bccde0;
+  --color-navy-300: #9fb3c8;
+  --color-navy-400: #829ab1;
+  --color-navy-500: #3b6ea5;
+  --color-navy-600: #2c5282;
+  --color-navy-700: #1e3a5f;
+  --color-navy-800: #172a45;
+  --color-navy-900: #0a192f;
+}
 
 @theme inline {
   --radius-sm: calc(var(--radius) - 4px);
@@ -42,17 +61,6 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 
-  /* Added Navy Palette for Akshaya Components */
-  --color-navy-50: #f0f4f8;
-  --color-navy-100: #d9e2ec;
-  --color-navy-200: #bccde0;
-  --color-navy-300: #9fb3c8;
-  --color-navy-400: #829ab1;
-  --color-navy-500: #3b6ea5;
-  --color-navy-600: #2c5282;
-  --color-navy-700: #1e3a5f;
-  --color-navy-800: #172a45;
-  --color-navy-900: #0a192f;
 }
 
 :root {

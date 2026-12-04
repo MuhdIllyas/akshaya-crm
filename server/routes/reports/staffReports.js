@@ -2,6 +2,7 @@ import express from "express";
 import jwt from "jsonwebtoken";
 import pool from "../../db.js";
 import { ensureTargets, refreshActive, normalizeMonth } from "../../utils/staffTargets.js";
+import { activeStaffSql } from "../../utils/staffStatus.js";
 
 const router = express.Router();
 
@@ -174,6 +175,7 @@ router.get("/staff-performance", async (req, res) => {
       LEFT JOIN review_agg ra  ON ra.staff_id = s.id
 
       WHERE s.role IN ('staff', 'supervisor')
+        AND (${activeStaffSql('s')} OR sa.staff_id IS NOT NULL)
       ${centreFilter}
 
       ORDER BY collected_amount DESC;
@@ -326,6 +328,7 @@ router.get("/trainee-performance", async (req, res) => {
       LEFT JOIN review_agg ra  ON ra.staff_id = s.id
 
       WHERE s.role IN ('staff', 'supervisor')
+        AND (${activeStaffSql('s')} OR sa.staff_id IS NOT NULL)
         -- 🔥 CRITICAL: ONLY FETCH PROBATION/TRAINEE STAFF
         AND s.employment_type = 'Probation'
       ${centreFilter}

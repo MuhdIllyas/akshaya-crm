@@ -95,6 +95,7 @@ const ConversationList = ({
     const text = c.last_message || c.lastMessage || "";
     if (!text) return "No messages yet";
     if (!isNaN(text) && text.trim() !== "") return "📋 Task";
+    if (c.last_message_is_internal) return `🔒 Note: ${text}`;
     const senderId = c.last_message_sender_id;
     // a customer's id can equal a staff id, so check who sent it
     if (senderId && c.last_message_sender_type !== "customer" && String(senderId) === String(currentUser.id)) return `You: ${text}`;

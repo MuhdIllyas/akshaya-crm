@@ -1,9 +1,11 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
-import { FiMessageCircle, FiLink, FiUser, FiX, FiCheckSquare } from "react-icons/fi";
+import { FiMessageCircle, FiLink, FiUser, FiX, FiCheckSquare, FiGift } from "react-icons/fi";
 import ChatAvatar from "@/components/chat/ChatAvatar";
 import { getAvatarUrl } from "@/components/chat/chatUtils";
+import BadgeIcon from "./badges/BadgeIcon";
+import { useNameBadges, useBadgeCatalogue, fetchStaffBadges, periodShort } from "./badges/badgeStore";
 import { useIsOnline, loadStaffDirectory, currentUserId, openStaffChat, findIdByName, findIdByNameSync, messengerPath, loadMyConversationIds } from "./staffDirectory";
 
 /**
@@ -18,8 +20,11 @@ import { useIsOnline, loadStaffDirectory, currentUserId, openStaffChat, findIdBy
  *
  * `profilePath` defaults to the admin staff profile for admins and superadmins;
  * pass `profilePath={null}` explicitly to hide "View profile".
+ *
+ * The person's best recent crown (last finished week or month) sits after the
+ * name when there is room for both; `showBadges={false}` turns it off.
  */
-const StaffName = ({ id: givenId, name: givenName, context = null, profilePath, className = "", showDot = true, fallback = "—" }) => {
+const StaffName = ({ id: givenId, name: givenName, context = null, profilePath, className = "", showDot = true, showBadges = true, fallback = "—" }) => {
   const ref = useRef(null);
   const [open, setOpen] = useState(false);
   // Records that only store the staff id (e.g. tasks) get the name from the staff list.
@@ -36,6 +41,9 @@ const StaffName = ({ id: givenId, name: givenName, context = null, profilePath, 
   const id = hasId(givenId) ? givenId : matchedId;
   const online = useIsOnline(id);
   const isSelf = id != null && String(id) === String(currentUserId());
+  const nameRef = useRef(null);
+  const crowns = useNameBadges(showBadges && hasId(id) && !isSelf ? id : null);
+  const crownFits = useCrownFits(ref, nameRef, crowns.length > 0, name);
 
   useEffect(() => {
     if (hasId(givenId) || !name) return;
@@ -66,7 +74,8 @@ const StaffName = ({ id: givenId, name: givenName, context = null, profilePath, 
         {showDot && (
           <span className={`h-2 w-2 shrink-0 rounded-full ${online ? "bg-emerald-500" : "bg-slate-300"}`} aria-hidden="true" />
         )}
-        <span className="truncate">{name}</span>
+        <span ref={nameRef} className="truncate">{name}</span>
+        {crownFits && <NameCrown badges={crowns} />}
       </span>
       {open && (
         <StaffCard
@@ -84,6 +93,68 @@ const StaffName = ({ id: givenId, name: givenName, context = null, profilePath, 
   );
 };
 
+// One crown after the name (monthly first); its tooltip lists all of them,
+// and the staff card shows the rest.
+const NameCrown = ({ badges }) => {
+  const top = badges[0];
+  const label = badges.map((b) => `${b.name} (${b.periodType === "month" ? "monthly" : "weekly"} crown)`).join(", ");
+  return (
+    <span className="inline-flex shrink-0" role="img" aria-label={`Crowns: ${label}`} title={label}>
+      <BadgeIcon badgeKey={top.key} kind="crown" periodType={top.periodType} size="xs" decorative />
+    </span>
+  );
+};
+
+// The nearest ancestor that has a width of its own (inline elements don't).
+const sizedParent = (el) => {
+  let p = el?.parentElement;
+  while (p && /^(inline|contents)/.test(getComputedStyle(p).display)) p = p.parentElement;
+  return p;
+};
+
+const isCut = (el) => !!el && el.scrollWidth > el.clientWidth + 0.5;
+
+/**
+ * The name always wins: the crown is tried next to the name (before the
+ * browser paints) and kept only if the whole name still shows, so narrow
+ * cards and table cells show "Subitha A", never "S…" and a crown. After it
+ * is dropped it is tried again only when the space around the name grows.
+ */
+const useCrownFits = (outerRef, nameRef, hasCrown, name) => {
+  const [mode, setMode] = useState("try"); // try → show | hide
+  const triedWidth = useRef(0);
+  const boxWidth = () => sizedParent(outerRef.current)?.getBoundingClientRect().width || 0;
+
+  useLayoutEffect(() => { setMode("try"); }, [hasCrown, name]);
+
+  // Settles a try straight away, before the browser paints.
+  useLayoutEffect(() => {
+    if (!hasCrown || mode !== "try" || !nameRef.current) return;
+    triedWidth.current = boxWidth();
+    setMode(isCut(nameRef.current) ? "hide" : "show");
+  }, [hasCrown, mode]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!hasCrown) return undefined;
+    const box = sizedParent(outerRef.current);
+    if (!box) return undefined;
+    const ro = new ResizeObserver(() => {
+      setMode((m) => {
+        if (m === "show" && isCut(nameRef.current)) { triedWidth.current = boxWidth(); return "hide"; }
+        if (m === "hide" && boxWidth() > triedWidth.current + 1) return "try";
+        return m;
+      });
+    });
+    ro.observe(box);
+    // A box that sizes to its content won't grow on its own; a wider window may make room.
+    const retry = () => setMode((m) => (m === "hide" ? "try" : m));
+    window.addEventListener("resize", retry);
+    return () => { ro.disconnect(); window.removeEventListener("resize", retry); };
+  }, [hasCrown]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return hasCrown && mode !== "hide";
+};
+
 const CARD_W = 272;
 
 const StaffCard = ({ anchor, id, name, online, isSelf, context, profilePath, onClose }) => {
@@ -93,6 +164,14 @@ const StaffCard = ({ anchor, id, name, online, isSelf, context, profilePath, onC
   const [pos, setPos] = useState(null);
   // "Open task chat" only when the signed-in user is actually in that chat
   const [canOpenTaskChat, setCanOpenTaskChat] = useState(false);
+  const [earned, setEarned] = useState(null);
+  const catalogue = useBadgeCatalogue();
+
+  useEffect(() => {
+    let alive = true;
+    fetchStaffBadges(id).then((r) => alive && setEarned(r)).catch(() => alive && setEarned({ groups: [], total: 0 }));
+    return () => { alive = false; };
+  }, [id]);
 
   useEffect(() => {
     let alive = true;
@@ -134,7 +213,7 @@ const StaffCard = ({ anchor, id, name, online, isSelf, context, profilePath, onC
       window.removeEventListener("resize", onClose);
       window.removeEventListener("scroll", onClose, true);
     };
-  }, [anchor, onClose, info]);
+  }, [anchor, onClose, info, earned]);
 
   const inactive = info && !info.id && !isSelf; // not in the active staff list
   const photo = info?.photo ? getAvatarUrl(info.photo) : null;
@@ -142,6 +221,18 @@ const StaffCard = ({ anchor, id, name, online, isSelf, context, profilePath, onC
 
   const message = (withContext) => {
     openStaffChat({ id, name, photo }, withContext ? context : null);
+    onClose();
+  };
+
+  // Latest month first, then latest week; each with every badge from it.
+  const groups = earned?.groups || [];
+  const shownCount = groups.reduce((n, g) => n + g.badges.length, 0);
+  const badgeName = (key) => catalogue?.get(key)?.name || key;
+  const congratulate = () => {
+    const all = groups.flatMap((g) => g.badges.map((b) => ({ ...b, periodType: g.periodType, periodStart: g.periodStart })));
+    const b = all.find((x) => x.kind === "crown") || all[0];
+    const when = b.periodType === "month" ? `for ${periodShort("month", b.periodStart)}` : `for the ${periodShort("week", b.periodStart)}`;
+    openStaffChat({ id, name, photo }, { draft: `Congratulations on ${badgeName(b.key)} ${when}! Well done.` });
     onClose();
   };
 
@@ -168,6 +259,31 @@ const StaffCard = ({ anchor, id, name, online, isSelf, context, profilePath, onC
         </button>
       </div>
 
+      {groups.length > 0 && (
+        <div className="mt-3 border-t border-slate-100 pt-2.5">
+          <div className="mb-1 flex items-baseline justify-between text-xs">
+            <span className="font-semibold text-slate-700">Latest badges</span>
+            {earned.total > shownCount && <span className="text-slate-400">{earned.total} in all</span>}
+          </div>
+          {groups.map((g) => (
+            <div key={g.periodType} className="mt-1.5">
+              <p className="text-[11px] text-slate-500">
+                {g.periodType === "month" ? periodShort("month", g.periodStart) : cap(periodShort("week", g.periodStart))}
+                {" · "}{g.badges.length} badge{g.badges.length === 1 ? "" : "s"}
+              </p>
+              <ul className="mt-1 flex flex-wrap gap-1.5" aria-label={`Badges, ${periodShort(g.periodType, g.periodStart)}`}>
+                {g.badges.map((b) => (
+                  <li key={b.key}>
+                    <BadgeIcon badgeKey={b.key} kind={b.kind} periodType={g.periodType} size="sm"
+                      name={`${badgeName(b.key)}: ${b.detail}`} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+
       {!isSelf && (
         <div className="mt-3 space-y-1.5">
           {inactive ? (
@@ -181,6 +297,15 @@ const StaffCard = ({ anchor, id, name, online, isSelf, context, profilePath, onC
               >
                 <FiMessageCircle className="h-4 w-4" /> Message
               </button>
+              {shownCount > 0 && (
+                <button
+                  type="button"
+                  onClick={congratulate}
+                  className="flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-slate-200 text-sm text-slate-700 hover:bg-slate-50"
+                >
+                  <FiGift className="h-4 w-4" /> Congratulate
+                </button>
+              )}
               {context?.label && (
                 <button
                   type="button"

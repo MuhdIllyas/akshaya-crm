@@ -8,6 +8,7 @@ import { orgUploadPath } from '../tenancy/uploads.js';
 import { checkCountLimit } from '../tenancy/limits.js';
 import fs from 'fs';
 import { roleAllowed } from "../utils/roles.js";
+import { forgetStaffStatus, isActiveStatus } from "../utils/staffStatus.js";
 
 const router = express.Router();
 
@@ -117,6 +118,20 @@ router.put("/me", authMiddleware(["staff", "supervisor", "admin", "superadmin"])
   } catch (err) {
     console.error("Error updating own profile:", err);
     res.status(500).json({ error: "Failed to update profile" });
+  }
+});
+
+// Save the logged-in user's colour theme. Keep the list in sync with client/src/theme/themes.js.
+const UI_THEMES = ["ocean", "emerald", "plum", "terracotta", "slate"];
+router.put("/me/theme", authMiddleware(["staff", "supervisor", "admin", "superadmin"]), async (req, res) => {
+  const { theme } = req.body || {};
+  if (!UI_THEMES.includes(theme)) return res.status(400).json({ error: "Unknown theme" });
+  try {
+    await pool.query("UPDATE staff SET ui_theme = $1 WHERE id = $2", [theme, req.user.id]);
+    res.json({ ui_theme: theme });
+  } catch (err) {
+    console.error("Error saving theme:", err);
+    res.status(500).json({ error: "Failed to save theme" });
   }
 });
 
@@ -642,7 +657,7 @@ router.put("/:id", authMiddleware(["admin", "superadmin"]), upload.single('photo
   try {
     await client.query("BEGIN");
     // MODIFIED: include salary in the SELECT
-    const staffCheck = await client.query("SELECT id, centre_id, role, salary, to_char(dob, 'YYYY-MM-DD') AS dob FROM staff WHERE id = $1", [id]);
+    const staffCheck = await client.query("SELECT id, centre_id, role, salary, status, to_char(dob, 'YYYY-MM-DD') AS dob FROM staff WHERE id = $1", [id]);
     if (staffCheck.rows.length === 0) return res.status(404).json({ error: "Staff not found" });
     const existingStaff = staffCheck.rows[0];
 
@@ -653,6 +668,12 @@ router.put("/:id", authMiddleware(["admin", "superadmin"]), upload.single('photo
         await client.query("ROLLBACK");
         return res.status(403).json({ error: "Unauthorized access: You cannot edit this staff member" });
       }
+    }
+
+    // Setting yourself On Leave / Terminated would lock you out on the spot.
+    if (Number(id) === Number(req.user.id) && isActiveStatus(existingStaff.status) && !isActiveStatus(status || "Active")) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({ error: "You can't change your own status. Ask another admin to do it." });
     }
 
     // DOB: accept either "dateOfBirth" or "dob" from the form.
@@ -770,6 +791,7 @@ router.put("/:id", authMiddleware(["admin", "superadmin"]), upload.single('photo
     }
 
     await client.query("COMMIT");
+    forgetStaffStatus(id); // a status change takes effect on their very next request
 
     await logActivity({
       centre_id: targetCentreId || existingStaff.centre_id,

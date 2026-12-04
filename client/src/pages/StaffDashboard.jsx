@@ -13,10 +13,13 @@ import { getCategories, getTokens } from '/src/services/serviceService';
 import { getWalletsForCentre } from '@/services/walletService';
 import { postAttendance, getAllAttendance } from '/src/services/salaryService';
 import QuickServiceModal from '@/components/QuickServiceModal';
-import BannerCarousel from '@/components/BannerCarousel';
 import api from '@/services/serviceService';
 import { socket } from '@/services/socket';
 import CustomerPhone from "@/components/contact/CustomerPhone";
+import MiniBars from "@/components/MiniBars";
+import WeekInReview, { ReportReadyBanner } from "@/components/staff/reports/WeekInReview";
+import { useNameBadges } from "@/components/staff/badges/badgeStore";
+import BadgeIcon from "@/components/staff/badges/BadgeIcon";
 
 // Helper functions
 const formatCurrency = (amount) => {
@@ -30,42 +33,22 @@ const formatDate = (date) => {
   return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 };
 
-// Stat Card Component
-const StatCard = ({ title, value, icon: Icon, color, subtitle, loading }) => (
-  <motion.div
-    whileHover={{ y: -2 }}
-    className="bg-white rounded-2xl border border-slate-200 hover:shadow-lg transition-all duration-300 p-5"
-  >
-    <div className="flex items-center justify-between gap-3">
-      <div className="min-w-0">
-        <p className="font-medium text-slate-600 mb-1 text-sm">{title}</p>
-        {loading ? (
-          <div className="h-8 w-20 bg-slate-200 animate-pulse rounded"></div>
-        ) : (
-          <p className="font-bold text-slate-900 text-2xl">{value}</p>
-        )}
-        {subtitle && <p className="text-slate-500 text-sm mt-1">{subtitle}</p>}
-      </div>
-      <div className={`rounded-xl ${color} p-3 shrink-0`}>
-        <Icon className="text-white h-6 w-6" />
-      </div>
-    </div>
-  </motion.div>
-);
-
-// A compact label/value pair used inside the welcome banner's rotating highlights
-const BannerStat = ({ label, value, dot }) => (
-  <div className="flex flex-col gap-1">
-    <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-white/60">
-      {dot && <span className={`h-1.5 w-1.5 rounded-full ${dot}`} aria-hidden="true" />}
-      {label}
-    </span>
-    <span className="text-lg font-bold text-white">{value}</span>
-  </div>
-);
 
 // bannerSlot: extra content shown inside the welcome banner, above Quick Actions
 // (the supervisor home puts its centre accounts chips there)
+// Your latest crowns, beside the greeting.
+const MyCrowns = () => {
+  const badges = useNameBadges(localStorage.getItem("id"));
+  if (!badges.length) return null;
+  return (
+    <div className="flex gap-2">
+      {badges.slice(0, 3).map((b) => (
+        <BadgeIcon key={`${b.periodType}-${b.key}`} badgeKey={b.key} kind="crown" periodType={b.periodType} size="sm" name={b.name} ringGap="#fafaf9" />
+      ))}
+    </div>
+  );
+};
+
 const StaffDashboard = ({ bannerSlot = null } = {}) => {
   const navigate = useNavigate();
   const [tokens, setTokens] = useState([]);
@@ -824,7 +807,6 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
 
   // Rotating highlights shown inside the welcome banner: quick actions plus a few
   // real at-a-glance numbers, so the banner stays useful without a long static list.
-  const circumference = 2 * Math.PI * 15;
   const trendMonths = [...targetHistory].reverse().slice(-6); // oldest -> newest
   const trendMaxPercent = Math.max(100, ...trendMonths.map((h) => h.percent || 0));
   const trendMaxAchieved = Math.max(1, ...trendMonths.map((h) => h.achieved || 0));
@@ -853,217 +835,29 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
   const weeklyHours = last7Days.reduce((s, d) => s + d.hours, 0);
   const maxDailyHours = Math.max(8, ...last7Days.map((d) => d.hours));
 
-  const bannerSlides = [
-    {
-      key: 'actions',
-      label: 'Quick Actions',
-      content: (
-        <div>
-          <p className="text-xs uppercase tracking-wider text-white/70 mb-2 font-semibold">Quick Actions</p>
-          <div className="flex flex-wrap gap-2">
-            <button
-              onClick={() => navigate('/dashboard/staff/token')}
-              className="px-4 py-2 bg-white/20 rounded-xl text-sm font-medium hover:bg-white/30 transition"
-            >
-              New Token
-            </button>
-            <button
-              onClick={() => setShowQuickService(true)}
-              className="px-4 py-2 bg-white/20 rounded-xl text-sm font-medium hover:bg-white/30 transition"
-            >
-              Quick Service
-            </button>
-            <button
-              onClick={() => navigate('/dashboard/staff/performance')}
-              className="px-4 py-2 bg-white/20 rounded-xl text-sm font-medium hover:bg-white/30 transition"
-            >
-              View Reports
-            </button>
-          </div>
-        </div>
-      ),
-    },
-    trackingStats.total > 0 && {
-      key: 'applications',
-      label: 'Application Status',
-      content: (
-        <div>
-          <p className="text-xs uppercase tracking-wider text-white/70 mb-2 font-semibold">
-            Application Status · {trackingStats.total} tracked
-          </p>
-          <div className="flex flex-wrap gap-5">
-            <BannerStat dot="bg-amber-400" label="Pending" value={trackingStats.pending} />
-            <BannerStat dot="bg-sky-400" label="In Progress" value={trackingStats.in_progress} />
-            <BannerStat dot="bg-emerald-400" label="Completed" value={trackingStats.completed} />
-            <BannerStat dot="bg-rose-400" label="Delayed" value={trackingStats.delayed} />
-          </div>
-        </div>
-      ),
-    },
-    statusCounts.total > 0 && {
-      key: 'mywork',
-      label: 'My Work',
-      content: (
-        <div>
-          <p className="text-xs uppercase tracking-wider text-white/70 mb-2 font-semibold">My Work</p>
-          <div className="flex flex-wrap gap-6">
-            <BannerStat label="Active Tokens" value={statusCounts.total} />
-            <BannerStat label="Completed" value={statusCounts.completed} />
-            <BannerStat label={`Collected this ${period}`} value={formatCurrency(performance.totalCollected)} />
-          </div>
-        </div>
-      ),
-    },
-    performance.monthlyTarget > 0 && {
-      key: 'target',
-      label: 'Monthly Target',
-      content: (
-        <div className="flex items-center gap-4">
-          <div className="relative w-16 h-16 flex-shrink-0">
-            <svg viewBox="0 0 36 36" className="w-16 h-16 -rotate-90">
-              <circle cx="18" cy="18" r="15" fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="4" />
-              <circle
-                cx="18" cy="18" r="15" fill="none" stroke="#fff" strokeWidth="4" strokeLinecap="round"
-                strokeDasharray={circumference}
-                strokeDashoffset={circumference * (1 - Math.min(performance.targetProgress, 100) / 100)}
-              />
-            </svg>
-            <span className="absolute inset-0 flex items-center justify-center text-sm font-bold">
-              {Math.round(performance.targetProgress)}%
-            </span>
-          </div>
-          <div>
-            <p className="text-xs uppercase tracking-wider text-white/70 font-semibold mb-1">Monthly Target</p>
-            <p className="text-sm text-white/90">
-              {formatCurrency(performance.currentAchieved)} of {formatCurrency(performance.monthlyTarget)}
-            </p>
-            <div className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-semibold bg-white/15 rounded-full px-2.5 py-1">
-              <FiAward className="h-3.5 w-3.5" aria-hidden="true" />
-              Incentive {performance.incentiveScore} · {scoreLabel}
-            </div>
-          </div>
-        </div>
-      ),
-    },
-    trendMonths.length >= 2 && {
-      key: 'trend',
-      label: 'Target Trend',
-      content: (
-        <div>
-          <p className="text-xs uppercase tracking-wider text-white/70 mb-2 font-semibold">
-            Target Trend · last {trendMonths.length} months
-          </p>
-          <div className="flex items-end gap-2.5" style={{ height: 56 }}>
-            {trendMonths.map((h, i) => {
-              const pct = h.percent || 0;
-              const barHeight = Math.max(6, (pct / trendMaxPercent) * 40);
-              const isLast = i === trendMonths.length - 1;
-              return (
-                <div key={h.month} className="flex flex-col items-center justify-end gap-1" style={{ width: 26, height: 56 }}>
-                  <span className="text-[10px] font-semibold text-white/80">{Math.round(pct)}%</span>
-                  <div
-                    className={`w-full rounded-t-md ${pct >= 100 ? 'bg-emerald-400' : isLast ? 'bg-white' : 'bg-white/40'}`}
-                    style={{ height: barHeight }}
-                  />
-                  <span className="text-[10px] text-white/60">
-                    {new Date(h.month).toLocaleString('en-IN', { month: 'short' })}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      ),
-    },
-    trendMonths.length >= 2 && {
-      key: 'charge-growth',
-      label: 'Service Charge Growth',
-      content: (
-        <div>
-          <div className="flex items-center justify-between mb-2 gap-2">
-            <p className="text-xs uppercase tracking-wider text-white/70 font-semibold">Service Charge Growth</p>
-            {chargeGrowthPct !== null && (
-              <span className={`inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-full flex-shrink-0 ${
-                chargeGrowthPct >= 0 ? 'bg-emerald-400/20 text-emerald-300' : 'bg-rose-400/20 text-rose-300'
-              }`}>
-                {chargeGrowthPct >= 0 ? '↑' : '↓'} {Math.abs(chargeGrowthPct)}% vs last month
-              </span>
-            )}
-          </div>
-          <div className="flex items-end gap-2.5" style={{ height: 56 }}>
-            {trendMonths.map((h, i) => {
-              const amt = h.achieved || 0;
-              const barHeight = Math.max(6, (amt / trendMaxAchieved) * 40);
-              const isLast = i === trendMonths.length - 1;
-              return (
-                <div key={h.month} className="flex flex-col items-center justify-end gap-1" style={{ width: 32, height: 56 }}>
-                  <span className="text-[9px] font-semibold text-white/80 whitespace-nowrap">{formatCurrency(amt)}</span>
-                  <div className={`w-full rounded-t-md ${isLast ? 'bg-white' : 'bg-white/40'}`} style={{ height: barHeight }} />
-                  <span className="text-[10px] text-white/60">
-                    {new Date(h.month).toLocaleString('en-IN', { month: 'short' })}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      ),
-    },
-    attendanceHistory !== null && {
-      key: 'attendance',
-      label: 'Hours Worked',
-      content: (
-        <div>
-          <div className="flex items-center justify-between mb-2">
-            <p className="text-xs uppercase tracking-wider text-white/70 font-semibold">Hours Worked · Last 7 Days</p>
-            <span className="text-sm font-bold text-white">{weeklyHours.toFixed(1)}h total</span>
-          </div>
-          <div className="flex items-end gap-2" style={{ height: 56 }}>
-            {last7Days.map((d, i) => {
-              const barHeight = Math.max(4, (d.hours / maxDailyHours) * 40);
-              const isToday = i === last7Days.length - 1;
-              return (
-                <div key={d.key} className="flex flex-col items-center justify-end gap-1" style={{ width: 24, height: 56 }}>
-                  <span className="text-[9px] font-semibold text-white/80">{d.hours > 0 ? `${d.hours.toFixed(1)}h` : '–'}</span>
-                  <div className={`w-full rounded-t-md ${isToday ? 'bg-sky-300' : 'bg-white/40'}`} style={{ height: barHeight }} />
-                  <span className="text-[10px] text-white/60">{d.label}</span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      ),
-    },
-    (nextTask || nextEvent) && {
-      key: 'upcoming',
-      label: 'Upcoming',
-      content: (
-        <div>
-          <p className="text-xs uppercase tracking-wider text-white/70 mb-2 font-semibold">Upcoming</p>
-          <div className="flex flex-wrap gap-3">
-            {nextTask && (
-              <div className="flex items-center gap-2 bg-white/10 rounded-xl px-3 py-2">
-                <FiCheckSquare className="h-4 w-4 text-white/70 flex-shrink-0" aria-hidden="true" />
-                <div>
-                  <p className="text-sm font-medium leading-tight">{nextTask.title}</p>
-                  <p className="text-xs text-white/60 leading-tight">Task · due {formatDate(nextTask.due_date)}</p>
-                </div>
-              </div>
-            )}
-            {nextEvent && (
-              <div className="flex items-center gap-2 bg-white/10 rounded-xl px-3 py-2">
-                <FiCalendar className="h-4 w-4 text-white/70 flex-shrink-0" aria-hidden="true" />
-                <div>
-                  <p className="text-sm font-medium leading-tight">{nextEvent.title}</p>
-                  <p className="text-xs text-white/60 leading-tight">{getEventDayLabel(nextEvent.date || nextEvent.start_datetime)}</p>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      ),
-    },
-  ].filter(Boolean);
+  // Today's completed-service breakdown by category, for the "Today's Services" banner slide.
+  // Tokens only carry createdAt (when the token was first issued, not when the work was done),
+  // so a walk-in token opened yesterday and finished today would never show up as "today" if we
+  // filtered completedTokens by token creation date. service_entries.created_at is when the staff
+  // actually logged/finished the service, which is what "today" should mean here.
+  const todayServiceBreakdown = useMemo(() => {
+    const todayStr = new Date().toDateString();
+    const todayCompleted = recentServiceEntries.filter(
+      e => e.status === 'completed' && new Date(e.created_at).toDateString() === todayStr
+    );
+    const counts = new Map();
+    todayCompleted.forEach(e => {
+      const name = getCategoryName(e.category);
+      counts.set(name, (counts.get(name) || 0) + 1);
+    });
+    const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+    const top = sorted.slice(0, 3);
+    const otherCount = sorted.slice(3).reduce((sum, [, c]) => sum + c, 0);
+    const bars = [...top, ...(otherCount > 0 ? [['Other', otherCount]] : [])];
+    return { total: todayCompleted.length, bars };
+  }, [recentServiceEntries, categories]);
+  const maxTodayServiceCount = Math.max(1, ...todayServiceBreakdown.bars.map(([, c]) => c));
+
 
   if (loading) return (
     <div className="min-h-screen bg-slate-50 flex items-center justify-center">
@@ -1085,1322 +879,1102 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
   const myWallets = wallets.filter(w => String(w.assigned_staff_id) === String(staffId));
   const myWalletsTotal = myWallets.reduce((sum, w) => sum + (Number(w.balance) || 0), 0);
 
+  // ----- Upcoming calendar helpers -----
+  const matchesEventTab = (e, tab) => {
+    const displayKey = e.event_type || e.type;
+    if (tab === 'All') return true;
+    if (tab === 'Tasks') return e.source === 'task' || displayKey === 'task' || displayKey === 'deadline';
+    if (tab === 'Deliveries') return e.source === 'service_delivery';
+    if (tab === 'Expiries') return e.source === 'service_expiry';
+    if (tab === 'Days') return ['working', 'holiday', 'weekend'].includes(displayKey);
+    return false;
+  };
+  const getEventMeta = (event) => {
+    const displayKey = event.event_type || event.type;
+    if (event.source === 'service_delivery') return { Icon: FiBriefcase, tone: 'bg-navy-50 text-navy-700', badgeLabel: 'Delivery' };
+    if (event.source === 'service_expiry') return { Icon: FiAlertCircle, tone: 'bg-rose-50 text-rose-700', badgeLabel: 'Expiry' };
+    if (event.source === 'task' || displayKey === 'task' || displayKey === 'deadline') return { Icon: FiCheckSquare, tone: 'bg-emerald-50 text-emerald-700', badgeLabel: 'Task' };
+    if (displayKey === 'working' || displayKey === 'start') return { Icon: FiBriefcase, tone: 'bg-emerald-50 text-emerald-700', badgeLabel: displayKey === 'working' ? 'Working Day' : 'Start' };
+    if (displayKey === 'holiday') return { Icon: FiStar, tone: 'bg-rose-50 text-rose-700', badgeLabel: 'Holiday' };
+    if (displayKey === 'weekend') return { Icon: FiClock, tone: 'bg-stone-100 text-stone-700', badgeLabel: 'Weekend' };
+    if (displayKey === 'announcement') return { Icon: FiInfo, tone: 'bg-navy-50 text-navy-700', badgeLabel: 'Announcement' };
+    return { Icon: FiCalendar, tone: 'bg-navy-50 text-navy-700', badgeLabel: 'Event' };
+  };
+  const filteredEvents = upcomingEvents.filter(e => matchesEventTab(e, activeEventTab));
+
+  // ----- Hero summary + punch state -----
+  const notPunchedIn = !todayAttendance || !todayAttendance.punch_in;
+  const punchedIn = !notPunchedIn && !todayAttendance.punch_out;
+  const formatPunchTime = (t) => new Date(`1970-01-01T${t}`).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+  const goalLeft = Math.max(0, (performance.dailyTarget || 0) - (performance.todayAchieved || 0));
+  const dailyGoalPct = Math.min(performance.dailyTarget > 0 ? (performance.todayAchieved / performance.dailyTarget) * 100 : 0, 100);
+  const dailyGoalMet = performance.dailyTarget > 0 && performance.todayAchieved >= performance.dailyTarget;
+  const hasWork = activeTokens.length > 0 || campaignTokens.length > 0 || onlineBookings.length > 0 || processingBookings.length > 0;
+  const appStatusTotal = Math.max(1, trackingStats.total || 0);
+
+  const glanceStats = statView === 'applications'
+    ? [
+        { label: 'Total apps', value: trackingStats.total || 0, tone: 'text-slate-900' },
+        { label: 'Pending', value: trackingStats.pending || 0, tone: 'text-amber-700' },
+        { label: 'In progress', value: trackingStats.in_progress || 0, tone: 'text-navy-700' },
+        { label: 'Completed', value: trackingStats.completed || 0, tone: 'text-emerald-700' },
+        { label: 'Delayed', value: trackingStats.delayed || 0, tone: 'text-rose-700' },
+      ]
+    : [
+        { label: 'Total tokens', value: statusCounts.total, tone: 'text-slate-900' },
+        { label: 'Pending', value: statusCounts.pending, tone: 'text-amber-700' },
+        { label: 'In progress', value: statusCounts.inProgress, tone: 'text-navy-700' },
+        { label: 'Completed', value: statusCounts.completed, tone: 'text-emerald-700' },
+        { label: 'Campaign', value: statusCounts.campaign, tone: 'text-navy-700' },
+      ];
+
+  const monthShort = (m) => new Date(m).toLocaleString('en-IN', { month: 'short' });
+  const insightCards = [
+    todayServiceBreakdown.total > 0 && {
+      key: 'today-services',
+      title: "Today's services",
+      note: `${todayServiceBreakdown.total} total`,
+      body: (
+        <MiniBars
+          max={maxTodayServiceCount}
+          bars={todayServiceBreakdown.bars.map(([name, count], i) => ({ key: name, label: name, value: count, display: count, color: i === 0 ? 'bg-navy-700' : 'bg-navy-100' }))}
+        />
+      ),
+    },
+    trendMonths.length >= 2 && {
+      key: 'trend',
+      title: 'Target trend',
+      note: `last ${trendMonths.length} months`,
+      body: (
+        <MiniBars
+          max={trendMaxPercent}
+          bars={trendMonths.map((h, i) => ({ key: h.month, label: monthShort(h.month), value: h.percent || 0, display: `${Math.round(h.percent || 0)}%`, color: (h.percent || 0) >= 100 ? 'bg-emerald-500' : i === trendMonths.length - 1 ? 'bg-navy-700' : 'bg-navy-100' }))}
+        />
+      ),
+    },
+    trendMonths.length >= 2 && {
+      key: 'charge-growth',
+      title: 'Service charge growth',
+      note: chargeGrowthPct !== null ? `${chargeGrowthPct >= 0 ? '↑' : '↓'} ${Math.abs(chargeGrowthPct)}% vs last month` : null,
+      noteTone: chargeGrowthPct !== null && chargeGrowthPct < 0 ? 'text-rose-700' : 'text-emerald-700',
+      body: (
+        <MiniBars
+          max={trendMaxAchieved}
+          bars={trendMonths.map((h, i) => ({ key: h.month, label: monthShort(h.month), value: h.achieved || 0, display: formatCurrency(h.achieved || 0), color: i === trendMonths.length - 1 ? 'bg-navy-700' : 'bg-navy-100' }))}
+        />
+      ),
+    },
+    attendanceHistory !== null && {
+      key: 'attendance',
+      title: 'Hours worked',
+      note: `${weeklyHours.toFixed(1)}h · last 7 days`,
+      body: (
+        <MiniBars
+          max={maxDailyHours}
+          bars={last7Days.map((d, i) => ({ key: d.key, label: d.label, value: d.hours, display: d.hours > 0 ? `${d.hours.toFixed(1)}h` : '–', color: i === last7Days.length - 1 ? 'bg-amber-400' : 'bg-navy-100' }))}
+        />
+      ),
+    },
+    trackingStats.total > 0 && {
+      key: 'applications',
+      title: 'Application status',
+      note: `${trackingStats.total} tracked`,
+      body: (
+        <div className="pt-2">
+          <div className="flex h-3 w-full overflow-hidden rounded-full bg-stone-100" aria-hidden="true">
+            <div className="bg-amber-400" style={{ width: `${((trackingStats.pending || 0) / appStatusTotal) * 100}%` }} />
+            <div className="bg-sky-500" style={{ width: `${((trackingStats.in_progress || 0) / appStatusTotal) * 100}%` }} />
+            <div className="bg-emerald-500" style={{ width: `${((trackingStats.completed || 0) / appStatusTotal) * 100}%` }} />
+            <div className="bg-rose-500" style={{ width: `${((trackingStats.delayed || 0) / appStatusTotal) * 100}%` }} />
+          </div>
+          <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+            {[
+              ['Pending', trackingStats.pending, 'bg-amber-400'],
+              ['In progress', trackingStats.in_progress, 'bg-sky-500'],
+              ['Completed', trackingStats.completed, 'bg-emerald-500'],
+              ['Delayed', trackingStats.delayed, 'bg-rose-500'],
+            ].map(([label, value, dot]) => (
+              <div key={label} className="flex items-center gap-2">
+                <span className={`h-2 w-2 rounded-full ${dot}`} aria-hidden="true" />
+                <dt className="text-stone-600">{label}</dt>
+                <dd className="ml-auto font-bold text-slate-900">{value || 0}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ),
+    },
+    statusCounts.total > 0 && {
+      key: 'mywork',
+      title: 'My work',
+      note: null,
+      body: (
+        <dl className="grid grid-cols-3 gap-3 pt-2">
+          {[
+            ['Active tokens', statusCounts.total],
+            ['Completed', statusCounts.completed],
+            [`Collected this ${period}`, formatCurrency(performance.totalCollected)],
+          ].map(([label, value]) => (
+            <div key={label}>
+              <dd className="text-2xl font-extrabold tracking-tight text-slate-900">{value}</dd>
+              <dt className="mt-0.5 text-xs text-stone-600">{label}</dt>
+            </div>
+          ))}
+        </dl>
+      ),
+    },
+  ].filter(Boolean);
+
+  const card = 'bg-white border border-stone-200 rounded-[20px]';
+  const pillBtn = 'inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-full text-sm font-semibold transition-colors';
+  const sectionTitle = 'text-[22px] font-extrabold tracking-tight text-slate-900';
+
   return (
-    <div className="min-h-screen bg-slate-50 sd-root">
+    <div className="min-h-screen bg-stone-50 text-slate-900 sd-root">
       <style>{`.sd-root button:focus-visible,.sd-root a:focus-visible,.sd-root select:focus-visible,.sd-root input:focus-visible,.sd-root [tabindex]:focus-visible{outline:3px solid #3b5d8f;outline-offset:2px}`}</style>
       <a href="#sd-main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:bg-white focus:text-navy-800 focus:px-4 focus:py-2 focus:rounded-xl focus:font-semibold focus:shadow-lg">
         Skip to main content
       </a>
 
-      {/* ===== DARK BLUE WELCOME BANNER ===== */}
-      <div className="bg-gradient-to-r from-navy-800 via-navy-700 to-navy-800 text-white px-6 py-6 rounded-t-2xl">
-        <div className="w-full">
-          <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-6">
-            <div className="flex-1">
-              <div className="flex items-start gap-4 mb-3">
-                <div className="w-14 h-14 rounded-full bg-white/20 flex items-center justify-center text-2xl font-bold flex-shrink-0 overflow-hidden shadow-sm">
-                  {staffPhotoUrl && !imageError ? (
-                    <img 
-                      src={staffPhotoUrl} 
-                      alt="Profile" 
-                      className="w-full h-full object-cover"
-                      onError={() => setImageError(true)} 
+      {/* Quick service, always within reach */}
+      <button
+        onClick={() => setShowQuickService(true)}
+        aria-label="Quick service"
+        title="Quick service"
+        className="fixed bottom-8 right-8 bg-navy-700 text-white p-4 rounded-full shadow-lg hover:bg-navy-800 transition-all z-20"
+      >
+        <FiPlus className="h-6 w-6" />
+      </button>
+
+      <div className="mx-auto w-full max-w-[1800px] px-4 sm:px-8 2xl:px-12 pt-6 pb-28 flex flex-col gap-10">
+
+        {/* ===== TOP BAR: title, period, refresh ===== */}
+        <nav aria-label="Dashboard controls" className="flex flex-wrap items-center gap-3 pb-5 border-b border-stone-200">
+          <div className="mr-auto">
+            <h1 className="text-xs font-bold uppercase tracking-[0.12em] text-navy-700">Service Dashboard</h1>
+            <p className="text-sm text-stone-600 mt-0.5">Manage tokens, track services, and view performance</p>
+          </div>
+          <div className="relative">
+            <div role="group" aria-label="Performance period" className="flex flex-wrap gap-1">
+              {[['today', 'Today'], ['week', 'Week'], ['month', 'Month'], ['quarter', 'Quarter'], ['year', 'Year']].map(([key, label]) => (
+                <button
+                  key={key}
+                  aria-pressed={period === key}
+                  onClick={() => { setPeriod(key); setShowDatePicker(false); }}
+                  className={`min-h-[36px] px-3 rounded-full text-sm font-semibold transition-colors ${period === key ? 'bg-slate-900 text-white' : 'text-stone-600 hover:bg-stone-200'}`}
+                >
+                  {label}
+                </button>
+              ))}
+              <button
+                aria-pressed={period === 'custom'}
+                aria-expanded={showDatePicker}
+                onClick={() => setShowDatePicker(!showDatePicker)}
+                className={`min-h-[36px] px-3 rounded-full text-sm font-semibold transition-colors inline-flex items-center gap-1.5 ${period === 'custom' ? 'bg-slate-900 text-white' : 'text-stone-600 hover:bg-stone-200'}`}
+              >
+                <FiCalendar className="h-3.5 w-3.5" aria-hidden="true" /> Custom
+              </button>
+            </div>
+            <AnimatePresence>
+              {showDatePicker && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setShowDatePicker(false)} />
+                  <motion.div
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 8 }}
+                    className="absolute top-full mt-2 right-0 bg-white border border-stone-200 rounded-2xl shadow-lg z-50 w-64 p-3 space-y-2"
+                  >
+                    <p className="text-xs font-semibold text-stone-600">Custom range</p>
+                    <input
+                      type="date"
+                      value={customDateRange.from}
+                      onChange={(e) => setCustomDateRange(prev => ({ ...prev, from: e.target.value }))}
+                      className="w-full px-3 py-2 border border-stone-300 rounded-xl text-sm"
+                      placeholder="From Date"
+                      aria-label="From date"
                     />
+                    <input
+                      type="date"
+                      value={customDateRange.to}
+                      onChange={(e) => setCustomDateRange(prev => ({ ...prev, to: e.target.value }))}
+                      className="w-full px-3 py-2 border border-stone-300 rounded-xl text-sm"
+                      placeholder="To Date"
+                      aria-label="To date"
+                    />
+                    <button
+                      onClick={() => { setPeriod('custom'); setShowDatePicker(false); }}
+                      className="w-full px-3 py-2 bg-navy-700 text-white rounded-xl text-sm font-semibold hover:bg-navy-800"
+                    >
+                      Apply
+                    </button>
+                  </motion.div>
+                </>
+              )}
+            </AnimatePresence>
+          </div>
+          <span className="hidden md:inline text-xs text-stone-600">Updated {lastUpdated.toLocaleTimeString()}</span>
+          <button
+            onClick={refreshTokens}
+            className="min-h-[36px] w-9 inline-flex items-center justify-center rounded-full border border-stone-300 bg-white hover:bg-stone-100 transition-colors"
+            title="Refresh"
+            aria-label="Refresh tokens"
+          >
+            <FiRefreshCw className="h-4 w-4 text-stone-600" />
+          </button>
+        </nav>
+
+        <main id="sd-main" className="flex flex-col gap-10">
+
+          {/* ===== HERO: greeting, summary, quick actions + punch / clock / wallets ===== */}
+          <section className="flex flex-col lg:flex-row lg:items-start gap-8">
+            <div className="flex-1 min-w-0">
+              <div className="flex flex-wrap items-center gap-3 mb-5">
+                <div className="w-14 h-14 rounded-full bg-navy-100 text-navy-700 flex items-center justify-center text-lg font-extrabold overflow-hidden shrink-0">
+                  {staffPhotoUrl && !imageError ? (
+                    <img src={staffPhotoUrl} alt="Profile" className="w-full h-full object-cover" onError={() => setImageError(true)} />
                   ) : (
                     staffInitials
                   )}
                 </div>
-                <div>
-                  <h2 className="text-2xl font-bold">
-                    {getGreeting()}, {staffName}!
-                  </h2>
-                  <p className="text-white/80 text-lg mt-0.5">
-                    Welcome back to your workspace.
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-4 text-sm text-white/90 mt-2 mb-6">
-                <div className="flex items-center gap-2">
-                  <span className="h-2 w-2 bg-emerald-400 rounded-full"></span>
-                  <span>Online</span>
-                </div>
-                <button
-                  onClick={() => navigate('/dashboard/my-profile')}
-                  className="underline hover:text-white/80"
-                >
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 text-emerald-700 px-3 py-1 text-xs font-semibold">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" /> Online
+                </span>
+                <button onClick={() => navigate('/dashboard/my-profile')} className="text-sm font-semibold text-navy-700 hover:underline min-h-[36px]">
                   View Profile
                 </button>
               </div>
-              {bannerSlot}
-              <BannerCarousel slides={bannerSlides} />
-            </div>
-            <div className="flex flex-col gap-4 md:items-end md:text-right">
-              <div>
-                <p className="text-3xl font-light tracking-tight">{formatCurrentTime(currentTime)}</p>
-                <p className="text-white/80 text-sm mt-1">{formatCurrentDate(currentTime)}</p>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <h2 className="text-4xl sm:text-5xl font-extrabold tracking-tight leading-[1.05] text-slate-900">
+                  {getGreeting()}, {staffName}!
+                </h2>
+                <MyCrowns />
               </div>
-              {/* The staff member's own wallets (only when some are assigned to them) */}
-              {myWallets.length === 1 && (
-                <div className="inline-flex items-center gap-3 self-start md:self-end rounded-xl bg-white/10 ring-1 ring-white/20 px-4 py-3 text-left">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/15">
-                    <FiBriefcase className="h-4 w-4" aria-hidden="true" />
-                  </span>
-                  <span className="flex flex-col">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-white/70">My wallet · {myWallets[0].name}</span>
-                    <span className="text-xl font-bold leading-tight">{formatCurrency(myWallets[0].balance)}</span>
-                  </span>
-                </div>
-              )}
-              {myWallets.length > 1 && (
-                <div className="flex flex-col gap-2 self-start md:self-end min-w-[240px] rounded-xl bg-white/10 ring-1 ring-white/20 px-4 py-3 text-left">
-                  <div className="flex items-center gap-3">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/15">
-                      <FiBriefcase className="h-4 w-4" aria-hidden="true" />
-                    </span>
-                    <span className="flex flex-col">
-                      <span className="text-xs font-semibold uppercase tracking-wider text-white/70">My wallets · {myWallets.length}</span>
-                      <span className="text-xl font-bold leading-tight">{formatCurrency(myWalletsTotal)}</span>
-                    </span>
-                  </div>
-                  <ul className="flex flex-col gap-1 border-t border-white/15 pt-2 text-sm">
-                    {myWallets.map(w => (
-                      <li key={w.id} className="flex items-center justify-between gap-4">
-                        <span className="text-white/80 truncate">{w.name}</span>
-                        <span className="font-semibold">{formatCurrency(w.balance)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </div>
-          </div>
-          <div className="mt-5 pt-5 border-t border-white/20 text-sm text-white/70 italic">
-            ✨ New: your Supervisor can now fix wrong charges and payments for you. 🐛 More bug fixes for smoother work. Stay sharp, team! ⚡
-          </div>
-        </div>
-      </div>
-
-      {/* ===== BIRTHDAY: MY OWN ===== */}
-      <AnimatePresence>
-        {myBirthday && !hideMyBirthday && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            className="relative overflow-hidden bg-gradient-to-r from-navy-700 to-navy-500 border-l-4 border-amber-400 text-white"
-          >
-            {/* floating emojis */}
-            {['🎉', '🎈', '🎂', '✨', '🎁', '🎊'].map((e, i) => (
-              <motion.span
-                key={i}
-                className="absolute text-2xl select-none pointer-events-none"
-                style={{ left: `${8 + i * 16}%`, bottom: '-10px' }}
-                animate={{ y: [-10, -90], opacity: [0, 1, 0] }}
-                transition={{ duration: 3 + (i % 3), repeat: Infinity, delay: i * 0.6 }}
-              >
-                {e}
-              </motion.span>
-            ))}
-
-            <div className="relative w-full px-6 py-5 flex items-center justify-between gap-4">
-              <div className="flex items-center gap-4">
-                <div className="text-5xl">🎂</div>
-                <div>
-                  <h3 className="text-xl font-bold">Happy Birthday, {myBirthday.name}! 🎉</h3>
-                  <p className="text-white/90 text-sm mt-0.5">
-                    Wishing you a wonderful year ahead from the whole team. Thank you for everything you do!
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={dismissMyBirthday}
-                className="p-2 rounded-full bg-white/20 hover:bg-white/30 shrink-0"
-                title="Dismiss"
-                aria-label="Dismiss birthday message"
-              >
-                <FiXCircle className="h-5 w-5" />
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* ===== BIRTHDAY: COLLEAGUES ===== */}
-      {colleagueBirthdays.length > 0 && (
-        <div className="bg-rose-50 border-l-4 border-rose-500">
-          <div className="w-full px-6 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="flex -space-x-2 shrink-0">
-                {colleagueBirthdays.slice(0, 3).map(b => (
-                  toPhotoUrl(b.photo) ? (
-                    <img key={b.id} src={toPhotoUrl(b.photo)} alt={b.name}
-                        className="w-9 h-9 rounded-full border-2 border-white object-cover" />
-                  ) : (
-                    <div key={b.id} className="w-9 h-9 rounded-full border-2 border-white bg-rose-200 text-rose-800 flex items-center justify-center text-xs font-bold">
-                      {b.name?.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()}
-                    </div>
-                  )
-                ))}
-              </div>
-              <p className="text-sm text-rose-900">
-                🎂 Today is{' '}
-                <span className="font-bold">
-                  {colleagueBirthdays.map(b => b.name).join(', ').replace(/, ([^,]*)$/, ' & $1')}
-                </span>
-                's birthday! Don't forget to wish them 🎉
+              <p className="mt-4 text-lg leading-relaxed text-stone-600 max-w-2xl">
+                You have <b className="text-slate-900">{statusCounts.total} active token{statusCounts.total === 1 ? '' : 's'}</b>
+                {' '}and <b className="text-slate-900">{myTasks.length} task{myTasks.length === 1 ? '' : 's'}</b>
+                {overdueTasks.length > 0 && <> ({overdueTasks.length} overdue)</>}
+                {performance.dailyTarget > 0 && (dailyGoalMet
+                  ? <>, and you've <b className="text-emerald-700">met today's goal</b></>
+                  : <>, and you're <b className="text-slate-900">{formatCurrency(goalLeft)} away</b> from today's goal</>)}
+                .
               </p>
-            </div>
-            {colleagueBirthdays.length === 1 ? (
-              <button
-                onClick={() => handleSendWishes(colleagueBirthdays[0])}
-                disabled={!!openingChatFor}
-                className="px-4 py-2 bg-rose-600 text-white text-sm font-bold rounded-xl hover:bg-rose-700 shadow-sm shrink-0 disabled:opacity-60"
-              >
-                {openingChatFor ? 'Opening…' : 'Send Wishes'}
-              </button>
-            ) : (
-              <div className="flex flex-wrap gap-2 shrink-0">
-                {colleagueBirthdays.map(b => (
-                  <button
-                    key={b.id}
-                    onClick={() => handleSendWishes(b)}
-                    disabled={!!openingChatFor}
-                    className="px-3 py-1.5 bg-rose-600 text-white text-xs font-bold rounded-xl hover:bg-rose-700 shadow-sm disabled:opacity-60"
-                  >
-                    {openingChatFor === b.id ? 'Opening…' : `Wish ${(b.name || '').split(' ')[0]}`}
-                  </button>
-                ))}
+              <ReportReadyBanner />
+              {bannerSlot && (
+                <div className="mt-5 rounded-2xl bg-navy-800 text-white px-3 pt-3 [&>*]:mb-3">
+                  {bannerSlot}
+                </div>
+              )}
+              <div className="flex flex-wrap gap-2.5 mt-6">
+                <button onClick={() => navigate('/dashboard/staff/token')} className={`${pillBtn} bg-navy-700 text-white hover:bg-navy-800`}>
+                  <FiPlus className="h-4 w-4" aria-hidden="true" /> New Token
+                </button>
+                <button onClick={() => setShowQuickService(true)} className={`${pillBtn} bg-white border border-stone-300 text-slate-900 hover:bg-stone-100`}>
+                  Quick Service
+                </button>
+                <button onClick={() => navigate('/dashboard/staff/performance')} className={`${pillBtn} bg-white border border-stone-300 text-slate-900 hover:bg-stone-100`}>
+                  View Reports
+                </button>
               </div>
-            )}
-          </div>
-        </div>
-      )}
+            </div>
 
-      {/* ===== NEW: SMART ATTENDANCE BANNER ===== */}
-      <AnimatePresence>
-        {!loading && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            role="status"
-            className={`border-l-4 shadow-sm ${
-              !todayAttendance || !todayAttendance.punch_in 
-                ? 'bg-rose-50 border-rose-500' 
-                : (!todayAttendance.punch_out 
-                    ? 'bg-emerald-50 border-emerald-500' 
-                    : 'bg-amber-50 border-amber-500')
-            }`}
-          >
-            <div className="w-full px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                {!todayAttendance || !todayAttendance.punch_in ? (
-                  <>
-                    <div className="p-2 bg-rose-100 rounded-full">
-                      <FiAlertCircle className="h-5 w-5 text-rose-600" />
-                    </div>
-                    <div>
-                      <h3 className="text-sm font-bold text-rose-900">You haven't punched in yet!</h3>
+            <div className={`${card} w-full lg:w-[340px] 2xl:w-[380px] shrink-0 p-5 flex flex-col gap-4`}>
+              <div className="flex items-baseline justify-between gap-3">
+                <p className="text-2xl font-extrabold tracking-tight text-slate-900">{formatCurrentTime(currentTime)}</p>
+                <p className="text-xs text-stone-600 text-right">{formatCurrentDate(currentTime)}</p>
+              </div>
+
+              <div
+                role="status"
+                className={`rounded-2xl p-3.5 border flex items-center gap-3 ${notPunchedIn ? 'bg-rose-50 border-rose-200' : punchedIn ? 'bg-emerald-50 border-emerald-200' : 'bg-amber-50 border-amber-200'}`}
+              >
+                <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${notPunchedIn ? 'bg-rose-500' : punchedIn ? 'bg-emerald-500' : 'bg-amber-500'}`} aria-hidden="true" />
+                <div className="flex-1 min-w-0">
+                  {notPunchedIn ? (
+                    <>
+                      <p className="text-sm font-bold text-rose-900">You haven't punched in yet!</p>
                       <p className="text-xs text-rose-700 mt-0.5">Please punch in to start tracking your hours for today.</p>
-                    </div>
-                  </>
-                ) : !todayAttendance.punch_out ? (
-                  <>
-                    <div className="p-2 bg-emerald-100 rounded-full">
-                      <FiCheckCircle className="h-5 w-5 text-emerald-700" />
-                    </div>
-                    <div>
-                      <h3 className="text-sm font-bold text-emerald-900">You are punched in</h3>
-                      <p className="text-xs text-emerald-700 mt-0.5">
-                        Since {new Date(`1970-01-01T${todayAttendance.punch_in}`).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
-                      </p>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="p-2 bg-amber-100 rounded-full">
-                      <FiClock className="h-5 w-5 text-amber-700" />
-                    </div>
-                    <div>
-                      <h3 className="text-sm font-bold text-amber-900">You are currently punched out</h3>
-                      <p className="text-xs text-amber-700 mt-0.5">
-                        Punched out at {new Date(`1970-01-01T${todayAttendance.punch_out}`).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}. Remember to punch back in!
-                      </p>
-                    </div>
-                  </>
-                )}
+                    </>
+                  ) : punchedIn ? (
+                    <>
+                      <p className="text-sm font-bold text-emerald-900">You are punched in</p>
+                      <p className="text-xs text-emerald-700 mt-0.5">Since {formatPunchTime(todayAttendance.punch_in)}</p>
+                    </>
+                  ) : (
+                    <>
+                      <p className="text-sm font-bold text-amber-900">You are currently punched out</p>
+                      <p className="text-xs text-amber-700 mt-0.5">Punched out at {formatPunchTime(todayAttendance.punch_out)}. Remember to punch back in!</p>
+                    </>
+                  )}
+                </div>
               </div>
               <button
                 onClick={handleQuickPunch}
                 disabled={attendanceLoading}
-                className={`px-6 py-2 rounded-xl text-sm font-bold text-white shadow-sm transition-all disabled:opacity-50 flex items-center justify-center min-w-[140px] ${
-                  !todayAttendance || !todayAttendance.punch_in 
-                    ? 'bg-rose-600 hover:bg-rose-700' 
-                    : (!todayAttendance.punch_out 
-                        ? 'bg-navy-700 hover:bg-navy-800' 
-                        : 'bg-amber-600 hover:bg-amber-700')
-                }`}
+                className={`${pillBtn} w-full text-white disabled:opacity-50 ${notPunchedIn ? 'bg-rose-600 hover:bg-rose-700' : punchedIn ? 'bg-navy-700 hover:bg-navy-800' : 'bg-amber-600 hover:bg-amber-700'}`}
               >
-                {attendanceLoading ? 'Processing...' : (!todayAttendance || !todayAttendance.punch_in ? 'Punch In Now' : (!todayAttendance.punch_out ? 'Punch Out' : 'Punch Back In'))}
+                {attendanceLoading ? 'Processing...' : notPunchedIn ? 'Punch In Now' : punchedIn ? 'Punch Out' : 'Punch Back In'}
               </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-      {/* ========================================= */}
-      
-      {/* Original Header */}
-      <div className="bg-white border-b border-slate-200 sticky top-0 z-10 shadow-sm">
-        <div className="px-6 py-6">
-          <div className="flex items-center justify-between flex-wrap gap-4">
-            <div className="flex items-center space-x-3">
-              <div className="w-12 h-12 bg-gradient-to-br from-navy-500 to-navy-700 rounded-xl flex items-center justify-center shadow-lg">
-                <FiTrendingUp className="text-white h-6 w-6" />
-              </div>
-              <div>
-                <h1 className="font-bold text-slate-900 text-2xl">Service Dashboard</h1>
-                <p className="text-slate-600 text-sm">Manage tokens, track services, and view performance</p>
-              </div>
-            </div>
-            <div className="flex items-center space-x-3">
-              {/* Period Selector */}
-              <div className="relative">
-                <button
-                  onClick={() => setShowDatePicker(!showDatePicker)}
-                  className="flex items-center space-x-2 px-4 py-2 border border-slate-300 rounded-xl hover:bg-slate-50 transition-colors"
-                >
-                  <FiCalendar className="h-4 w-4 text-slate-500" />
-                  <span className="text-sm">
-                    {period === 'today' && 'Today'}
-                    {period === 'week' && 'This Week'}
-                    {period === 'month' && 'This Month'}
-                    {period === 'quarter' && 'This Quarter'}
-                    {period === 'year' && 'This Year'}
-                    {period === 'custom' && 'Custom Range'}
-                  </span>
-                  <FiChevronRight className="h-4 w-4 text-slate-500 transform rotate-90" />
-                </button>
-                
-                <AnimatePresence>
-                  {showDatePicker && (
-                    <>
-                      <div className="fixed inset-0 z-40" onClick={() => setShowDatePicker(false)} />
-                      <motion.div
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: 10 }}
-                        className="absolute top-full mt-2 right-0 bg-white border border-slate-200 rounded-xl shadow-lg z-50 w-64"
-                      >
-                        <div className="p-3">
-                          <button
-                            onClick={() => { setPeriod('today'); setShowDatePicker(false); }}
-                            className={`w-full text-left px-3 py-2 rounded-xl text-sm ${period === 'today' ? 'bg-slate-100 text-navy-700' : 'hover:bg-slate-50'}`}
-                          >
-                            Today
-                          </button>
-                          <button
-                            onClick={() => { setPeriod('week'); setShowDatePicker(false); }}
-                            className={`w-full text-left px-3 py-2 rounded-xl text-sm ${period === 'week' ? 'bg-slate-100 text-navy-700' : 'hover:bg-slate-50'}`}
-                          >
-                            This Week
-                          </button>
-                          <button
-                            onClick={() => { setPeriod('month'); setShowDatePicker(false); }}
-                            className={`w-full text-left px-3 py-2 rounded-xl text-sm ${period === 'month' ? 'bg-slate-100 text-navy-700' : 'hover:bg-slate-50'}`}
-                          >
-                            This Month
-                          </button>
-                          <button
-                            onClick={() => { setPeriod('quarter'); setShowDatePicker(false); }}
-                            className={`w-full text-left px-3 py-2 rounded-xl text-sm ${period === 'quarter' ? 'bg-slate-100 text-navy-700' : 'hover:bg-slate-50'}`}
-                          >
-                            This Quarter
-                          </button>
-                          <button
-                            onClick={() => { setPeriod('year'); setShowDatePicker(false); }}
-                            className={`w-full text-left px-3 py-2 rounded-xl text-sm ${period === 'year' ? 'bg-slate-100 text-navy-700' : 'hover:bg-slate-50'}`}
-                          >
-                            This Year
-                          </button>
-                          <div className="border-t border-slate-200 my-2"></div>
-                          <div className="space-y-2">
-                            <input
-                              type="date"
-                              value={customDateRange.from}
-                              onChange={(e) => setCustomDateRange(prev => ({ ...prev, from: e.target.value }))}
-                              className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
-                              placeholder="From Date"
-                              aria-label="From date"
-                            />
-                            <input
-                              type="date"
-                              value={customDateRange.to}
-                              onChange={(e) => setCustomDateRange(prev => ({ ...prev, to: e.target.value }))}
-                              className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
-                              placeholder="To Date"
-                              aria-label="To date"
-                            />
-                            <button
-                              onClick={() => { setPeriod('custom'); setShowDatePicker(false); }}
-                              className="w-full px-3 py-2 bg-navy-700 text-white rounded-xl text-sm hover:bg-navy-800"
-                            >
-                              Apply
-                            </button>
-                          </div>
-                        </div>
-                      </motion.div>
-                    </>
+
+              {myWallets.length > 0 && (
+                <div className="border-t border-stone-200 pt-4">
+                  <p className="text-xs text-stone-600 flex items-center gap-1.5">
+                    <FiBriefcase className="h-3.5 w-3.5" aria-hidden="true" />
+                    {myWallets.length === 1 ? `My wallet · ${myWallets[0].name}` : `My wallets · ${myWallets.length}`}
+                  </p>
+                  <p className="text-2xl font-extrabold tracking-tight text-slate-900 mt-1">
+                    {formatCurrency(myWallets.length === 1 ? myWallets[0].balance : myWalletsTotal)}
+                  </p>
+                  {myWallets.length > 1 && (
+                    <ul className="mt-2 space-y-1 text-sm">
+                      {myWallets.map(w => (
+                        <li key={w.id} className="flex items-center justify-between gap-4">
+                          <span className="text-stone-600 truncate">{w.name}</span>
+                          <span className="font-semibold text-slate-900">{formatCurrency(w.balance)}</span>
+                        </li>
+                      ))}
+                    </ul>
                   )}
-                </AnimatePresence>
-              </div>
-              
-              <span className="hidden md:inline text-xs text-slate-500">Last updated: {lastUpdated.toLocaleTimeString()}</span>
-              <button
-                onClick={refreshTokens}
-                className="p-2 bg-slate-100 rounded-xl hover:bg-slate-200 transition-colors"
-                title="Refresh"
-                aria-label="Refresh tokens"
-              >
-                <FiRefreshCw className="h-4 w-4 text-slate-600" />
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <main id="sd-main" className="p-6 pb-24">
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }} className="w-full">
-          
-              {/* Stats Toggle Header */}
-              <div className="flex items-center justify-between mb-4 mt-2">
-                <h2 className="text-lg font-bold text-slate-900">Today at a glance</h2>
-                <div className="bg-slate-100 p-1 rounded-xl inline-flex">
-                  <button aria-pressed={statView === 'applications'} onClick={() => setStatView('applications')} className={`px-4 py-2 min-h-[40px] text-sm font-bold rounded-lg transition-all ${statView === 'applications' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>Applications</button>
-                  <button aria-pressed={statView === 'tokens'} onClick={() => setStatView('tokens')} className={`px-4 py-2 min-h-[40px] text-sm font-bold rounded-lg transition-all ${statView === 'tokens' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>Walk-in Tokens</button>
                 </div>
-              </div>
+              )}
+            </div>
+          </section>
 
-              {/* Stats Row */}
-              <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3 mb-6">
-                {statView === 'applications' ? (
-                  <>
-                    <StatCard title="Total Apps" value={trackingStats.total || 0} icon={FiTarget} color="bg-slate-600" />
-                    <StatCard title="Pending" value={trackingStats.pending || 0} icon={FiClock} color="bg-amber-500" />
-                    <StatCard title="In Progress" value={trackingStats.in_progress || 0} icon={FiPlayCircle} color="bg-navy-500" />
-                    <StatCard title="Completed" value={trackingStats.completed || 0} icon={FiCheckCircle} color="bg-emerald-500" />
-                    <StatCard title="Delayed" value={trackingStats.delayed || 0} icon={FiAlertCircle} color="bg-rose-500" />
-                  </>
+          {/* ===== ANNOUNCEMENT ===== */}
+          <p className="-mt-4 rounded-2xl bg-stone-100 px-5 py-3 text-sm text-stone-700">
+            ✨ New: your Supervisor can now fix wrong charges and payments for you. 🐛 More bug fixes for smoother work. Stay sharp, team! ⚡
+          </p>
+
+          {/* ===== BIRTHDAY: MY OWN ===== */}
+          <AnimatePresence>
+            {myBirthday && !hideMyBirthday && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                className="-mt-4 relative overflow-hidden rounded-2xl bg-amber-50 border border-amber-200"
+              >
+                {['🎉', '🎈', '🎂', '✨', '🎁', '🎊'].map((e, i) => (
+                  <motion.span
+                    key={i}
+                    className="absolute text-2xl select-none pointer-events-none"
+                    style={{ left: `${8 + i * 16}%`, bottom: '-10px' }}
+                    animate={{ y: [-10, -90], opacity: [0, 1, 0] }}
+                    transition={{ duration: 3 + (i % 3), repeat: Infinity, delay: i * 0.6 }}
+                    aria-hidden="true"
+                  >
+                    {e}
+                  </motion.span>
+                ))}
+                <div className="relative px-5 py-4 flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-4">
+                    <div className="text-4xl" aria-hidden="true">🎂</div>
+                    <div>
+                      <h3 className="text-lg font-bold text-amber-900">Happy Birthday, {myBirthday.name}! 🎉</h3>
+                      <p className="text-amber-800 text-sm mt-0.5">
+                        Wishing you a wonderful year ahead from the whole team. Thank you for everything you do!
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={dismissMyBirthday}
+                    className="p-2 rounded-full text-amber-800 hover:bg-amber-100 shrink-0"
+                    title="Dismiss"
+                    aria-label="Dismiss birthday message"
+                  >
+                    <FiXCircle className="h-5 w-5" />
+                  </button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* ===== BIRTHDAY: COLLEAGUES ===== */}
+          {colleagueBirthdays.length > 0 && (
+            <div className="-mt-4 rounded-2xl bg-orange-50 border border-orange-200 px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="flex -space-x-2 shrink-0">
+                  {colleagueBirthdays.slice(0, 3).map(b => (
+                    toPhotoUrl(b.photo) ? (
+                      <img key={b.id} src={toPhotoUrl(b.photo)} alt={b.name} className="w-9 h-9 rounded-full border-2 border-white object-cover" />
+                    ) : (
+                      <div key={b.id} className="w-9 h-9 rounded-full border-2 border-white bg-orange-100 text-orange-800 flex items-center justify-center text-xs font-bold">
+                        {b.name?.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()}
+                      </div>
+                    )
+                  ))}
+                </div>
+                <p className="text-sm text-orange-900">
+                  🎂 Today is{' '}
+                  <span className="font-bold">
+                    {colleagueBirthdays.map(b => b.name).join(', ').replace(/, ([^,]*)$/, ' & $1')}
+                  </span>
+                  's birthday! Don't forget to wish them 🎉
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2 shrink-0">
+                {colleagueBirthdays.length === 1 ? (
+                  <button
+                    onClick={() => handleSendWishes(colleagueBirthdays[0])}
+                    disabled={!!openingChatFor}
+                    className="min-h-[38px] px-4 rounded-full bg-white border border-orange-200 text-orange-900 text-sm font-semibold hover:bg-orange-100 disabled:opacity-60"
+                  >
+                    {openingChatFor ? 'Opening…' : 'Send Wishes'}
+                  </button>
+                ) : (
+                  colleagueBirthdays.map(b => (
+                    <button
+                      key={b.id}
+                      onClick={() => handleSendWishes(b)}
+                      disabled={!!openingChatFor}
+                      className="min-h-[38px] px-4 rounded-full bg-white border border-orange-200 text-orange-900 text-sm font-semibold hover:bg-orange-100 disabled:opacity-60"
+                    >
+                      {openingChatFor === b.id ? 'Opening…' : `Wish ${(b.name || '').split(' ')[0]}`}
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* ===== TODAY AT A GLANCE ===== */}
+          <section aria-labelledby="sd-glance">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <h2 id="sd-glance" className={sectionTitle}>Today at a glance</h2>
+              <div role="group" aria-label="Stat view" className="flex rounded-full bg-stone-200 p-1">
+                <button aria-pressed={statView === 'applications'} onClick={() => setStatView('applications')} className={`min-h-[36px] px-4 rounded-full text-sm font-bold transition-all ${statView === 'applications' ? 'bg-white text-navy-700 shadow-sm' : 'text-stone-600 hover:text-slate-900'}`}>Applications</button>
+                <button aria-pressed={statView === 'tokens'} onClick={() => setStatView('tokens')} className={`min-h-[36px] px-4 rounded-full text-sm font-bold transition-all ${statView === 'tokens' ? 'bg-white text-navy-700 shadow-sm' : 'text-stone-600 hover:text-slate-900'}`}>Walk-in Tokens</button>
+              </div>
+            </div>
+            <dl className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 border-y border-stone-200">
+              {glanceStats.map(s => (
+                <div key={s.label} className="py-5 pr-4">
+                  <dd className={`text-4xl sm:text-[44px] font-extrabold tracking-tight leading-none ${s.tone}`}>{s.value}</dd>
+                  <dt className="text-sm text-stone-600 mt-2">{s.label}</dt>
+                </div>
+              ))}
+            </dl>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-5">
+              <button
+                onClick={scrollToPerf}
+                aria-label="Performance score. Press to jump to performance details"
+                className={`${card} p-5 text-left hover:border-navy-200 transition-colors`}
+              >
+                <p className="text-sm text-stone-600 flex items-center gap-1.5"><FiAward className="h-4 w-4 text-navy-700" aria-hidden="true" /> Performance score</p>
+                {performanceLoading ? (
+                  <div className="h-16 mt-2 bg-stone-200 animate-pulse rounded-xl" />
                 ) : (
                   <>
-                    <StatCard title="Total Tokens" value={statusCounts.total} icon={FiUsers} color="bg-slate-600" />
-                    <StatCard title="Pending" value={statusCounts.pending} icon={FiClock} color="bg-amber-500" />
-                    <StatCard title="In Progress" value={statusCounts.inProgress} icon={FiPlayCircle} color="bg-navy-500" />
-                    <StatCard title="Completed" value={statusCounts.completed} icon={FiCheckCircle} color="bg-emerald-500" />
-                    <StatCard title="Campaign" value={statusCounts.campaign} icon={FiAward} color="bg-navy-500" />
+                    <p className="mt-1 text-3xl font-extrabold tracking-tight text-slate-900">
+                      {performance.incentiveScore}%{' '}
+                      <span className="align-middle inline-flex rounded-full bg-navy-50 text-navy-700 px-2.5 py-0.5 text-xs font-semibold">{scoreLabel}</span>
+                    </p>
+                    <div className="mt-3 h-1.5 w-full rounded-full bg-stone-100 overflow-hidden">
+                      <div className={`h-full rounded-full ${scoreColor}`} style={{ width: `${Math.min(performance.incentiveScore, 100)}%` }} />
+                    </div>
+                    <p className="text-xs text-stone-600 mt-2">Score based on collection rate (50%), revenue efficiency (30%), and consistency (20%)</p>
                   </>
+                )}
+              </button>
+
+              <div className={`${card} p-5`}>
+                <p className="text-sm text-stone-600 flex items-center gap-1.5"><FiCheckSquare className="h-4 w-4 text-navy-700" aria-hidden="true" /> Pending tasks</p>
+                <p className="mt-1 text-3xl font-extrabold tracking-tight text-slate-900">
+                  {myTasks.length}{' '}
+                  {overdueTasks.length > 0 && <span className="align-middle inline-flex rounded-full bg-rose-50 text-rose-700 px-2.5 py-0.5 text-xs font-semibold">{overdueTasks.length} overdue</span>}
+                </p>
+                {nextTask ? (
+                  <p className="text-sm text-stone-600 mt-3 truncate" title={nextTask.title}>Next: {nextTask.title}{nextTask.due_date && ` · due ${formatDate(nextTask.due_date)}`}</p>
+                ) : (
+                  <p className="text-sm text-emerald-700 mt-3">All clear</p>
                 )}
               </div>
 
-              {/* ===== STEP 2: GLANCE STRIP ===== */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-
-                {/* Score */}
-                <div
-                  onClick={scrollToPerf}
-                  role="button"
-                  tabIndex={0}
-                  aria-label="Performance score. Press to jump to performance details"
-                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); scrollToPerf(); } }}
-                  className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm cursor-pointer hover:border-navy-500 transition-colors"
-                >
-                  <p className="text-xs font-semibold text-slate-600 flex items-center mb-3">
-                    <FiAward className="h-3.5 w-3.5 mr-1.5 text-navy-700" />
-                    Performance score
-                  </p>
-                  {performanceLoading ? (
-                    <div className="h-14 bg-slate-200 animate-pulse rounded" />
-                  ) : (
-                    <>
-                      <p className="text-2xl font-black text-slate-900">{performance.incentiveScore}%</p>
-                      <p className="text-xs text-slate-500 mb-2">{scoreLabel}</p>
-                      <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
-                        <div className={`h-full rounded-full ${scoreColor}`} style={{ width: `${Math.min(performance.incentiveScore, 100)}%` }} />
-                      </div>
-                      <p className="text-xs text-slate-500 mt-2">Score based on collection rate (50%), revenue efficiency (30%), and consistency (20%)</p>
-                    </>
-                  )}
-                </div>
-
-                {/* Tasks */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
-                  <p className="text-xs font-semibold text-slate-600 flex items-center mb-3">
-                    <FiCheckSquare className="h-3.5 w-3.5 mr-1.5 text-navy-700" />
-                    Pending tasks
-                  </p>
-                  <p className="text-2xl font-black text-slate-900">{myTasks.length}</p>
-                  {overdueTasks.length > 0 ? (
-                    <p className="text-xs font-bold text-rose-600 mt-1">{overdueTasks.length} overdue</p>
-                  ) : nextTask ? (
-                    <p className="text-xs text-slate-500 mt-1 truncate" title={nextTask.title}>
-                      Next: {nextTask.title}
-                    </p>
-                  ) : (
-                    <p className="text-xs text-emerald-700 mt-1">All clear</p>
-                  )}
-                </div>
-
-                {/* Next event */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
-                  <p className="text-xs font-semibold text-slate-600 flex items-center mb-3">
-                    <FiCalendar className="h-3.5 w-3.5 mr-1.5 text-navy-700" />
-                    Next event
-                  </p>
-                  {nextEvent ? (
-                    <>
-                      <p className="text-sm font-bold text-slate-900 line-clamp-2" title={nextEvent.title}>{nextEvent.title}</p>
-                      <p className="text-xs text-slate-500 mt-1">{getEventDayLabel(nextEvent.date || nextEvent.start_datetime)}</p>
-                    </>
-                  ) : (
-                    <p className="text-xs text-slate-500">Nothing upcoming</p>
-                  )}
-                </div>
+              <div className={`${card} p-5`}>
+                <p className="text-sm text-stone-600 flex items-center gap-1.5"><FiCalendar className="h-4 w-4 text-navy-700" aria-hidden="true" /> Next event</p>
+                {nextEvent ? (
+                  <>
+                    <p className="mt-2 text-lg font-bold text-slate-900 line-clamp-2" title={nextEvent.title}>{nextEvent.title}</p>
+                    <p className="text-sm text-stone-600 mt-1">{getEventDayLabel(nextEvent.date || nextEvent.start_datetime)}</p>
+                  </>
+                ) : (
+                  <p className="mt-2 text-sm text-stone-600">Nothing upcoming</p>
+                )}
               </div>
+            </div>
+          </section>
 
-          {/* ===== LAYOUT F: MAIN WORK AREA + MY DAY PANEL ===== */}
-          <div className="flex flex-col xl:flex-row xl:flex-wrap 2xl:flex-nowrap gap-6 items-start">
+          {/* ===== LAST WEEK / MONTH IN REVIEW ===== */}
+          <WeekInReview sectionTitle={sectionTitle} card={card} />
 
-            {/* Main column – stats, work queue, activity, performance */}
-            <div className="flex-1 min-w-0 w-full">
-              {/* Floating Action Button */}
-              <button
-                onClick={() => setShowQuickService(true)}
-                aria-label="Quick service"
-                title="Quick service"
-                className="fixed bottom-8 right-8 bg-navy-700 text-white p-4 rounded-full shadow-lg hover:bg-navy-800 transition-all z-20"
-              >
-                <FiPlus className="h-6 w-6" />
+          {/* ===== YOUR QUEUE ===== */}
+          <section role="region" aria-label="Work queue">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <h2 className={sectionTitle}>Your queue</h2>
+              <button onClick={() => setShowQuickService(true)} className={`${pillBtn} bg-white border border-stone-300 text-slate-900 hover:bg-stone-100`}>
+                <FiPlus className="h-4 w-4" aria-hidden="true" /> Quick service
               </button>
+            </div>
 
-              {/* Search & Filter Bar */}
-              <div className="flex flex-wrap gap-4 mb-6 items-center">
-                <div className="relative flex-1 max-w-md">
-                  <FiSearch className="absolute left-3 top-1/2 transform -translate-y-1/2 text-slate-500" />
-                  <input
-                    type="text"
-                    aria-label="Search tokens"
-                    placeholder="Search by token, customer name, or phone..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="pl-10 pr-4 py-2.5 w-full border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-navy-500/30 focus:border-navy-500"
-                  />
-                </div>
-                <select aria-label="Date range" value={activeDate} onChange={(e) => setActiveDate(e.target.value)} className="border border-slate-300 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-navy-500/30 focus:border-navy-500">
-                  <option value="today">Today</option>
-                  <option value="yesterday">Yesterday</option>
-                  <option value="week">This Week</option>
-                  <option value="all">All Time</option>
-                </select>
-                {/* The staff member's own wallet is shown in the welcome banner */}
+            {hasWork && (
+              <div role="tablist" aria-label="Work queue sections" className="flex gap-6 overflow-x-auto hide-scrollbar border-b border-stone-200 mb-4">
+                {[
+                  { key: 'tokens', label: 'Walk-in Tokens', count: statusCounts.total, onClick: () => { setWorkspaceTab('tokens'); setStatView('tokens'); } },
+                  { key: 'queue', label: 'Online Queue', count: onlineBookings.length, onClick: () => setWorkspaceTab('queue') },
+                  { key: 'processing', label: 'My Online Work', count: processingBookings.length, onClick: () => setWorkspaceTab('processing') },
+                ].map(t => (
+                  <button
+                    key={t.key}
+                    role="tab"
+                    aria-selected={workspaceTab === t.key}
+                    onClick={t.onClick}
+                    className={`min-h-[44px] whitespace-nowrap border-b-[3px] text-[15px] font-bold transition-colors ${workspaceTab === t.key ? 'border-navy-700 text-slate-900' : 'border-transparent text-stone-600 hover:text-slate-900'}`}
+                  >
+                    {t.label} <span className="font-medium text-stone-600">{t.count}</span>
+                  </button>
+                ))}
+                <button
+                  onClick={() => navigate('/dashboard/staff/track_service')}
+                  className="min-h-[44px] whitespace-nowrap border-b-[3px] border-transparent text-[15px] font-bold text-stone-600 hover:text-slate-900 inline-flex items-center gap-1.5"
+                >
+                  Applications <span className="font-medium">{trackingStats.total || 0}</span> <FiExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
               </div>
+            )}
 
-              <div className="flex flex-col gap-6">
-              {/* Work queue: shown only when there is something to work on (or Applications is opened) */}
-              {(activeTokens.length > 0 || campaignTokens.length > 0 || onlineBookings.length > 0 || processingBookings.length > 0) ? (
-              <>
-              <div role="region" aria-label="Work queue" className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col max-h-[min(850px,85vh)]">
-                
-                {/* Master Workspace Tabs */}
-                <div role="tablist" aria-label="Work queue sections" className="flex p-3 border-b border-slate-200 bg-slate-50/80 gap-2 overflow-x-auto hide-scrollbar">
-                  <button role="tab" aria-selected={workspaceTab === 'tokens'} onClick={() => { setWorkspaceTab('tokens'); setStatView('tokens'); }} className={`flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl text-sm font-semibold whitespace-nowrap transition-all ${workspaceTab === 'tokens' ? 'bg-white text-navy-700 shadow-sm border border-slate-200' : 'text-slate-600 hover:bg-slate-200/50'}`}>
-                    <FiUsers className="h-4 w-4" />
-                    Walk-in Tokens
-                    <span className={`px-2 py-0.5 rounded-full text-xs ${workspaceTab === 'tokens' ? 'bg-slate-200 text-navy-700' : 'bg-slate-200 text-slate-600'}`}>{statusCounts.total}</span>
-                  </button>
-                  <button role="tab" aria-selected={workspaceTab === 'queue'} onClick={() => setWorkspaceTab('queue')} className={`flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl text-sm font-semibold whitespace-nowrap transition-all ${workspaceTab === 'queue' ? 'bg-white text-navy-700 shadow-sm border border-slate-200' : 'text-slate-600 hover:bg-slate-200/50'}`}>
-                    <FiGlobe className="h-4 w-4" />
-                    Online Queue
-                    <span className={`px-2 py-0.5 rounded-full text-xs ${workspaceTab === 'queue' ? 'bg-slate-200 text-navy-700' : 'bg-slate-200 text-slate-600'}`}>{onlineBookings.length}</span>
-                  </button>
-                  <button role="tab" aria-selected={workspaceTab === 'processing'} onClick={() => setWorkspaceTab('processing')} className={`flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl text-sm font-semibold whitespace-nowrap transition-all ${workspaceTab === 'processing' ? 'bg-white text-emerald-700 shadow-sm border border-slate-200' : 'text-slate-600 hover:bg-slate-200/50'}`}>
-                    <FiPlayCircle className="h-4 w-4" />
-                    My Online Work
-                    <span className={`px-2 py-0.5 rounded-full text-xs ${workspaceTab === 'processing' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}`}>{processingBookings.length}</span>
-                  </button>
-                  <button onClick={() => navigate('/dashboard/staff/track_service')} className="flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl text-sm font-semibold whitespace-nowrap transition-all text-slate-600 hover:bg-slate-200/50">
-                    <FiTarget className="h-4 w-4" />
-                    Applications
-                    <span className="px-2 py-0.5 rounded-full text-xs bg-slate-200 text-slate-600">{trackingStats.total || 0}</span>
-                  </button>
-                </div>
-
-                {/* Workspace Content */}
-                <div className="flex-1 min-h-0 overflow-y-auto bg-slate-50/30 p-4 sm:p-6">
-                  
-                  {/* TAB 1: TOKENS */}
-                  {workspaceTab === 'tokens' && (
-                    <div className="space-y-4">
-                      {/* Sub-Tabs for Tokens */}
-                      <div className="flex gap-2 border-b border-slate-200 pb-3">
-                        {['active', 'completed', 'campaign'].map(tab => (
-                          <button
-                            key={tab}
-                            aria-pressed={activeView === tab}
-                            onClick={() => setActiveView(tab)}
-                            className={`px-4 py-2 min-h-[40px] rounded-full text-xs font-bold capitalize transition-colors ${
-                              activeView === tab ? 'bg-navy-700 text-white shadow-sm' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
-                            }`}
-                          >
-                            {tab}
-                          </button>
-                        ))}
-                      </div>
-
-                      {Object.keys(groupedTokens).length === 0 ? (
-                        <div className="text-center py-16 text-slate-500">
-                          <FiPlayCircle className="mx-auto h-12 w-12 mb-3 opacity-30"/>
-                          <p className="font-medium">No tokens found</p>
-                        </div>
-                      ) : (
-                        <div className="space-y-6">
-                          {Object.entries(groupedTokens).map(([date, dateTokens]) => (
-                            <div key={date}>
-                              <div className="flex items-center gap-2 mb-3 pl-1">
-                                <FiCalendar className="h-4 w-4 text-navy-500" />
-                                <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider">{formatDateUI(date)}</h3>
-                                <div className="h-px bg-slate-200 flex-1 ml-2"></div>
-                              </div>
-                              <div className="grid grid-cols-1 xl:grid-cols-2 2xl:grid-cols-3 gap-3">
-                                {dateTokens.map(token => {
-                                  const isAssignedToMe = String(token.staffId || '').trim() === String(staffId).trim();
-                                  const isUnassigned = !token.staffId || token.staffId === 'null';
-                                  
-                                  return (
-                                    <div key={token.tokenId} className="flex items-center justify-between p-3 bg-white border border-slate-200 rounded-xl hover:shadow-md hover:border-navy-500 transition-all group">
-                                      <div className="flex items-center gap-3 min-w-0 flex-1">
-                                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-sm shrink-0 ${
-                                          activeView === 'completed' ? 'bg-emerald-50 text-emerald-700 border border-emerald-100' :
-                                          activeView === 'campaign' ? 'bg-slate-100 text-navy-700 border border-slate-200' :
-                                          'bg-slate-100 text-navy-700 border border-slate-200'
-                                        }`}>
-                                          {shortenTokenId(token.tokenId)}
-                                        </div>
-                                        <div className="min-w-0 flex-1">
-                                          <div className="flex items-center gap-2 mb-0.5">
-                                            <h4 className="font-bold text-slate-900 text-sm truncate">{token.customerName || 'Customer'}</h4>
-                                            <span className={`px-2 py-0.5 rounded text-xs font-bold uppercase tracking-wider ${getStatusBadgeColor(token.status)}`}>
-                                              {token.status?.replace('-', ' ')}
-                                            </span>
-                                            {isAssignedToMe && activeView === 'active' && <span className="bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded text-xs font-bold">Mine</span>}
-                                          </div>
-                                          <p className="text-xs text-slate-500 truncate flex items-center gap-2">
-                                            <span className="font-medium text-slate-700">{getCategoryName(token.categoryId)}</span>
-                                            <span className="w-1 h-1 bg-slate-300 rounded-full"></span>
-                                            <span>{formatTime(token.createdAt)}</span>
-                                            {token.phone && <><span className="w-1 h-1 bg-slate-300 rounded-full"></span><CustomerPhone phone={token.phone} name={token.customerName} className="hover:text-navy-700 hover:underline" /></>}
-                                          </p>
-                                        </div>
-                                      </div>
-                                      
-                                      <div className="flex items-center gap-2 pl-3 shrink-0">
-                                        {(activeView === 'active' || activeView === 'campaign') && (token.status === 'pending' || token.status === 'in-progress') && (isAssignedToMe || isUnassigned) && (
-                                          <>
-                                            <button 
-                                              onClick={() => handleStartService(token.tokenId, token.staffId, token.status)} 
-                                              className="px-3 py-2 min-h-[40px] bg-navy-700 text-white rounded-xl hover:bg-navy-800 flex items-center gap-1.5 text-xs font-semibold shadow-sm transition-colors"
-                                            >
-                                              <FiPlayCircle className="h-3.5 w-3.5" /> {token.status === 'pending' ? 'Start' : 'Resume'}
-                                            </button>
-                                            <button 
-                                              onClick={() => openCancelModal(token)} 
-                                              className="p-2.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600 rounded-xl transition-colors"
-                                              title="Cancel Token"
-                                              aria-label={`Cancel token ${token.tokenId}`}
-                                            >
-                                              <FiXCircle className="h-4 w-4" />
-                                            </button>
-                                          </>
-                                        )}
-                                        {(activeView === 'completed' || (activeView === 'campaign' && token.status === 'completed')) && (
-                                          <button onClick={() => handleViewDetails(token.tokenId, token.trackingId)} className="px-3 py-2 min-h-[40px] bg-white border border-slate-300 text-slate-700 rounded-xl hover:bg-slate-50 flex items-center gap-1.5 text-xs font-semibold shadow-sm transition-colors">
-                                            <FiBarChart2 className="h-3.5 w-3.5" /> Details
-                                          </button>
-                                        )}
-                                      </div>
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {/* TAB 2: ONLINE QUEUE */}
-                  {workspaceTab === 'queue' && (
-                    <div className="space-y-3">
-                      {onlineBookings.length === 0 ? (
-                        <div className="text-center py-16 text-slate-500">
-                          <FiGlobe className="mx-auto h-12 w-12 mb-3 opacity-30"/>
-                          <p className="font-medium">No pending online bookings</p>
-                        </div>
-                      ) : (
-                        onlineBookings.map(booking => (
-                          <div key={booking.id} className="flex items-center justify-between p-4 bg-white border border-slate-200 rounded-xl hover:shadow-md transition-all group">
-                            <div className="flex items-center gap-4 min-w-0">
-                              <div className="w-10 h-10 bg-slate-100 text-navy-700 border border-slate-200 rounded-xl flex items-center justify-center font-bold text-sm shrink-0">#{booking.id}</div>
-                              <div className="min-w-0">
-                                <h4 className="font-bold text-slate-900 text-sm truncate">{booking.customer_name}</h4>
-                                <p className="text-xs text-slate-500 mt-0.5 truncate">{getCategoryName(booking.service_id)} • {getSubcategoryName(booking.service_id, booking.subcategory_id)}</p>
-                                <p className="text-xs text-slate-500 mt-1 font-mono">{new Date(booking.applied_at).toLocaleString()}</p>
-                                {booking.requested_centre_id ? (
-                                  <span className={`inline-block mt-1.5 px-2 py-0.5 rounded-full text-xs font-medium border ${
-                                    String(booking.requested_centre_id) === String(localStorage.getItem('centre_id'))
-                                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                      : 'bg-amber-50 text-amber-700 border-amber-200'
-                                  }`}>
-                                    Booked for {booking.requested_centre_name || `Centre #${booking.requested_centre_id}`}
-                                  </span>
-                                ) : (
-                                  <span className="inline-block mt-1.5 px-2 py-0.5 rounded-full text-xs font-medium border bg-slate-50 text-slate-600 border-slate-200">Any centre</span>
-                                )}
-                                {booking.service_data?.missing_documents?.length > 0 && (
-                                  <span
-                                    className="ml-1.5 inline-block mt-1.5 px-2 py-0.5 rounded-full text-xs font-medium border bg-amber-50 text-amber-700 border-amber-200"
-                                    title={booking.service_data.missing_documents.join(', ')}
-                                  >
-                                    {booking.service_data.missing_documents.length} document{booking.service_data.missing_documents.length === 1 ? '' : 's'} to collect
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                            <button onClick={() => handleTakeWork(booking.id)} className="px-4 py-2 min-h-[40px] bg-navy-700 text-white text-xs font-bold rounded-xl hover:bg-navy-800 shadow-sm shrink-0 transition-colors">
-                              Take Work
-                            </button>
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  )}
-
-                  {/* TAB 3: MY ONLINE WORK */}
-                  {workspaceTab === 'processing' && (
-                    <div className="space-y-3">
-                      {processingBookings.length === 0 ? (
-                        <div className="text-center py-16 text-slate-500">
-                          <FiCheckSquare className="mx-auto h-12 w-12 mb-3 opacity-30"/>
-                          <p className="font-medium">No active online work</p>
-                        </div>
-                      ) : (
-                        processingBookings.map(booking => (
-                          <div key={booking.id} className="flex items-center justify-between p-4 bg-white border border-emerald-100 rounded-xl hover:shadow-md transition-all group">
-                            <div className="flex items-center gap-4 min-w-0">
-                              <div className="w-10 h-10 bg-emerald-50 text-emerald-700 border border-emerald-100 rounded-xl flex items-center justify-center font-bold text-sm shrink-0">#{booking.id}</div>
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-2 mb-0.5">
-                                  <h4 className="font-bold text-slate-900 text-sm truncate">{booking.customer_name}</h4>
-                                  <span className="bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded text-xs font-bold uppercase tracking-wider">Assigned to you</span>
-                                </div>
-                                <p className="text-xs text-slate-500 truncate">{getCategoryName(booking.service_id)} • {getSubcategoryName(booking.service_id, booking.subcategory_id)}</p>
-                                <p className="text-xs text-slate-500 mt-1 font-mono">Taken at: {new Date(booking.taken_at || booking.applied_at).toLocaleString()}</p>
-                              </div>
-                            </div>
-                            <button onClick={() => handleStartOnlineService(booking)} className="px-4 py-2 min-h-[40px] bg-emerald-700 text-white text-xs font-bold rounded-xl hover:bg-emerald-800 shadow-sm shrink-0 flex items-center gap-1.5 transition-colors">
-                              <FiPlayCircle className="h-4 w-4" /> Start
-                            </button>
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  )}
-                </div>
+            <div className="flex flex-wrap items-center gap-2.5 mb-4">
+              {hasWork && workspaceTab === 'tokens' && ['active', 'completed', 'campaign'].map(tab => (
+                <button
+                  key={tab}
+                  aria-pressed={activeView === tab}
+                  onClick={() => setActiveView(tab)}
+                  className={`min-h-[40px] px-4 rounded-full text-sm font-semibold capitalize border transition-colors ${activeView === tab ? 'bg-navy-50 border-navy-200 text-navy-700' : 'bg-white border-stone-300 text-stone-600 hover:bg-stone-100'}`}
+                >
+                  {tab}
+                </button>
+              ))}
+              <div className="relative flex-1 min-w-[220px]">
+                <FiSearch className="absolute left-4 top-1/2 -translate-y-1/2 text-stone-500" aria-hidden="true" />
+                <input
+                  type="text"
+                  aria-label="Search tokens"
+                  placeholder="Search by token, customer name, or phone..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full min-h-[40px] pl-10 pr-4 rounded-full border border-stone-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-navy-200 focus:border-navy-700"
+                />
               </div>
-              </>
-              ) : (
-              <div role="status" className="bg-white rounded-2xl border border-slate-200 shadow-sm px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <select aria-label="Date range" value={activeDate} onChange={(e) => setActiveDate(e.target.value)} className="min-h-[40px] rounded-full border border-stone-300 bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-navy-200 focus:border-navy-700">
+                <option value="today">Today</option>
+                <option value="yesterday">Yesterday</option>
+                <option value="week">This Week</option>
+                <option value="all">All Time</option>
+              </select>
+            </div>
+
+            {!hasWork ? (
+              <div role="status" className={`${card} px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3`}>
                 <div className="flex items-center gap-3">
-                  <FiCheckCircle className="h-5 w-5 text-emerald-600 shrink-0" />
+                  <FiCheckCircle className="h-5 w-5 text-emerald-600 shrink-0" aria-hidden="true" />
                   <p className="text-sm font-medium text-slate-800">No tokens or online requests right now. New ones will appear here automatically.</p>
                 </div>
                 <button
                   onClick={() => navigate('/dashboard/staff/track_service')}
-                  className="px-4 py-2 min-h-[40px] rounded-xl text-sm font-semibold border border-slate-200 text-navy-700 hover:bg-slate-50 shrink-0"
+                  className="min-h-[40px] px-4 rounded-full text-sm font-semibold border border-stone-300 text-navy-700 hover:bg-stone-100 shrink-0"
                 >
                   View applications ({trackingStats.total})
                 </button>
               </div>
-              )}
-
-
-              </div>
-
-              <div className="mt-6">
-              {/* ===== STEP 3: PERFORMANCE DETAILS ROW ===== */}
-              <div id="perf-details" role="region" aria-label="Performance details" className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-6 items-stretch scroll-mt-20">
-
-                {/* 3a: MONTHLY & DAILY TARGET METER */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-                  <h3 className="font-semibold text-slate-900 text-sm flex items-center mb-4">
-                    <FiTarget className="h-4 w-4 mr-2 text-navy-700" />
-                    Target (+10% Growth)
-                  </h3>
-              
-                  {performanceLoading ? (
-                    <div className="h-24 bg-slate-200 animate-pulse rounded"></div>
+            ) : (
+              <div className="max-h-[min(900px,80vh)] overflow-y-auto -mx-1 px-1 pb-1">
+                {/* TAB 1: WALK-IN TOKENS */}
+                {workspaceTab === 'tokens' && (
+                  Object.keys(groupedTokens).length === 0 ? (
+                    <div className="text-center py-16 text-stone-600">
+                      <FiPlayCircle className="mx-auto h-12 w-12 mb-3 opacity-30" aria-hidden="true" />
+                      <p className="font-medium">No tokens found</p>
+                    </div>
                   ) : (
-                    <div>
-                      {/* --- MONTHLY PROGRESS --- */}
-                      <div className="flex justify-between items-end mb-2">
-                        <div>
-                          <p className="text-xs text-slate-500 font-medium">Month Achieved</p>
-                          <p className="text-xl font-black text-slate-900">
-                            {formatCurrency(performance.currentAchieved)}
-                          </p>
-                        </div>
-                        <div className="text-right">
-                          <p className="text-xs text-slate-500 font-medium">Month Target</p>
-                          <p className="text-lg font-bold text-slate-900">
-                            {formatCurrency(performance.monthlyTarget)}
-                          </p>
-                        </div>
-                      </div>
-                  
-                      <div role="progressbar" aria-label="Monthly target progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(Math.min(performance.targetProgress, 100))} className="w-full bg-slate-100 rounded-full h-3 mb-1 overflow-hidden shadow-inner">
-                        <div 
-                          className={`h-full rounded-full transition-all duration-1000 ${
-                            performance.targetProgress >= 100 ? 'bg-emerald-500' :
-                            performance.targetProgress >= 50 ? 'bg-amber-400' : 
-                            'bg-rose-500'
-                          }`}
-                          style={{ width: `${Math.min(performance.targetProgress, 100)}%` }}
-                        ></div>
-                      </div>
-                      <p className="text-xs font-bold text-slate-500 text-right mb-4">
-                        {performance.targetProgress.toFixed(1)}% Completed
-                      </p>
-
-                      <div className="border-t border-slate-100 mb-4"></div>
-
-                      {/* --- DAILY PROGRESS --- */}
-                      <div className="bg-slate-100/50 rounded-xl p-3 border border-slate-100">
-                        <div className="flex justify-between items-center mb-2">
-                          <h4 className="text-xs font-bold text-navy-800 flex items-center gap-1.5">
-                            <FiActivity className="h-3 w-3 text-navy-700" />
-                            Today's Goal
-                          </h4>
-                          <span className="text-xs font-bold text-navy-700">
-                            {formatCurrency(performance.todayAchieved)} / {formatCurrency(performance.dailyTarget)}
-                          </span>
-                        </div>
-                    
-                        <div className="w-full bg-slate-200/50 rounded-full h-2 overflow-hidden">
-                          <div 
-                            className={`h-full rounded-full transition-all duration-1000 ${
-                              performance.todayAchieved >= performance.dailyTarget ? 'bg-emerald-500' : 'bg-navy-500'
-                            }`}
-                            style={{ 
-                              width: `${Math.min(performance.dailyTarget > 0 ? (performance.todayAchieved / performance.dailyTarget) * 100 : 0, 100)}%` 
-                            }}
-                          ></div>
-                        </div>
-                        {performance.todayAchieved >= performance.dailyTarget && performance.dailyTarget > 0 && (
-                           <p className="text-xs font-bold text-emerald-700 mt-1.5 flex items-center gap-1">
-                             <FiCheckCircle className="h-3 w-3" /> Daily target met!
-                           </p>
-                        )}
-                      </div>
-                      {/* --- PREVIOUS MONTHS --- */}
-                      {targetHistory.length > 0 && (
-                        <div className="mt-4 pt-4 border-t border-slate-100">
-                          <div className="flex items-center justify-between mb-2">
-                            <h4 className="text-xs font-bold text-slate-700">Previous months</h4>
-                            {targetStreak >= 2 && (
-                              <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
-                                🔥 {targetStreak} months in a row
-                              </span>
-                            )}
-                          </div>
-
-                          <div className="flex flex-wrap gap-2">
-                            {[...targetHistory].reverse().map((h) => {
-                              const met = h.percent >= 100;
+                    <div className="space-y-6">
+                      {Object.entries(groupedTokens).map(([date, dateTokens]) => (
+                        <div key={date}>
+                          <h3 className="text-xs font-bold uppercase tracking-[0.12em] text-stone-600 mb-3">{formatDateUI(date)}</h3>
+                          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3.5">
+                            {dateTokens.map(token => {
+                              const isAssignedToMe = String(token.staffId || '').trim() === String(staffId).trim();
+                              const isUnassigned = !token.staffId || token.staffId === 'null';
+                              const canWork = (activeView === 'active' || activeView === 'campaign') && (token.status === 'pending' || token.status === 'in-progress') && (isAssignedToMe || isUnassigned);
+                              const showDetails = activeView === 'completed' || (activeView === 'campaign' && token.status === 'completed');
                               return (
-                                <div
-                                  key={h.month}
-                                  title={`Target ${formatCurrency(h.target)} · Achieved ${formatCurrency(h.achieved)}`}
-                                  className={`flex-shrink-0 rounded-xl px-2.5 py-1.5 text-center border ${
-                                    met ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                                        : 'bg-rose-50 border-rose-200 text-rose-700'
-                                  }`}
-                                >
-                                  <p className="text-xs font-medium">
-                                    {new Date(h.month).toLocaleString('en-IN', { month: 'short' })}
-                                  </p>
-                                  <p className="text-xs font-bold">
-                                    {met ? '✓' : '✗'} {Math.round(h.percent || 0)}%
-                                  </p>
+                                <div key={token.tokenId} className={`${card} p-4 flex flex-col gap-3 hover:border-navy-200 transition-colors`}>
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className={`text-2xl font-extrabold tracking-tight ${activeView === 'completed' ? 'text-emerald-700' : 'text-navy-700'}`}>{shortenTokenId(token.tokenId)}</span>
+                                    <span className={`px-2 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider ${getStatusBadgeColor(token.status)}`}>
+                                      {token.status?.replace('-', ' ')}
+                                    </span>
+                                    {isAssignedToMe && activeView === 'active' && <span className="rounded-full bg-slate-900 text-white px-2 py-0.5 text-xs font-bold">Mine</span>}
+                                    <span className="ml-auto text-xs text-stone-600">{formatTime(token.createdAt)}</span>
+                                  </div>
+                                  <div className="min-w-0">
+                                    <h4 className="text-[17px] font-bold text-slate-900 truncate">{token.customerName || 'Customer'}</h4>
+                                    <p className="text-sm text-stone-600 truncate flex items-center gap-2">
+                                      <span>{getCategoryName(token.categoryId)}</span>
+                                      {token.phone && <><span className="w-1 h-1 bg-stone-300 rounded-full" aria-hidden="true"></span><CustomerPhone phone={token.phone} name={token.customerName} className="hover:text-navy-700 hover:underline" /></>}
+                                    </p>
+                                  </div>
+                                  {(canWork || showDetails) && (
+                                    <div className="flex gap-2 mt-auto">
+                                      {canWork && (
+                                        <>
+                                          <button
+                                            onClick={() => handleStartService(token.tokenId, token.staffId, token.status)}
+                                            className="flex-1 min-h-[40px] rounded-full bg-navy-700 text-white text-sm font-semibold hover:bg-navy-800 inline-flex items-center justify-center gap-1.5"
+                                          >
+                                            <FiPlayCircle className="h-4 w-4" aria-hidden="true" /> {token.status === 'pending' ? 'Start' : 'Resume'}
+                                          </button>
+                                          <button
+                                            onClick={() => openCancelModal(token)}
+                                            className="min-h-[40px] px-4 rounded-full border border-stone-300 text-rose-700 text-sm font-semibold hover:bg-rose-50"
+                                            title="Cancel Token"
+                                            aria-label={`Cancel token ${token.tokenId}`}
+                                          >
+                                            Cancel
+                                          </button>
+                                        </>
+                                      )}
+                                      {showDetails && (
+                                        <button
+                                          onClick={() => handleViewDetails(token.tokenId, token.trackingId)}
+                                          className="flex-1 min-h-[40px] rounded-full border border-stone-300 text-slate-800 text-sm font-semibold hover:bg-stone-100 inline-flex items-center justify-center gap-1.5"
+                                        >
+                                          <FiBarChart2 className="h-4 w-4" aria-hidden="true" /> Details
+                                        </button>
+                                      )}
+                                    </div>
+                                  )}
                                 </div>
                               );
                             })}
                           </div>
-
-                          {lastMonth && (
-                            <p className="text-xs text-slate-500 mt-2">
-                              Last month:{' '}
-                              {lastMonth.percent >= 100
-                                ? <span className="font-semibold text-emerald-700">target achieved 🎉</span>
-                                : <span className="font-semibold text-rose-600">
-                                    {formatCurrency(Math.max(lastMonth.target - lastMonth.achieved, 0))} short of target
-                                  </span>}
-                            </p>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {/* 3c: PERFORMANCE METRICS */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-5">
-                  <h3 className="font-semibold text-slate-900 text-sm flex items-center mb-4">
-                    <FiActivity className="h-4 w-4 mr-2 text-navy-700" />
-                    Performance Metrics
-                  </h3>
-                  {performanceLoading ? (
-                    <div className="space-y-3">
-                      <div className="h-8 bg-slate-200 animate-pulse rounded"></div>
-                      <div className="h-8 bg-slate-200 animate-pulse rounded"></div>
-                      <div className="h-8 bg-slate-200 animate-pulse rounded"></div>
-                    </div>
-                  ) : (
-                    <div className="space-y-4">
-                      <div>
-                        <div className="flex justify-between mb-1 text-sm">
-                          <span className="text-slate-600">Completion Rate</span>
-                          <span className="font-medium text-slate-900">{performance.completionRate}%</span>
-                        </div>
-                        <div role="progressbar" aria-label="Completion rate" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Number(performance.completionRate) || 0} className="w-full bg-slate-200 rounded-full h-2">
-                          <div className="bg-emerald-600 h-2 rounded-full" style={{ width: `${performance.completionRate}%` }} />
-                        </div>
-                      </div>
-
-                      <div>
-                        <div className="flex justify-between mb-1 text-sm">
-                          <span className="text-slate-600">Avg Transaction Value</span>
-                          <span className="font-medium text-slate-900">{formatCurrency(performance.avgTransactionValue)}</span>
-                        </div>
-                        <div className="w-full bg-slate-200 rounded-full h-2">
-                          <div
-                            className="bg-navy-700 h-2 rounded-full"
-                            style={{ width: `${Math.min((performance.avgTransactionValue / 1000) * 100, 100)}%` }}
-                          />
-                        </div>
-                      </div>
-
-                      <div>
-                        <div className="flex justify-between mb-1 text-sm">
-                          <span className="text-slate-600">Customer Satisfaction</span>
-                          <span className="font-medium text-slate-900">{performance.customerSatisfaction}</span>
-                        </div>
-                        <div className="w-full bg-slate-200 rounded-full h-2">
-                          <div
-                            className="bg-navy-700 h-2 rounded-full"
-                            style={{ width: `${(performance.avgRating / 5) * 100}%` }}
-                          />
-                        </div>
-                      </div>
-
-                      <div className="pt-2 border-t border-slate-100">
-                        <div className="flex justify-between text-sm">
-                          <span className="text-slate-600">Collection Rate</span>
-                          <span className="font-medium text-slate-900">{performance.collectionRate}%</span>
-                        </div>
-                        <div className="flex justify-between text-sm mt-2">
-                          <span className="text-slate-600">Total Revenue</span>
-                          <span className="font-medium text-slate-900">{formatCurrency(performance.totalCollected)}</span>
-                        </div>
-                        <div className="flex justify-between text-sm mt-2">
-                          <span className="text-slate-600">Total Services</span>
-                          <span className="font-medium text-slate-900">{performance.totalServices}</span>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Recent Activity (Compact Version) */}
-              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col md:col-span-2 2xl:col-span-1" role="region" aria-label="Recent activity">
-                <div className="px-5 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
-                  <h3 className="text-sm font-bold text-slate-900">Recent Activity</h3>
-                  <span className="text-xs font-medium text-slate-500 bg-white border border-slate-200 px-2 py-0.5 rounded-full shadow-sm">
-                    {recentServiceEntries.length} items
-                  </span>
-                </div>
-                <div className="p-4 overflow-y-auto overflow-x-hidden max-h-[420px]">
-                  {Object.keys(groupedRecentActivities).length > 0 ? (
-                    <div className="space-y-6">
-                      {Object.entries(groupedRecentActivities).map(([date, entries]) => (
-                        <div key={date} className="relative">
-                          
-                          {/* Compact Date Sticky Header */}
-                          <div className="flex items-center gap-2 mb-3 sticky top-0 bg-white/95 backdrop-blur-sm py-1.5 z-20 -mx-1 px-1">
-                            <div className="p-1 bg-slate-100 rounded text-slate-500">
-                              <FiCalendar className="h-3 w-3" />
-                            </div>
-                            <h4 className="text-xs font-bold text-slate-800 uppercase tracking-widest">
-                              {formatDateUI(date)}
-                            </h4>
-                            <div className="h-px bg-slate-200 flex-1 ml-1"></div>
-                          </div>
-
-                          {/* Compact Timeline Entries */}
-                          <div className="space-y-2.5 relative">
-                            {entries.map((entry, index) => (
-                              <div key={entry.id} className="group relative flex gap-3">
-                                {index !== entries.length - 1 && (
-                                  <div className="absolute left-[15px] top-8 bottom-[-10px] w-[2px] bg-slate-100 group-hover:bg-slate-200 transition-colors"></div>
-                                )}
-                                
-                                <div className="w-8 h-8 mt-1 bg-slate-100 border border-slate-200 rounded-full flex items-center justify-center shrink-0 z-10 transition-transform group-hover:scale-110">
-                                  <FiUser className="h-3.5 w-3.5 text-navy-700" />
-                                </div>
-
-                                <div className="flex-1 min-w-0 bg-white border border-slate-100 rounded-xl p-3 shadow-sm hover:shadow-md transition-all group-hover:border-slate-300 flex flex-col justify-center">
-                                  
-                                  <div className="flex flex-wrap justify-between items-center mb-1.5 gap-x-2 gap-y-1">
-                                    <div className="flex items-center gap-2 min-w-0">
-                                      <p className="text-sm font-bold text-slate-900 truncate">{entry.customerName || 'Customer'}</p>
-                                      
-                                      <span className={`px-1.5 py-0.5 rounded text-xs font-bold uppercase tracking-wider shrink-0 ${
-                                        entry.status === 'completed' ? 'bg-emerald-50 text-emerald-700' :
-                                        entry.status === 'in-progress' ? 'bg-slate-100 text-navy-700' :
-                                        entry.status === 'pending' ? 'bg-amber-50 text-amber-700' : 
-                                        'bg-slate-50 text-slate-700'
-                                      }`}>
-                                        {entry.status?.replace('-', ' ')}
-                                      </span>
-                                    </div>
-                                    
-                                    <span className="text-xs font-medium text-slate-600 shrink-0">
-                                      {formatTime(entry.created_at)}
-                                    </span>
-                                  </div>
-                                  
-                                  <div className="flex flex-wrap justify-between items-end gap-x-2 gap-y-1.5">
-                                    <div className="flex items-center gap-1.5 flex-wrap">
-                                      <p className="text-xs font-medium text-slate-600 truncate max-w-[160px]">
-                                        {getCategoryName(entry.category)}
-                                      </p>
-                                      
-                                      {entry.tokenId && (
-                                        <span className="text-xs text-slate-600 font-mono font-bold before:content-['•'] before:mr-1.5">
-                                          {shortenTokenId(entry.tokenId)}
-                                        </span>
-                                      )}
-                                      
-                                      {entry.workSource === 'online' && (
-                                        <span className="text-xs text-navy-700 font-bold uppercase border border-slate-200 bg-slate-100 px-1 rounded flex items-center gap-0.5 ml-1">
-                                          <FiGlobe className="h-2 w-2" /> Online
-                                        </span>
-                                      )}
-                                      {entry.is_edited && (
-                                        <span className="text-xs text-slate-500 font-bold uppercase border border-slate-200 bg-slate-50 px-1 rounded ml-1">
-                                          Edited
-                                        </span>
-                                      )}
-                                    </div>
-                                    
-                                    {(entry.tokenId || entry.tracking_id) && (
-                                      <button 
-                                        onClick={() => handleViewDetails(entry.tokenId, entry.tracking_id)}
-                                        className="text-xs font-bold text-navy-700 bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-md transition-colors shrink-0 flex items-center gap-1"
-                                      >
-                                        Details <FiChevronRight className="h-3 w-3" />
-                                      </button>
-                                    )}
-                                  </div>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
                         </div>
                       ))}
                     </div>
-                  ) : (
-                    <div className="flex flex-col items-center justify-center py-10 text-slate-600">
-                      <FiActivity className="h-8 w-8 mb-2 opacity-20" />
-                      <p className="text-sm font-medium">No recent activity</p>
+                  )
+                )}
+
+                {/* TAB 2: ONLINE QUEUE */}
+                {workspaceTab === 'queue' && (
+                  onlineBookings.length === 0 ? (
+                    <div className="text-center py-16 text-stone-600">
+                      <FiGlobe className="mx-auto h-12 w-12 mb-3 opacity-30" aria-hidden="true" />
+                      <p className="font-medium">No pending online bookings</p>
                     </div>
-                  )}
-                </div>
-              </div>
-              </div>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3.5">
+                      {onlineBookings.map(booking => (
+                        <div key={booking.id} className={`${card} p-4 flex flex-col gap-3`}>
+                          <div className="flex items-center gap-2">
+                            <span className="text-2xl font-extrabold tracking-tight text-navy-700">#{booking.id}</span>
+                            <span className="ml-auto text-xs text-stone-600">{new Date(booking.applied_at).toLocaleString()}</span>
+                          </div>
+                          <div className="min-w-0">
+                            <h4 className="text-[17px] font-bold text-slate-900 truncate">{booking.customer_name}</h4>
+                            <p className="text-sm text-stone-600 truncate">{getCategoryName(booking.service_id)} • {getSubcategoryName(booking.service_id, booking.subcategory_id)}</p>
+                            <div className="flex flex-wrap gap-1.5 mt-2">
+                              {booking.requested_centre_id ? (
+                                <span className={`px-2 py-0.5 rounded-full text-xs font-medium border ${
+                                  String(booking.requested_centre_id) === String(localStorage.getItem('centre_id'))
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                    : 'bg-amber-50 text-amber-700 border-amber-200'
+                                }`}>
+                                  Booked for {booking.requested_centre_name || `Centre #${booking.requested_centre_id}`}
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded-full text-xs font-medium border bg-stone-50 text-stone-600 border-stone-200">Any centre</span>
+                              )}
+                              {booking.service_data?.missing_documents?.length > 0 && (
+                                <span
+                                  className="px-2 py-0.5 rounded-full text-xs font-medium border bg-amber-50 text-amber-700 border-amber-200"
+                                  title={booking.service_data.missing_documents.join(', ')}
+                                >
+                                  {booking.service_data.missing_documents.length} document{booking.service_data.missing_documents.length === 1 ? '' : 's'} to collect
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          <button onClick={() => handleTakeWork(booking.id)} className="mt-auto min-h-[40px] rounded-full bg-navy-700 text-white text-sm font-semibold hover:bg-navy-800">
+                            Take Work
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )
+                )}
 
+                {/* TAB 3: MY ONLINE WORK */}
+                {workspaceTab === 'processing' && (
+                  processingBookings.length === 0 ? (
+                    <div className="text-center py-16 text-stone-600">
+                      <FiCheckSquare className="mx-auto h-12 w-12 mb-3 opacity-30" aria-hidden="true" />
+                      <p className="font-medium">No active online work</p>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3.5">
+                      {processingBookings.map(booking => (
+                        <div key={booking.id} className={`${card} p-4 flex flex-col gap-3 border-emerald-200`}>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-2xl font-extrabold tracking-tight text-emerald-700">#{booking.id}</span>
+                            <span className="rounded-full bg-emerald-50 text-emerald-700 px-2 py-0.5 text-xs font-bold uppercase tracking-wider">Assigned to you</span>
+                          </div>
+                          <div className="min-w-0">
+                            <h4 className="text-[17px] font-bold text-slate-900 truncate">{booking.customer_name}</h4>
+                            <p className="text-sm text-stone-600 truncate">{getCategoryName(booking.service_id)} • {getSubcategoryName(booking.service_id, booking.subcategory_id)}</p>
+                            <p className="text-xs text-stone-600 mt-1">Taken at: {new Date(booking.taken_at || booking.applied_at).toLocaleString()}</p>
+                          </div>
+                          <button onClick={() => handleStartOnlineService(booking)} className="mt-auto min-h-[40px] rounded-full bg-emerald-700 text-white text-sm font-semibold hover:bg-emerald-800 inline-flex items-center justify-center gap-1.5">
+                            <FiPlayCircle className="h-4 w-4" aria-hidden="true" /> Start
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )
+                )}
               </div>
+            )}
+          </section>
 
-            </div>
-
-            {/* My day panel – target, tasks, attendance & wallet, calendar */}
-            <aside aria-label="My day" className="w-full xl:w-[340px] xl:shrink-0 xl:order-first space-y-6">
-              {/* ===== TARGET (summary) ===== */}
-              <div
+          {/* ===== MY DAY: target, tasks, upcoming ===== */}
+          <section aria-label="My day" className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+            <div>
+              <h2 className={`${sectionTitle} mb-4`}>Monthly target</h2>
+              <button
                 onClick={scrollToPerf}
-                role="button"
-                tabIndex={0}
                 aria-label="Monthly target. Press to jump to target details"
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); scrollToPerf(); } }}
-                className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm cursor-pointer hover:border-navy-500 transition-colors"
+                className={`${card} w-full p-5 text-left hover:border-navy-200 transition-colors`}
               >
-                <div className="flex items-center justify-between mb-3">
-                  <p className="text-xs font-semibold text-slate-600 flex items-center">
-                    <FiTarget className="h-3.5 w-3.5 mr-1.5 text-navy-700" />
-                    Target (+10% Growth)
-                  </p>
-                  {!performanceLoading && performance.monthlyTarget > 0 && (
-                    <span className={`text-xs font-bold ${performance.targetProgress >= 100 ? 'text-emerald-700' : 'text-slate-700'}`}>
-                      {performance.targetProgress.toFixed(0)}%
-                    </span>
-                  )}
-                </div>
-
+                <p className="text-xs font-semibold text-stone-600 flex items-center gap-1.5 mb-2">
+                  <FiTarget className="h-3.5 w-3.5 text-navy-700" aria-hidden="true" /> Target (+10% Growth)
+                </p>
                 {performanceLoading ? (
-                  <div className="h-14 bg-slate-200 animate-pulse rounded" />
+                  <div className="h-24 bg-stone-200 animate-pulse rounded-xl" />
                 ) : performance.monthlyTarget > 0 ? (
                   <>
-                    <div className="flex justify-between items-baseline text-sm mb-1">
-                      <span className="font-black text-slate-900">{formatCurrency(performance.currentAchieved)}</span>
-                      <span className="text-xs text-slate-500">of {formatCurrency(performance.monthlyTarget)}</span>
+                    <p className={`text-4xl font-extrabold tracking-tight ${performance.targetProgress >= 100 ? 'text-emerald-700' : 'text-slate-900'}`}>
+                      {performance.targetProgress.toFixed(0)}%
+                    </p>
+                    <p className="text-sm text-stone-600 mt-1 mb-3">
+                      {formatCurrency(performance.currentAchieved)} of {formatCurrency(performance.monthlyTarget)} · Incentive {performance.incentiveScore} · {scoreLabel}
+                    </p>
+                    <div role="progressbar" aria-label="Monthly target progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(Math.min(performance.targetProgress, 100))} className="w-full h-2.5 rounded-full bg-stone-100 overflow-hidden">
+                      <div className={`h-full rounded-full ${barColor(performance.targetProgress)}`} style={{ width: `${Math.min(performance.targetProgress, 100)}%` }} />
                     </div>
-                    <div role="progressbar" aria-label="Monthly target progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(Math.min(performance.targetProgress, 100))} className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
-                      <div className={`h-full rounded-full ${barColor(performance.targetProgress)}`}
-                           style={{ width: `${Math.min(performance.targetProgress, 100)}%` }} />
-                    </div>
-
-                    <div className="flex justify-between text-xs text-slate-500 mt-2.5 mb-1">
-                      <span>Today's goal</span>
-                      <span className={performance.dailyTarget > 0 && performance.todayAchieved >= performance.dailyTarget ? 'font-bold text-emerald-700' : ''}>
+                    <div className="flex justify-between text-sm mt-4 mb-1.5">
+                      <span className="font-bold text-slate-900">Today's goal</span>
+                      <span className={dailyGoalMet ? 'font-bold text-emerald-700' : 'text-stone-600'}>
                         {formatCurrency(performance.todayAchieved)} / {formatCurrency(performance.dailyTarget)}
                       </span>
                     </div>
-                    <div role="progressbar" aria-label="Today goal progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(Math.min(performance.dailyTarget > 0 ? (performance.todayAchieved / performance.dailyTarget) * 100 : 0, 100))} className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
-                      <div
-                        className={`h-full rounded-full ${performance.dailyTarget > 0 && performance.todayAchieved >= performance.dailyTarget ? 'bg-emerald-500' : 'bg-navy-500'}`}
-                        style={{ width: `${Math.min(performance.dailyTarget > 0 ? (performance.todayAchieved / performance.dailyTarget) * 100 : 0, 100)}%` }}
-                      />
+                    <div role="progressbar" aria-label="Today goal progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(dailyGoalPct)} className="w-full h-2 rounded-full bg-stone-100 overflow-hidden">
+                      <div className={`h-full rounded-full ${dailyGoalMet ? 'bg-emerald-500' : 'bg-amber-400'}`} style={{ width: `${dailyGoalPct}%` }} />
                     </div>
                   </>
                 ) : (
-                  <p className="text-xs text-slate-500 py-3">No target set for this month yet</p>
+                  <p className="text-sm text-stone-600 py-3">No target set for this month yet</p>
                 )}
+              </button>
+            </div>
+
+            <div role="region" aria-label="My pending tasks">
+              <div className="flex items-baseline justify-between mb-4">
+                <h2 className={sectionTitle}>Tasks</h2>
+                <span className="text-sm font-semibold text-stone-600">{myTasks.length}</span>
               </div>
-
-
-
-              {/* ===== MY TASKS ===== */}
-              <div role="region" aria-label="My pending tasks" className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="font-semibold text-slate-900 text-sm flex items-center">
-                    <FiCheckSquare className="h-4 w-4 mr-2 text-navy-700" />
-                    My Pending Tasks
-                  </h3>
-                  <span className="bg-slate-200 text-navy-800 text-xs font-bold px-2 py-0.5 rounded-full">
-                    {myTasks.length}
-                  </span>
-                </div>
-                
+              <div className={`${card} px-5 py-2`}>
                 {myTasks.length === 0 ? (
-                  <div className="text-center py-4 bg-slate-50 rounded-xl border border-dashed border-slate-200">
-                    <p className="text-sm text-slate-500">No pending tasks! 🎉</p>
-                  </div>
+                  <p className="text-sm text-stone-600 text-center py-6">No pending tasks! 🎉</p>
                 ) : (
-                  <div className="space-y-3 max-h-60 overflow-y-auto pr-1">
+                  <ul className="max-h-72 overflow-y-auto divide-y divide-stone-100">
                     {myTasks.map(task => (
-                      <div key={task.id} className="flex gap-3 items-start p-3 border border-slate-100 rounded-xl bg-slate-50 hover:bg-white transition shadow-sm">
-                        <button 
+                      <li key={task.id} className="flex gap-3 items-start py-3">
+                        <button
                           onClick={() => handleCompleteTask(task.id)}
-                          className="mt-0.5 p-1 text-slate-500 hover:text-emerald-700 transition-colors"
+                          className="mt-0.5 h-6 w-6 shrink-0 rounded-full border-2 border-stone-300 text-transparent hover:border-emerald-600 hover:text-emerald-600 inline-flex items-center justify-center transition-colors"
                           title="Mark as complete"
                           aria-label={`Mark task complete: ${task.title}`}
                         >
-                          <FiCheckCircle className="h-5 w-5" />
+                          <FiCheckCircle className="h-4 w-4" aria-hidden="true" />
                         </button>
-                        <div className="flex-1">
-                          <p className="text-sm font-medium text-slate-800">{task.title}</p>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium text-slate-900">{task.title}</p>
                           {task.due_date && (
-                            <p className="text-xs text-rose-600 mt-1 flex items-center gap-1 font-medium">
-                              <FiClock className="h-3 w-3" /> Due {getEventDayLabel(task.due_date)}
+                            <p className="text-xs text-rose-700 mt-0.5 flex items-center gap-1">
+                              <FiClock className="h-3 w-3" aria-hidden="true" /> Due {getEventDayLabel(task.due_date)}
                             </p>
                           )}
                         </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+
+            <div
+              role="region"
+              aria-label="Upcoming calendar"
+              onMouseEnter={() => setIsEventsHovered(true)}
+              onMouseLeave={() => setIsEventsHovered(false)}
+            >
+              <div className="flex items-baseline justify-between mb-4">
+                <h2 className={sectionTitle}>Upcoming</h2>
+                <span className="text-xs uppercase font-bold tracking-wider text-stone-600 flex items-center gap-1">
+                  {isEventsHovered ? <FiClock className="text-amber-500" aria-hidden="true" /> : <FiPlayCircle className="text-emerald-500 animate-pulse" aria-hidden="true" />}
+                  {isEventsHovered ? 'Paused' : 'Auto'}
+                </span>
+              </div>
+              <div className="flex gap-1.5 mb-3 overflow-x-auto hide-scrollbar pb-1">
+                {['All', 'Tasks', 'Deliveries', 'Expiries', 'Days'].map(tab => (
+                  <button
+                    key={tab}
+                    aria-pressed={activeEventTab === tab}
+                    onClick={() => setActiveEventTab(tab)}
+                    className={`min-h-[36px] px-3 rounded-full text-xs font-semibold whitespace-nowrap transition-colors ${activeEventTab === tab ? 'bg-slate-900 text-white' : 'bg-stone-200 text-stone-700 hover:bg-stone-300'}`}
+                  >
+                    {tab} {upcomingEvents.filter(e => matchesEventTab(e, tab)).length}
+                  </button>
+                ))}
+              </div>
+              <motion.ul
+                key={activeEventTab}
+                initial={{ opacity: 0, y: 5 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.3 }}
+                className="max-h-80 overflow-y-auto divide-y divide-stone-200 border-t border-stone-200"
+              >
+                {filteredEvents.length === 0 ? (
+                  <li className="text-sm text-stone-600 py-6 text-center">No {activeEventTab.toLowerCase()} scheduled.</li>
+                ) : filteredEvents.map(event => {
+                  const when = event.date || event.start_datetime;
+                  const dayLabel = getEventDayLabel(when);
+                  const { tone, badgeLabel } = getEventMeta(event);
+                  const d = new Date(when);
+                  return (
+                    <li key={event.id} className="flex items-start gap-3 py-3">
+                      <div className={`w-11 shrink-0 rounded-xl py-1 text-center ${tone}`}>
+                        <p className="text-[10px] font-bold uppercase">{d.toLocaleString('en-IN', { month: 'short' })}</p>
+                        <p className="text-lg font-extrabold leading-tight">{d.getDate()}</p>
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-semibold text-slate-900 truncate" title={event.title}>{event.title}</p>
+                        {event.description && <p className="text-xs text-stone-600 truncate mt-0.5">{event.description}</p>}
+                        <p className="text-xs mt-0.5">
+                          <span className={dayLabel === 'Today' ? 'text-rose-700 font-bold' : dayLabel === 'Tomorrow' ? 'text-amber-700 font-bold' : 'text-stone-600'}>{dayLabel}</span>
+                          <span className="text-stone-600"> · {badgeLabel}</span>
+                        </p>
+                      </div>
+                      <button
+                        onClick={() => handleViewService(event)}
+                        className="p-2 rounded-full text-stone-500 hover:text-navy-700 hover:bg-stone-100 shrink-0"
+                        title="Go to Service Tracking"
+                        aria-label={`Open ${event.title} in service tracking`}
+                      >
+                        <FiExternalLink className="h-4 w-4" />
+                      </button>
+                    </li>
+                  );
+                })}
+              </motion.ul>
+            </div>
+          </section>
+
+          {/* ===== INSIGHTS (former banner highlights) ===== */}
+          {insightCards.length > 0 && (
+            <section aria-labelledby="sd-insights">
+              <h2 id="sd-insights" className={`${sectionTitle} mb-4`}>Insights</h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                {insightCards.map(c => (
+                  <div key={c.key} className={`${card} p-5`}>
+                    <div className="flex items-baseline justify-between gap-2 mb-3">
+                      <h3 className="text-sm font-bold text-slate-900">{c.title}</h3>
+                      {c.note && <span className={`text-xs font-semibold ${c.noteTone || 'text-stone-600'}`}>{c.note}</span>}
+                    </div>
+                    {c.body}
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* ===== PERFORMANCE + RECENT ACTIVITY ===== */}
+          <section className="grid grid-cols-1 lg:grid-cols-5 gap-6 items-start">
+            <div id="perf-details" role="region" aria-label="Performance details" className="lg:col-span-3 scroll-mt-20">
+              <h2 className={`${sectionTitle} mb-4`}>Performance</h2>
+              <div className={`${card} p-6`}>
+                {performanceLoading ? (
+                  <div className="space-y-3">
+                    <div className="h-10 bg-stone-200 animate-pulse rounded-xl" />
+                    <div className="h-10 bg-stone-200 animate-pulse rounded-xl" />
+                    <div className="h-10 bg-stone-200 animate-pulse rounded-xl" />
+                  </div>
+                ) : (
+                  <>
+                    <p className="text-xs font-semibold text-stone-600 flex items-center gap-1.5 mb-3">
+                      <FiTarget className="h-3.5 w-3.5 text-navy-700" aria-hidden="true" /> Target (+10% Growth)
+                    </p>
+                    <div className="flex flex-wrap items-end gap-8">
+                      <div>
+                        <p className="text-sm text-stone-600">Month Achieved</p>
+                        <p className="text-3xl font-extrabold tracking-tight text-slate-900">{formatCurrency(performance.currentAchieved)}</p>
+                      </div>
+                      <div>
+                        <p className="text-sm text-stone-600">Month Target</p>
+                        <p className="text-3xl font-extrabold tracking-tight text-stone-600">{formatCurrency(performance.monthlyTarget)}</p>
+                      </div>
+                      {targetStreak >= 2 && (
+                        <span className="ml-auto rounded-full bg-emerald-50 text-emerald-700 px-3 py-1 text-xs font-bold">
+                          🔥 {targetStreak} months in a row
+                        </span>
+                      )}
+                    </div>
+                    <div role="progressbar" aria-label="Monthly target progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(Math.min(performance.targetProgress, 100))} className="w-full h-2.5 rounded-full bg-stone-100 overflow-hidden mt-4">
+                      <div className={`h-full rounded-full transition-all duration-1000 ${barColor(performance.targetProgress)}`} style={{ width: `${Math.min(performance.targetProgress, 100)}%` }} />
+                    </div>
+                    <p className="text-xs font-bold text-stone-600 text-right mt-1">{performance.targetProgress.toFixed(1)}% Completed</p>
+
+                    <div className="rounded-2xl bg-stone-50 border border-stone-200 p-4 mt-4">
+                      <div className="flex justify-between items-center mb-2">
+                        <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                          <FiActivity className="h-3.5 w-3.5 text-navy-700" aria-hidden="true" /> Today's Goal
+                        </h3>
+                        <span className="text-sm font-bold text-navy-700">
+                          {formatCurrency(performance.todayAchieved)} / {formatCurrency(performance.dailyTarget)}
+                        </span>
+                      </div>
+                      <div className="w-full h-2 rounded-full bg-stone-200 overflow-hidden">
+                        <div className={`h-full rounded-full transition-all duration-1000 ${dailyGoalMet ? 'bg-emerald-500' : 'bg-navy-700'}`} style={{ width: `${dailyGoalPct}%` }} />
+                      </div>
+                      {dailyGoalMet && (
+                        <p className="text-xs font-bold text-emerald-700 mt-1.5 flex items-center gap-1">
+                          <FiCheckCircle className="h-3 w-3" aria-hidden="true" /> Daily target met!
+                        </p>
+                      )}
+                    </div>
+
+                    {targetHistory.length > 0 && (
+                      <div className="mt-5">
+                        <p className="text-sm text-stone-600 mb-2">Previous months</p>
+                        <div className="flex flex-wrap gap-2">
+                          {[...targetHistory].reverse().map((h) => {
+                            const met = h.percent >= 100;
+                            return (
+                              <span
+                                key={h.month}
+                                title={`Target ${formatCurrency(h.target)} · Achieved ${formatCurrency(h.achieved)}`}
+                                className={`rounded-full px-3 py-1.5 text-xs font-semibold border ${met ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-rose-50 border-rose-200 text-rose-700'}`}
+                              >
+                                {monthShort(h.month)} · {met ? '✓' : '✗'} {Math.round(h.percent || 0)}%
+                              </span>
+                            );
+                          })}
+                        </div>
+                        {lastMonth && (
+                          <p className="text-xs text-stone-600 mt-2">
+                            Last month:{' '}
+                            {lastMonth.percent >= 100
+                              ? <span className="font-semibold text-emerald-700">target achieved 🎉</span>
+                              : <span className="font-semibold text-rose-700">{formatCurrency(Math.max(lastMonth.target - lastMonth.achieved, 0))} short of target</span>}
+                          </p>
+                        )}
+                      </div>
+                    )}
+
+                    <dl className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-5 border-t border-stone-200 mt-6 pt-5">
+                      {[
+                        { label: 'Completion Rate', value: `${performance.completionRate}%`, bar: Number(performance.completionRate) || 0, barTone: 'bg-emerald-600' },
+                        { label: 'Avg Transaction Value', value: formatCurrency(performance.avgTransactionValue), bar: Math.min((performance.avgTransactionValue / 1000) * 100, 100), barTone: 'bg-navy-700' },
+                        { label: 'Customer Satisfaction', value: performance.customerSatisfaction, bar: (performance.avgRating / 5) * 100, barTone: 'bg-navy-700' },
+                        { label: 'Collection Rate', value: `${performance.collectionRate}%` },
+                        { label: 'Total Revenue', value: formatCurrency(performance.totalCollected) },
+                        { label: 'Total Services', value: performance.totalServices },
+                      ].map(m => (
+                        <div key={m.label}>
+                          <dt className="text-xs text-stone-600">{m.label}</dt>
+                          <dd className="text-xl font-extrabold tracking-tight text-slate-900 mt-0.5">{m.value}</dd>
+                          {m.bar !== undefined && (
+                            <div role={m.label === 'Completion Rate' ? 'progressbar' : undefined} aria-label={m.label === 'Completion Rate' ? 'Completion rate' : undefined} aria-valuemin={0} aria-valuemax={100} aria-valuenow={m.label === 'Completion Rate' ? m.bar : undefined} className="mt-1.5 h-1.5 w-full rounded-full bg-stone-100 overflow-hidden">
+                              <div className={`h-full rounded-full ${m.barTone}`} style={{ width: `${Math.min(m.bar, 100)}%` }} />
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </dl>
+                  </>
+                )}
+              </div>
+            </div>
+
+            <div role="region" aria-label="Recent activity" className="lg:col-span-2">
+              <div className="flex items-baseline justify-between mb-4">
+                <h2 className={sectionTitle}>Recent activity</h2>
+                <span className="text-xs font-semibold text-stone-600">{recentServiceEntries.length} items</span>
+              </div>
+              <div className="max-h-[560px] overflow-y-auto pr-1">
+                {Object.keys(groupedRecentActivities).length > 0 ? (
+                  <div className="space-y-5">
+                    {Object.entries(groupedRecentActivities).map(([date, entries]) => (
+                      <div key={date}>
+                        <h3 className="sticky top-0 z-10 bg-stone-50 py-1.5 text-xs font-bold uppercase tracking-[0.12em] text-stone-600">{formatDateUI(date)}</h3>
+                        <ul className="divide-y divide-stone-200 border-t border-stone-200">
+                          {entries.map(entry => (
+                            <li key={entry.id} className="py-3">
+                              <div className="flex items-center gap-2">
+                                <p className="text-sm font-bold text-slate-900 truncate">{entry.customerName || 'Customer'}</p>
+                                <span className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider shrink-0 ${
+                                  entry.status === 'completed' ? 'bg-emerald-50 text-emerald-700' :
+                                  entry.status === 'in-progress' ? 'bg-navy-50 text-navy-700' :
+                                  entry.status === 'pending' ? 'bg-amber-50 text-amber-700' :
+                                  'bg-stone-100 text-stone-700'
+                                }`}>
+                                  {entry.status?.replace('-', ' ')}
+                                </span>
+                                <span className="ml-auto text-xs text-stone-600 shrink-0">{formatTime(entry.created_at)}</span>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                                <span className="text-xs text-stone-600 truncate max-w-[180px]">{getCategoryName(entry.category)}</span>
+                                {entry.tokenId && <span className="text-xs font-mono font-bold text-stone-600">· {shortenTokenId(entry.tokenId)}</span>}
+                                {entry.workSource === 'online' && (
+                                  <span className="text-[11px] font-bold uppercase text-navy-700 bg-navy-50 px-1.5 rounded inline-flex items-center gap-0.5">
+                                    <FiGlobe className="h-2.5 w-2.5" aria-hidden="true" /> Online
+                                  </span>
+                                )}
+                                {entry.is_edited && <span className="text-[11px] font-bold uppercase text-stone-600 bg-stone-100 px-1.5 rounded">Edited</span>}
+                                {(entry.tokenId || entry.tracking_id) && (
+                                  <button
+                                    onClick={() => handleViewDetails(entry.tokenId, entry.tracking_id)}
+                                    className="ml-auto text-xs font-bold text-navy-700 hover:underline inline-flex items-center gap-0.5 min-h-[28px]"
+                                  >
+                                    Details <FiChevronRight className="h-3 w-3" aria-hidden="true" />
+                                  </button>
+                                )}
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
                       </div>
                     ))}
                   </div>
+                ) : (
+                  <div className="flex flex-col items-center justify-center py-10 text-stone-600">
+                    <FiActivity className="h-8 w-8 mb-2 opacity-20" aria-hidden="true" />
+                    <p className="text-sm font-medium">No recent activity</p>
+                  </div>
                 )}
               </div>
-
-              {/* ===== UPCOMING EVENTS (AUTO-CYCLING) ===== */}
-              <div 
-                role="region"
-                aria-label="Upcoming calendar"
-                className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm"
-                onMouseEnter={() => setIsEventsHovered(true)}
-                onMouseLeave={() => setIsEventsHovered(false)}
-              >
-                <div className="flex items-center justify-between mb-3">
-                  <h3 className="font-semibold text-slate-900 text-sm flex items-center">
-                    <FiCalendar className="h-4 w-4 mr-2 text-navy-700" />
-                    Upcoming Calendar
-                  </h3>
-                  <span className="text-xs uppercase font-bold tracking-wider text-slate-500 flex items-center gap-1">
-                    {isEventsHovered ? <FiClock className="text-amber-500" /> : <FiPlayCircle className="text-emerald-500 animate-pulse" />}
-                    {isEventsHovered ? 'Paused' : 'Auto'}
-                  </span>
-                </div>
-
-                {/* Event Tabs */}
-                <div className="flex gap-2 mb-4 overflow-x-auto hide-scrollbar pb-1">
-                  {['All', 'Tasks', 'Deliveries', 'Expiries', 'Days'].map(tab => {
-                    const count = upcomingEvents.filter(e => {
-                      const displayKey = e.event_type || e.type;
-                      if (tab === 'All') return true;
-                      if (tab === 'Tasks') return e.source === 'task' || displayKey === 'task' || displayKey === 'deadline';
-                      if (tab === 'Deliveries') return e.source === 'service_delivery';
-                      if (tab === 'Expiries') return e.source === 'service_expiry';
-                      if (tab === 'Days') return ['working', 'holiday', 'weekend'].includes(displayKey);
-                      return false;
-                    }).length;
-
-                    return (
-                      <button
-                        key={tab}
-                        aria-pressed={activeEventTab === tab}
-                        onClick={() => setActiveEventTab(tab)}
-                        className={`text-xs px-3 py-2 min-h-[40px] rounded-full font-medium whitespace-nowrap transition-colors flex items-center gap-1.5 ${
-                          activeEventTab === tab 
-                            ? 'bg-navy-700 text-white shadow-md' 
-                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                        }`}
-                      >
-                        {tab} 
-                        <span className={`px-1.5 py-0.5 rounded-full text-xs ${activeEventTab === tab ? 'bg-white/20' : 'bg-slate-200'}`}>
-                          {count}
-                        </span>
-                      </button>
-                    )
-                  })}
-                </div>
-                
-                {/* Dynamic Event Feed */}
-                <motion.div 
-                  key={activeEventTab}
-                  initial={{ opacity: 0, y: 5 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.3 }}
-                  className="space-y-3 max-h-60 overflow-y-auto pr-1"
-                >
-                  {(() => {
-                    const filteredEvents = upcomingEvents.filter(e => {
-                      const displayKey = e.event_type || e.type;
-                      if (activeEventTab === 'All') return true;
-                      if (activeEventTab === 'Tasks') return e.source === 'task' || displayKey === 'task' || displayKey === 'deadline';
-                      if (activeEventTab === 'Deliveries') return e.source === 'service_delivery';
-                      if (activeEventTab === 'Expiries') return e.source === 'service_expiry';
-                      if (activeEventTab === 'Days') return ['working', 'holiday', 'weekend'].includes(displayKey);
-                      return false;
-                    });
-
-                    if (filteredEvents.length === 0) {
-                      return (
-                        <div className="text-center py-6 bg-slate-50 rounded-xl border border-dashed border-slate-200">
-                          <p className="text-sm text-slate-500">No {activeEventTab.toLowerCase()} scheduled.</p>
-                        </div>
-                      );
-                    }
-
-                    return filteredEvents.map(event => {
-                      const dayLabel = getEventDayLabel(event.date || event.start_datetime);
-                      const isToday = dayLabel === 'Today';
-                      const isTomorrow = dayLabel === 'Tomorrow';
-                      
-                      const displayKey = event.event_type || event.type;
-                      
-                      let Icon = FiCalendar;
-                      let typeColor = 'text-navy-700 bg-slate-100 border-slate-200';
-                      let badgeLabel = 'Event';
-                      
-                      if (event.source === 'service_delivery') {
-                        Icon = FiBriefcase;
-                        typeColor = 'text-navy-700 bg-slate-100 border-slate-200';
-                        badgeLabel = 'Delivery';
-                      } else if (event.source === 'service_expiry') {
-                        Icon = FiAlertCircle;
-                        typeColor = 'text-rose-600 bg-rose-50 border-rose-100';
-                        badgeLabel = 'Expiry';
-                      } else if (event.source === 'task' || displayKey === 'task' || displayKey === 'deadline') {
-                        Icon = FiCheckSquare;
-                        typeColor = 'text-emerald-700 bg-emerald-50 border-emerald-100';
-                        badgeLabel = 'Task';
-                      } else if (displayKey === 'working' || displayKey === 'start') {
-                        Icon = FiBriefcase;
-                        typeColor = 'text-emerald-700 bg-emerald-50 border-emerald-100';
-                        badgeLabel = displayKey === 'working' ? 'Working Day' : 'Start';
-                      } else if (displayKey === 'holiday') {
-                        Icon = FiStar;
-                        typeColor = 'text-rose-600 bg-rose-50 border-rose-100';
-                        badgeLabel = 'Holiday';
-                      } else if (displayKey === 'weekend') {
-                        Icon = FiClock; 
-                        typeColor = 'text-slate-600 bg-slate-50 border-slate-200';
-                        badgeLabel = 'Weekend';
-                      } else if (displayKey === 'announcement') {
-                        Icon = FiInfo;
-                        typeColor = 'text-navy-700 bg-slate-100 border-slate-200';
-                        badgeLabel = 'Announcement';
-                      }
-
-                      return (
-                        <div key={event.id} className={`flex items-start gap-3 p-3 rounded-xl border ${typeColor} shadow-sm transition-all hover:shadow-md group`}>
-                          <div className={`mt-0.5 p-1.5 rounded-md bg-white shadow-sm shrink-0`}>
-                            <Icon className="h-4 w-4" />
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <p className="text-sm font-bold text-slate-900 truncate" title={event.title}>{event.title}</p>
-                            {event.description && <p className="text-xs text-slate-600 truncate mt-0.5">{event.description}</p>}
-                            <div className="flex items-center justify-between mt-1.5">
-                              <p className="text-xs font-medium flex items-center gap-1">
-                                <FiClock className="h-3 w-3" />
-                                <span className={`${isToday ? 'text-rose-600 font-bold' : isTomorrow ? 'text-amber-700 font-bold' : 'text-slate-600'}`}>
-                                  {dayLabel}
-                                </span>
-                              </p>
-                              <span className="text-xs uppercase tracking-wider font-bold opacity-70">
-                                {badgeLabel}
-                              </span>
-                            </div>
-                          </div>
-                          
-                          <div className="shrink-0 flex flex-col items-center justify-center self-stretch ml-1">
-                            <button
-                              onClick={() => handleViewService(event)}
-                              className="p-2 bg-white/60 hover:bg-white rounded-full shadow-sm text-slate-500 hover:text-navy-700 transition-all border border-black/5 opacity-80 hover:opacity-100"
-                              title="Go to Service Tracking"
-                              aria-label={`Open ${event.title} in service tracking`}
-                            >
-                              <FiExternalLink className="h-4 w-4" />
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    });
-                  })()}
-                </motion.div>
-              </div>
-            </aside>
-          </div>
-
-        </motion.div>
-      </main>
+            </div>
+          </section>
+        </main>
+      </div>
       {/* Cancel Modal */}
         {showCancelModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-800/50 backdrop-blur-sm p-4">

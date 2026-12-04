@@ -15,7 +15,7 @@
   --toast-success: #14b8a6;
   --toast-error: #f43f5e;
   --toast-warning: #f59e0b;
-  --toast-info: #3b6ea5;
+  --toast-info: var(--color-navy-500);
 }
 
 @media screen {
@@ -31,7 +31,7 @@
     --toast-success: #2dd4bf;
     --toast-error: #fb7185;
     --toast-warning: #fbbf24;
-    --toast-info: #8fb8e3;
+    --toast-info: var(--dm-accent, #8fb8e3);
   }
 }
 

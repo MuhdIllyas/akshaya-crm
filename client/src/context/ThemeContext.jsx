@@ -1,8 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Chart } from 'chart.js';
+import axios from 'axios';
+import { DEFAULT_THEME, THEMES, normalizeTheme } from '../theme/themes';
 
 const STORAGE_KEY = 'akshaya-theme';
+// The colour theme is saved on the staff account; this copy lets index.html apply it before first paint.
+const COLOUR_THEME_KEY = 'akshaya-colour-theme';
 const PREFERENCES = ['light', 'dark', 'system'];
 
 // Dashboards, login and customer pages (including registration) follow the theme;
@@ -23,59 +27,113 @@ const readPreference = () => {
 // --- Chart.js draws on canvas, so CSS can't reach it ---
 const CHART_TEXT = { light: '#64748b', dark: '#a9b5c2' };
 const CHART_GRID = { light: 'rgba(0, 0, 0, 0.1)', dark: '#3b4859' };
-const DATASET_DARK_COLORS = {
-  '#1e3a5f': '#8fb8e3',
-  '#0f1f3a': '#b8d0ea',
-  'rgba(30,58,95,0.1)': 'rgba(143,184,227,0.12)',
-  'rgba(30,58,95,0.10)': 'rgba(143,184,227,0.13)',
-  'rgba(30, 58, 95, 0.85)': 'rgba(143, 184, 227, 0.8)',
-};
-const DATASET_LIGHT_COLORS = Object.fromEntries(Object.entries(DATASET_DARK_COLORS).map(([light, dark]) => [dark, light]));
 
-const swapColor = (value, swaps) => {
-  if (typeof value === 'string') return swaps[value] ?? value;
-  if (Array.isArray(value)) return value.map((item) => swapColor(item, swaps));
-  return value;
+// Pages pass the original navy shades (Ocean, light mode) to Chart.js. Each one maps to
+// a slot, and the slot is redrawn in the active theme and mode, keeping any transparency.
+const parseColor = (value) => {
+  const hex = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(value);
+  if (hex) return { rgb: hex.slice(1).map((part) => parseInt(part, 16)).join(','), alpha: 1, isHex: true };
+  const fn = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+)\s*)?\)$/i.exec(value);
+  if (fn) return { rgb: `${fn[1]},${fn[2]},${fn[3]}`, alpha: fn[4] === undefined ? 1 : Number(fn[4]), isHex: false };
+  return null;
 };
 
-const isDarkActive = () => document.documentElement.classList.contains('dark');
+const SOURCE_SLOTS = Object.fromEntries(
+  Object.entries(THEMES[0].chart.light).map(([slot, color]) => [parseColor(color).rgb, slot])
+);
+
+const toThemeColor = (value, palette) => {
+  if (typeof value !== 'string') return value;
+  const parsed = parseColor(value.trim());
+  const slot = parsed && SOURCE_SLOTS[parsed.rgb];
+  if (!slot) return value;
+  const target = palette[slot];
+  if (parsed.isHex && parsed.alpha === 1) return target;
+  const rgb = parseColor(target).rgb.split(',').join(', ');
+  return parsed.alpha === 1 ? `rgb(${rgb})` : `rgba(${rgb}, ${parsed.alpha})`;
+};
+
+const swapColor = (value, palette) => {
+  if (Array.isArray(value)) return value.map((item) => toThemeColor(item, palette));
+  return toThemeColor(value, palette);
+};
+
+// Per dataset: the colour the page set, and what we turned it into. If the page later
+// sets a new colour, that becomes the source; otherwise we keep mapping from the original.
+const datasetSources = new WeakMap();
+const sameColor = (a, b) => (Array.isArray(a) ? JSON.stringify(a) === JSON.stringify(b) : a === b);
+
+let chartPalette = THEMES[0].chart.light;
 
 Chart.register({
-  id: 'softDimDatasets',
+  id: 'colourThemeDatasets',
   beforeUpdate(chart) {
-    const swaps = isDarkActive() ? DATASET_DARK_COLORS : DATASET_LIGHT_COLORS;
     chart.data.datasets.forEach((dataset) => {
+      const sources = datasetSources.get(dataset) ?? {};
       Object.keys(dataset).forEach((key) => {
-        if (/color/i.test(key)) dataset[key] = swapColor(dataset[key], swaps);
+        if (!/color/i.test(key)) return;
+        const seen = sources[key];
+        const source = seen && sameColor(dataset[key], seen.out) ? seen.src : dataset[key];
+        const out = swapColor(source, chartPalette);
+        sources[key] = { src: source, out };
+        dataset[key] = out;
       });
+      datasetSources.set(dataset, sources);
     });
   },
 });
 
-const applyChartTheme = (isDark) => {
+const applyChartTheme = (isDark, themeId) => {
   const mode = isDark ? 'dark' : 'light';
+  const { chart } = THEMES.find((theme) => theme.id === themeId) ?? THEMES[0];
+  chartPalette = isDark ? { ...chart.light, ...chart.dark } : chart.light;
   Chart.defaults.color = CHART_TEXT[mode];
   Chart.defaults.borderColor = CHART_GRID[mode];
-  Object.values(Chart.instances).forEach((chart) => chart.update('none'));
+  Object.values(Chart.instances).forEach((instance) => instance.update('none'));
+};
+
+const applyColourTheme = (themeId) => {
+  const root = document.documentElement;
+  if (themeId === DEFAULT_THEME) delete root.dataset.theme;
+  else root.dataset.theme = themeId;
 };
 
 /**
- * Runs `capture` with the light theme applied, for snapshots of on-screen content
- * (PDF exports) that should look the same whichever theme the user has picked.
+ * Runs `capture` with the default look (light, Ocean) applied, for snapshots of on-screen
+ * content (PDF exports) that should look the same whichever theme the user has picked.
  */
 export const withLightTheme = async (capture) => {
   const root = document.documentElement;
   const wasDark = root.classList.contains('dark');
-  if (!wasDark) return capture();
+  const themeId = normalizeTheme(root.dataset.theme);
+  if (!wasDark && themeId === DEFAULT_THEME) return capture();
 
   root.classList.remove('dark');
-  applyChartTheme(false);
+  applyColourTheme(DEFAULT_THEME);
+  applyChartTheme(false, DEFAULT_THEME);
   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   try {
     return await capture();
   } finally {
-    root.classList.add('dark');
-    applyChartTheme(true);
+    root.classList.toggle('dark', wasDark);
+    applyColourTheme(themeId);
+    applyChartTheme(wasDark, themeId);
+  }
+};
+
+const readColourTheme = () => {
+  try {
+    return normalizeTheme(localStorage.getItem(COLOUR_THEME_KEY));
+  } catch {
+    return DEFAULT_THEME;
+  }
+};
+
+const storeColourTheme = (themeId) => {
+  try {
+    localStorage.setItem(COLOUR_THEME_KEY, themeId);
+  } catch {
+    // Private browsing can block storage; the theme still applies until reload.
   }
 };
 
@@ -85,12 +143,14 @@ export const ThemeProvider = ({ children }) => {
   const { pathname } = useLocation();
   const [preference, setPreferenceState] = useState(readPreference);
   const [systemDark, setSystemDark] = useState(() => systemQuery().matches);
+  const [colourTheme, setColourThemeState] = useState(readColourTheme);
 
   useEffect(() => {
     const query = systemQuery();
     const onSystemChange = (event) => setSystemDark(event.matches);
     const onStorage = (event) => {
       if (event.key === STORAGE_KEY) setPreferenceState(readPreference());
+      if (event.key === COLOUR_THEME_KEY) setColourThemeState(readColourTheme());
     };
     query.addEventListener('change', onSystemChange);
     window.addEventListener('storage', onStorage);
@@ -101,12 +161,15 @@ export const ThemeProvider = ({ children }) => {
   }, []);
 
   const wantsDark = preference === 'dark' || (preference === 'system' && systemDark);
-  const isDark = wantsDark && THEMED_PATH.test(pathname);
+  const themedPage = THEMED_PATH.test(pathname);
+  const isDark = wantsDark && themedPage;
+  const activeColourTheme = themedPage ? colourTheme : DEFAULT_THEME;
 
   useLayoutEffect(() => {
     document.documentElement.classList.toggle('dark', isDark);
-    applyChartTheme(isDark);
-  }, [isDark]);
+    applyColourTheme(activeColourTheme);
+    applyChartTheme(isDark, activeColourTheme);
+  }, [isDark, activeColourTheme]);
 
   const setPreference = useCallback((next) => {
     setPreferenceState(next);
@@ -117,7 +180,31 @@ export const ThemeProvider = ({ children }) => {
     }
   }, []);
 
-  const value = useMemo(() => ({ preference, setPreference, isDark }), [preference, setPreference, isDark]);
+  // Picked in the sidebar: apply now and save to the staff account.
+  const setColourTheme = useCallback((next) => {
+    const themeId = normalizeTheme(next);
+    setColourThemeState(themeId);
+    storeColourTheme(themeId);
+    const token = localStorage.getItem('token')?.trim();
+    if (!token) return;
+    axios
+      .put(`${import.meta.env.VITE_API_URL}/api/staff/me/theme`, { theme: themeId }, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      .catch((err) => console.warn('Could not save colour theme to the account', err?.message));
+  }, []);
+
+  // The theme saved on the account, from the login or session-check response.
+  const adoptAccountColourTheme = useCallback((saved) => {
+    const themeId = normalizeTheme(saved);
+    setColourThemeState(themeId);
+    storeColourTheme(themeId);
+  }, []);
+
+  const value = useMemo(
+    () => ({ preference, setPreference, isDark, colourTheme, setColourTheme, adoptAccountColourTheme }),
+    [preference, setPreference, isDark, colourTheme, setColourTheme, adoptAccountColourTheme]
+  );
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 };
 

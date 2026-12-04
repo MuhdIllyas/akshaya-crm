@@ -6,6 +6,8 @@ import "react-toastify/dist/ReactToastify.css";
 import { FiUser, FiLock, FiEye, FiEyeOff, FiPhone, FiCheck } from "react-icons/fi";
 import AuthShell, { Field, OtpInput, Spinner, pillPrimary, pillSecondary } from "../components/login/AuthShell";
 import { getPreferredCentreId, saveCustomerSession } from "@/tenancy/centres";
+import { useTheme } from "@/context/ThemeContext";
+import { INACTIVE_NOTICE_KEY } from "@/tenancy/org";
 
 // Array of services for the animation
 const servicesList = [
@@ -21,6 +23,7 @@ const servicesList = [
 ];
 
 const Login = () => {
+  const { adoptAccountColourTheme } = useTheme();
   const [user, setUser] = useState({ username: "", password: "" });
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -49,6 +52,18 @@ const Login = () => {
 
   // Handle session expired toast from ProtectedRoute redirect
   useEffect(() => {
+    // Signed out because an admin set this account On Leave / Terminated
+    let inactiveNotice = null;
+    try {
+      inactiveNotice = sessionStorage.getItem(INACTIVE_NOTICE_KEY);
+      sessionStorage.removeItem(INACTIVE_NOTICE_KEY);
+    } catch {
+      /* storage blocked */
+    }
+    if (inactiveNotice) {
+      toast.error(inactiveNotice, { position: "top-right", autoClose: 6000, toastId: "staff-inactive" });
+      return;
+    }
     if (location.state?.reason === "session_expired") {
       toast.error("Session expired, please log in again", {
         position: "top-right",
@@ -116,6 +131,8 @@ const Login = () => {
         localStorage.setItem("centre_id", res.data.centre_id || "");
         // Shown under the admin's name in the sidebar (needs centre_name in the login response)
         localStorage.setItem("centre_name", res.data.centre_name || "");
+        // Colour theme saved on the staff account
+        adoptAccountColourTheme(res.data.ui_theme);
         // "Last sign-in" in the sidebar, so staff notice if someone else used their account
         if (res.data.previous_sign_in) {
           localStorage.setItem("previous_sign_in", JSON.stringify(res.data.previous_sign_in));

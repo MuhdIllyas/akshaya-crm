@@ -15,8 +15,10 @@ import { DEFAULT_ORG_SLUG, getOrgBySlug, getDefaultOrg, isMultiTenant, getContro
 import { applyControlSchema } from "./tenancy/provision.js";
 import { startBillingJobs } from "./tenancy/billing.js";
 import { planMiddleware } from "./tenancy/limits.js";
+import { staffStatusOf, isActiveStatus, inactiveMessage, STAFF_INACTIVE_CODE } from "./utils/staffStatus.js";
 import platformRoutes from "./routes/platform.js";
 import { attachSocketServer, roomFor, orgRoom, io } from "./tenancy/io.js";
+import registerScreenShare from "./screenShare.js";
 import orgRoutes from "./routes/org.js";
 import orgSettingsRoutes from "./routes/orgSettings.js";
 import portalRoutes from "./routes/portal.js";
@@ -66,6 +68,7 @@ import whatsappRoutes from "./routes/whatsapp.js";
 import teamRoutes from "./routes/teams.js";
 
 import staffperformanceRoutes from "./routes/staffPerformance.js";
+import staffBadgeRoutes from "./routes/staffBadges.js";
 
 import eventsRoutes from "./routes/events.js";
 
@@ -158,6 +161,14 @@ socketServer.use(async (socket, next) => {
       return next(new Error("Organization not available"));
     }
     socket.org = org;
+
+    // On Leave / Terminated staff can't open a live connection either.
+    if (decoded.type !== "device" && decoded.id) {
+      const who = await runWithTenant(org, () => staffStatusOf(decoded.id));
+      if (!who.exists || !isActiveStatus(who.status)) {
+        return next(new Error("Account not active"));
+      }
+    }
 
     // Fork: Is this a Companion Device or a Web User?
     if (decoded.type === "device") {
@@ -420,6 +431,9 @@ app.use(express.urlencoded({ extended: true, limit: "10mb" }));
 
 attachSocketServer(socketServer);
 
+// View-only screen sharing (own /screen namespace and login check).
+registerScreenShare(socketServer);
+
 // Public info about an organization (name, status) for the portal pages.
 // Mounted before the tenant middleware: it reads the control database only.
 app.use("/api/org", orgRoutes);
@@ -432,6 +446,30 @@ app.use(tenantMiddleware());
 
 // Plan limits: customer portal on/off and storage, checked before the routes.
 app.use(planMiddleware());
+
+// Staff who are On Leave or Terminated lose access straight away: any request
+// carrying their login token is refused, whichever route it is for. (Customer,
+// companion-device and pairing tokens are not staff sessions and pass through.)
+app.use(async (req, res, next) => {
+  const bearer = /^Bearer\s+(.+)$/i.exec(req.headers.authorization || "")?.[1];
+  if (!bearer || !process.env.JWT_SECRET) return next();
+  let decoded;
+  try {
+    decoded = jwt.verify(bearer, process.env.JWT_SECRET);
+  } catch {
+    return next(); // not a staff token (or expired): the route's own check answers
+  }
+  if (!decoded?.id || decoded.type === "device" || decoded.type === "pairing") return next();
+  try {
+    const who = await staffStatusOf(decoded.id);
+    if (who.exists && !isActiveStatus(who.status)) {
+      return res.status(401).json({ error: inactiveMessage(who.status), code: STAFF_INACTIVE_CODE });
+    }
+  } catch (err) {
+    console.error("[staff status] check failed:", err.message);
+  }
+  next();
+});
 
 app.use((req, res, next) => {
   req.db = pool;
@@ -483,6 +521,7 @@ app.use("/api/staffcustomerdocuments", staffCustomerDocumentsRoutes);
 app.use("/api/teams", teamRoutes);
 
 app.use('/api/staffperformance', staffperformanceRoutes);
+app.use('/api/staffbadges', staffBadgeRoutes);
 
 app.use("/api/reviews", reviewRoutes);
 

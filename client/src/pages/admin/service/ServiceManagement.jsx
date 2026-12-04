@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { Link } from "react-router-dom";
 import {
   FiPlus, FiSearch, FiX, FiEdit2, FiTrash2, FiChevronDown, FiExternalLink, FiFileText,
   FiClock, FiCreditCard, FiZap, FiGitBranch, FiLayers, FiCheckCircle, FiLoader, FiAlertCircle,
@@ -17,6 +18,8 @@ import {
 } from "@/services/serviceService";
 import { toast } from "react-toastify";
 import DocumentPicker, { toPickedDocuments, toDocumentPayload } from "@/components/DocumentPicker";
+import ExpiryRuleField from "@/components/ExpiryRuleField";
+import { serviceRule, describeRule } from "@/utils/expiryRules";
 
 /* ---------------- shared styles ---------------- */
 
@@ -172,13 +175,13 @@ const ServiceManagement = () => {
   const [newServiceDocuments, setNewServiceDocuments] = useState([]);
   const [newServiceRequiresWallet, setNewServiceRequiresWallet] = useState(true);
   const [newServiceRequiresWorkflow, setNewServiceRequiresWorkflow] = useState(true);
-  const [newServiceHasExpiry, setNewServiceHasExpiry] = useState(false);
+  const [newServiceExpiryRule, setNewServiceExpiryRule] = useState({ type: "none" });
 
   // edit service
   const [editServiceDocuments, setEditServiceDocuments] = useState([]);
   const [editServiceRequiresWallet, setEditServiceRequiresWallet] = useState(true);
   const [editServiceRequiresWorkflow, setEditServiceRequiresWorkflow] = useState(true);
-  const [editServiceHasExpiry, setEditServiceHasExpiry] = useState(false);
+  const [editServiceExpiryRule, setEditServiceExpiryRule] = useState({ type: "none" });
 
   // edit sub-category
   const [showEditSubcategoryModal, setShowEditSubcategoryModal] = useState(false);
@@ -188,6 +191,8 @@ const ServiceManagement = () => {
   const [editSubcategoryDeptCharges, setEditSubcategoryDeptCharges] = useState("");
   const [editSubcategoryServiceCharges, setEditSubcategoryServiceCharges] = useState("");
   const [editSubcategoryDocuments, setEditSubcategoryDocuments] = useState([]);
+  const [newSubcategoryExpiryRule, setNewSubcategoryExpiryRule] = useState(null); // null = same as the service
+  const [editSubcategoryExpiryRule, setEditSubcategoryExpiryRule] = useState(null);
 
   const [loading, setLoading] = useState(true); // first load only
   const [refreshing, setRefreshing] = useState(false);
@@ -320,6 +325,7 @@ const ServiceManagement = () => {
     setNewSubcategoryDeptCharges("");
     setNewSubcategoryServiceCharges("");
     setNewSubcategoryDocuments([]);
+    setNewSubcategoryExpiryRule(null);
   };
 
   const toggleServiceDetails = (id) => {
@@ -346,6 +352,7 @@ const ServiceManagement = () => {
         service_charges: parseInt(newSubcategoryServiceCharges) || 0,
         requires_wallet: services.find((s) => s.id === serviceId)?.requires_wallet || false,
         requiredDocuments: toDocumentPayload(newSubcategoryDocuments),
+        expiry_rule: newSubcategoryExpiryRule,
       });
 
       await refetchServices();
@@ -386,14 +393,14 @@ const ServiceManagement = () => {
     setNewServiceDocuments([]);
     setNewServiceRequiresWallet(true);
     setNewServiceRequiresWorkflow(true);
-    setNewServiceHasExpiry(false);
+    setNewServiceExpiryRule({ type: "none" });
     setShowAddModal(true);
   };
 
   const openEditModal = (service) => {
     setEditingService(service);
     setEditServiceDocuments(toPickedDocuments(service.required_documents));
-    setEditServiceHasExpiry(service.has_expiry || false);
+    setEditServiceExpiryRule(serviceRule(service));
     setEditServiceRequiresWallet(!!(service.master_requires_wallet ?? service.requires_wallet));
     // only an explicit false means "quick service"
     setEditServiceRequiresWorkflow(service.requires_workflow !== false);
@@ -407,6 +414,7 @@ const ServiceManagement = () => {
     setEditSubcategoryDeptCharges(subcategory.department_charges);
     setEditSubcategoryServiceCharges(subcategory.service_charges);
     setEditSubcategoryDocuments(toPickedDocuments(subcategory.required_documents));
+    setEditSubcategoryExpiryRule(subcategory.expiry_rule || null);
     setShowEditSubcategoryModal(true);
   };
 
@@ -424,6 +432,7 @@ const ServiceManagement = () => {
         service_charges: parseInt(editSubcategoryServiceCharges) || 0,
         requires_wallet: services.find((s) => s.id === editingSubcategoryServiceId)?.requires_wallet || false,
         requiredDocuments: toDocumentPayload(editSubcategoryDocuments),
+        expiry_rule: editSubcategoryExpiryRule,
       });
 
       await refetchServices();
@@ -436,7 +445,7 @@ const ServiceManagement = () => {
     }
   };
 
-  const buildServiceData = (formData, { requiresWallet, requiresWorkflow, hasExpiry, documents }) => {
+  const buildServiceData = (formData, { requiresWallet, requiresWorkflow, expiryRule, documents }) => {
     const walletId = requiresWallet ? parseInt(formData.get("walletId")) : null;
     if (requiresWallet && !wallets.find((w) => w.id === walletId)) {
       throw new Error("Invalid wallet selected");
@@ -452,7 +461,8 @@ const ServiceManagement = () => {
       requires_wallet: requiresWallet,
       requires_workflow: requiresWorkflow,
       requiredDocuments: documents,
-      has_expiry: hasExpiry,
+      has_expiry: expiryRule.type !== "none",
+      expiry_rule: expiryRule,
     };
   };
 
@@ -464,7 +474,7 @@ const ServiceManagement = () => {
       const serviceData = buildServiceData(formData, {
         requiresWallet: newServiceRequiresWallet,
         requiresWorkflow: newServiceRequiresWorkflow,
-        hasExpiry: newServiceHasExpiry,
+        expiryRule: newServiceExpiryRule,
         documents: toDocumentPayload(newServiceDocuments),
       });
 
@@ -486,7 +496,7 @@ const ServiceManagement = () => {
       const serviceData = buildServiceData(formData, {
         requiresWallet: editServiceRequiresWallet,
         requiresWorkflow: editServiceRequiresWorkflow,
-        hasExpiry: editServiceHasExpiry,
+        expiryRule: editServiceExpiryRule,
         documents: toDocumentPayload(editServiceDocuments),
       });
 
@@ -516,10 +526,16 @@ const ServiceManagement = () => {
               Services, charges, wallets and sub-categories offered at the centres
             </p>
           </div>
+          <div className="flex flex-wrap gap-2">
+          <Link to="/dashboard/admin/expiry-review" className={btnGhost}>
+            <FiClock className="h-4 w-4" />
+            Check expiry dates
+          </Link>
           <button onClick={openAddModal} className={btnPrimary}>
             <FiPlus className="h-4 w-4" />
             Add service
           </button>
+          </div>
         </div>
 
         {/* KPI tiles */}
@@ -712,8 +728,8 @@ const ServiceManagement = () => {
 
                     {/* facts */}
                     <div className="mt-3 flex flex-wrap gap-1.5">
-                      <Pill icon={FiClock} tone={service.has_expiry ? "blue" : "slate"}>
-                        {service.has_expiry ? "Has expiry date" : "No expiry"}
+                      <Pill icon={FiClock} tone={service.has_expiry ? "blue" : "slate"} title="Expiry date">
+                        {serviceRule(service).type === "none" ? "No expiry" : `Expiry: ${describeRule(serviceRule(service))}`}
                       </Pill>
                       {(ws.state === "ok" || ws.state === "subs") && wallet && (
                         <Pill icon={FiCreditCard} tone="blue" title="Linked wallet">{wallet.name}</Pill>
@@ -849,6 +865,9 @@ const ServiceManagement = () => {
                                             <span className="font-medium text-emerald-700">
                                               Service {formatCurrency(subCat.service_charges)}
                                             </span>
+                                            {subCat.expiry_rule?.type && (
+                                              <span className="text-navy-700"> · Expiry: {describeRule(subCat.expiry_rule)}</span>
+                                            )}
                                           </p>
                                         </div>
                                         <FiChevronDown
@@ -945,6 +964,7 @@ const ServiceManagement = () => {
                                 </div>
                                 <Field label="Required documents" hint="Pick from the document list; add a note if needed">
 <DocumentPicker value={newSubcategoryDocuments} onChange={setNewSubcategoryDocuments} />
+<ExpiryRuleField allowInherit value={newSubcategoryExpiryRule} onChange={setNewSubcategoryExpiryRule} inheritedRule={serviceRule(service)} />
 </Field>
                                 <div className="flex justify-end gap-2">
                                   <button
@@ -1034,12 +1054,7 @@ const ServiceManagement = () => {
                 <input type="number" name="serviceCharges" min="0" className={inputCls} required />
               </Field>
             </div>
-            <Check
-              label="Has an expiry date"
-              hint="For services that issue something that expires, such as a licence"
-              checked={newServiceHasExpiry}
-              onChange={(e) => setNewServiceHasExpiry(e.target.checked)}
-            />
+            <ExpiryRuleField value={newServiceExpiryRule} onChange={setNewServiceExpiryRule} />
             <Check
               label="Quick service"
               hint="No workflow or tracking stages"
@@ -1123,12 +1138,7 @@ const ServiceManagement = () => {
                 />
               </Field>
             </div>
-            <Check
-              label="Has an expiry date"
-              hint="For services that issue something that expires, such as a licence"
-              checked={editServiceHasExpiry}
-              onChange={(e) => setEditServiceHasExpiry(e.target.checked)}
-            />
+            <ExpiryRuleField value={editServiceExpiryRule} onChange={setEditServiceExpiryRule} />
             <Check
               label="Quick service"
               hint="No workflow or tracking stages"
@@ -1236,6 +1246,12 @@ const ServiceManagement = () => {
             <Field label="Required documents" hint="Pick from the document list; add a note if needed">
 <DocumentPicker value={editSubcategoryDocuments} onChange={setEditSubcategoryDocuments} />
 </Field>
+            <ExpiryRuleField
+              allowInherit
+              value={editSubcategoryExpiryRule}
+              onChange={setEditSubcategoryExpiryRule}
+              inheritedRule={serviceRule(services.find((s) => s.id === editingSubcategoryServiceId))}
+            />
           </Modal>
         )}
       </AnimatePresence>

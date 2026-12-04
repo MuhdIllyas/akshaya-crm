@@ -7,6 +7,7 @@ import { createTask } from "../../services/taskService.js";
 import { addStaffToConversation } from "../../utils/conversationService.js";
 import { notificationTemplates } from "../../utils/notificationTemplates.js";
 import { isStaffLike } from "../../utils/roles.js";
+import { isActiveStatus } from "../../utils/staffStatus.js";
 
 const router = express.Router();
 
@@ -63,8 +64,9 @@ async function createRecurringTemplate(req) {
     if (assignment_mode === "specific_staff") {
       if (!assigned_to) throw new Error("assigned_to required for specific_staff mode");
 
-      const staffRes = await client.query(`SELECT centre_id FROM staff WHERE id=$1`, [assigned_to]);
+      const staffRes = await client.query(`SELECT centre_id, status FROM staff WHERE id=$1`, [assigned_to]);
       if (staffRes.rows.length === 0) throw new Error("Staff not found");
+      if (!isActiveStatus(staffRes.rows[0].status)) throw new Error("That staff member is on leave or no longer active");
 
       const staffCentreId = staffRes.rows[0].centre_id;
       if (req.user.role === "superadmin") {
@@ -562,10 +564,14 @@ router.patch("/:id/reassign", async (req, res) => {
       return res.status(400).json({ error: "This task is already completed" });
     }
 
-    const staff = (await client.query(`SELECT id, name, centre_id FROM staff WHERE id = $1`, [newAssignee])).rows[0];
+    const staff = (await client.query(`SELECT id, name, centre_id, status FROM staff WHERE id = $1`, [newAssignee])).rows[0];
     if (!staff) {
       await client.query("ROLLBACK");
       return res.status(404).json({ error: "Staff not found" });
+    }
+    if (!isActiveStatus(staff.status)) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({ error: "That staff member is on leave or no longer active" });
     }
     // The task (and its service chat) belongs to one centre.
     if (Number(staff.centre_id) !== Number(task.centre_id)) {

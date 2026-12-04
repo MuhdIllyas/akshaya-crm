@@ -294,6 +294,30 @@ scheduleForEachOrg("20 0 * * *", async () => {
   timezone: "Asia/Kolkata"
 });
 
+// Every hour at :15 - Customer chats with no message (from either side, notes
+// included) for 3 days move to "Done". A new message brings them back.
+// Chats someone has pinned stay open.
+scheduleForEachOrg("15 * * * *", async () => {
+  try {
+    const result = await pool.query(`
+      UPDATE chat_conversations c
+         SET status = 'archived', archived_at = NOW(), updated_at = NOW()
+       WHERE c.status = 'active'
+         AND c.channel IN ('whatsapp', 'portal')
+         AND COALESCE(c.last_message_at, c.created_at) < NOW() - INTERVAL '3 days'
+         AND NOT EXISTS (
+           SELECT 1 FROM chat_participants p
+            WHERE p.conversation_id = c.id AND p.pinned_at IS NOT NULL
+         )
+    `);
+    if (result.rowCount) console.log(`[CRON] Closed ${result.rowCount} idle customer chat(s)`);
+  } catch (err) {
+    console.error("[CRON] Idle chat auto-close failed", err);
+  }
+}, {
+  timezone: "Asia/Kolkata"
+});
+
 // Run every day at 23:55 (11:55 PM) - Auto-mark Absent
 scheduleForEachOrg('55 23 * * *', async () => {
   const client = await pool.connect();

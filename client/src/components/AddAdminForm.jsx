@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import axios from "axios";
 import { toast } from "react-toastify";
 import { todayIST, addDays } from "@/utils/dates";
+import { isActiveStaff } from "@/utils/staffStatus";
 
 const AddAdminForm = ({ onAdd, onClose, centreId }) => {
   const [formData, setFormData] = useState({
@@ -33,7 +34,7 @@ const AddAdminForm = ({ onAdd, onClose, centreId }) => {
         const response = await axios.get(`${import.meta.env.VITE_API_URL}/api/staff/all`, {
           headers: { Authorization: `Bearer ${localStorage.getItem("token")}` }
         });
-        setReportsToOptions(response.data.filter(staff => staff.role === "superadmin" || staff.role === "admin"));
+        setReportsToOptions(response.data.filter(staff => (staff.role === "superadmin" || staff.role === "admin") && isActiveStaff(staff)));
       } catch (err) {
         console.error("Error fetching reportsTo options:", err);
         toast.error("Failed to load reportsTo options", {

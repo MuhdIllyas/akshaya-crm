@@ -28,6 +28,7 @@ import EditStaffForm from "./components/EditStaffForm";
 import WalletManagement from "./pages/admin/wallet/WalletManagement";
 import WalletActivity from "./pages/admin/wallet/WalletActivity";
 import ServiceManagement from "./pages/admin/service/ServiceManagement";
+import ExpiryReview from "./pages/admin/ExpiryReview";
 import ServiceLogs from "./pages/admin/ServiceLogs";
 import AdminTokenManagement from "./pages/admin/AdminTokenManagement";
 import AdminAttendance from './pages/admin/AdminAttendance';
@@ -53,6 +54,7 @@ import StaffPerformance from './pages/staff/StaffPerformance';
 import StaffAttendance from "./pages/staff/StaffAttendance";
 import ServiceEntry from "./pages/staff/ServiceEntry";
 import Leads from "./pages/leads/Leads";
+import LiveScreens from "./pages/screens/LiveScreens";
 import ServiceRequirementsPrint from './pages/staff/ServiceRequirementsPrint';
 import ExpenseEntry from "./pages/staff/ExpenseEntry";
 import StaffTeamDashboard from "./pages/staff/StaffTeamDashboard";
@@ -104,6 +106,7 @@ import Contact from './pages/Contact';
 // ---------------------------------------------------------------------
 const ProtectedRoute = ({ allowedRoles, children }) => {
   const [isAuthenticated, setIsAuthenticated] = useState(null);
+  const { adoptAccountColourTheme } = useTheme();
   const token = localStorage.getItem("token")?.trim();
   const role = localStorage.getItem("role")?.trim()?.toLowerCase();
 
@@ -120,6 +123,8 @@ const ProtectedRoute = ({ allowedRoles, children }) => {
           headers: { Authorization: `Bearer ${token}` },
         });
         console.log("ProtectedRoute: Token verification successful");
+        // Follow the colour theme saved on the account (staff may have changed it on another computer)
+        if (role !== "customer") adoptAccountColourTheme(response.data.ui_theme);
         
         // Check role permissions
         if (allowedRoles && !allowedRoles.includes(role)) {
@@ -138,7 +143,7 @@ const ProtectedRoute = ({ allowedRoles, children }) => {
     };
     
     verifyToken();
-  }, [token, role, allowedRoles]);
+  }, [token, role, allowedRoles, adoptAccountColourTheme]);
 
   // Loading state
   if (isAuthenticated === null) {
@@ -406,6 +411,10 @@ const App = () => {
               element={<ProtectedRoute allowedRoles={["admin", "superadmin"]}><ServiceManagement /></ProtectedRoute>}
             />
             <Route
+              path="admin/expiry-review"
+              element={<ProtectedRoute allowedRoles={["admin", "superadmin"]}><ExpiryReview /></ProtectedRoute>}
+            />
+            <Route
               path="admin/servicelogs"
               element={<ProtectedRoute allowedRoles={["admin", "superadmin"]}><ServiceLogs /></ProtectedRoute>}
             />
@@ -416,6 +425,10 @@ const App = () => {
             <Route
               path="admin/leads"
               element={<ProtectedRoute allowedRoles={["admin"]}><Leads /></ProtectedRoute>}
+            />
+            <Route
+              path="admin/livescreens"
+              element={<ProtectedRoute allowedRoles={["admin"]}><LiveScreens /></ProtectedRoute>}
             />
             <Route
               path="admin/operationshub"
@@ -520,6 +533,10 @@ const App = () => {
             <Route
               path="superadmin/leads"
               element={<ProtectedRoute allowedRoles={["superadmin"]}><Leads /></ProtectedRoute>}
+            />
+            <Route
+              path="superadmin/livescreens"
+              element={<ProtectedRoute allowedRoles={["superadmin"]}><LiveScreens /></ProtectedRoute>}
             />
             <Route
               path="superadmin/operationshub"
@@ -713,4 +730,4 @@ const App = () => {
   );
 };
 
-export default App;
+export default App;

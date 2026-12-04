@@ -6,6 +6,7 @@ import { notificationTemplates } from '../utils/notificationTemplates.js';
 import notificationService from '../utils/notificationService.js'; 
 import { todayIST, addDays } from '../utils/dates.js';
 import { isStaffLike } from "../utils/roles.js";
+import { activeStaffSql } from "../utils/staffStatus.js";
 
 // A Postgres DATE arrives as local midnight of whatever zone Node runs in, so its local
 // parts are the stored day. (toISOString() would shift it a day back if Node ever ran in IST.)
@@ -1165,7 +1166,22 @@ router.post('/runs/:id/generate', authMiddleware(['admin', 'superadmin']), async
           JOIN staff s ON ss.staff_id = s.id
           WHERE s.centre_id = $1 
             AND ss.status = 'active'
-            AND s.status = 'Active'   
+            -- Active staff, plus anyone put On Leave / Terminated who still has
+            -- attendance or service entries in this month: that work gets paid.
+            AND (
+              ${activeStaffSql('s')}
+              OR EXISTS (
+                SELECT 1 FROM attendance a
+                 WHERE a.staff_id = s.id
+                   AND DATE_TRUNC('month', a.date) = DATE_TRUNC('month', $2::date)
+              )
+              OR EXISTS (
+                SELECT 1 FROM service_entries se
+                 WHERE se.staff_id = s.id
+                   AND se.created_at >= DATE_TRUNC('month', $2::date)
+                   AND se.created_at <  DATE_TRUNC('month', $2::date) + INTERVAL '1 month'
+              )
+            )
             AND s.role IN ('staff', 'supervisor')      
             -- 🔥 NEW: Ensure staff joined on or before the payroll month
             AND DATE_TRUNC('month', s.join_date::date) <= DATE_TRUNC('month', $2::date)
@@ -1296,11 +1312,12 @@ router.get('/salaries', authMiddleware(['staff']), async (req, res) => {
 router.get('/runs/:id/records', authMiddleware(['admin', 'superadmin']), async (req, res) => {
   try {
       const result = await pool.query(`
-          SELECT sr.*, s.name as staff_name, s.employee_id 
+          SELECT sr.*, s.name as staff_name, s.employee_id, s.status AS staff_status
           FROM salary_records sr
           JOIN staff s ON sr.staff_id = s.id
           WHERE sr.salary_run_id = $1
-            AND s.status = 'Active'   -- 🔥 ONLY SHOW ACTIVE STAFF
+            -- Every record the run generated, including staff who have since gone
+            -- On Leave / Terminated (generation already decided who belongs).
             AND s.role IN ('staff', 'supervisor')      -- 🔥 EXCLUDE ADMINS & SUPERADMINS
           ORDER BY s.name ASC
       `, [req.params.id]);

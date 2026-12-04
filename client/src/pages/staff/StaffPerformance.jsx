@@ -5,9 +5,9 @@ import {
   FiBarChart2, FiPieChart, FiCheckCircle, FiAlertCircle,
   FiRefreshCw, FiDownload, FiFilter, FiChevronRight, FiChevronLeft,
   FiUser, FiPhone, FiMail, FiMapPin, FiActivity, FiSmile,
-  FiThumbsUp, FiThumbsDown, FiLoader, FiInfo, FiEye, FiZap, FiHeart, FiGift, FiX
+  FiThumbsUp, FiThumbsDown, FiLoader, FiInfo, FiEye, FiZap, FiHeart, FiGift, FiX, FiFileText
 } from 'react-icons/fi';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Chart as ChartJS,
@@ -28,6 +28,8 @@ import {
 import { Doughnut, Chart as MixedChart } from 'react-chartjs-2';
 import { toast } from 'react-toastify';
 import CustomerPhone from "@/components/contact/CustomerPhone";
+import StaffReport from "@/components/staff/reports/StaffReport";
+import BadgeCollection from "@/components/staff/badges/BadgeCollection";
 
 // Register Chart.js components
 ChartJS.register(
@@ -119,50 +121,6 @@ const TrendPill = ({ value, label = 'vs last period' }) => {
   );
 };
 
-// Achievement Card Component
-const AchievementCard = ({ achievement, index }) => (
-  <motion.div
-    initial={{ opacity: 0, y: 20 }}
-    animate={{ opacity: 1, y: 0 }}
-    transition={{ delay: index * 0.05 }}
-    className={`bg-white rounded-xl border p-4 ${
-      achievement.earned ? 'border-emerald-200 bg-emerald-50' : 'border-slate-200'
-    }`}
-  >
-    <div className="flex items-center space-x-3">
-      <div className={`text-2xl ${achievement.earned ? 'opacity-100' : 'opacity-50'}`}>
-        {achievement.icon}
-      </div>
-      <div className="flex-1">
-        <h4 className={`font-semibold text-sm ${achievement.earned ? 'text-emerald-800' : 'text-slate-700'}`}>
-          {achievement.name}
-        </h4>
-        <p className="text-xs text-slate-500">{achievement.description}</p>
-        {!achievement.earned && achievement.progress !== undefined && (
-          <div className="mt-2">
-            <div className="flex justify-between text-xs mb-1">
-              <span className="text-slate-600">Progress</span>
-              <span className="text-slate-600">{Math.round((achievement.progress / achievement.target) * 100)}%</span>
-            </div>
-            <div className="w-full bg-slate-200 rounded-full h-1.5">
-              <div
-                className="bg-navy-500 h-1.5 rounded-full"
-                style={{ width: `${(achievement.progress / achievement.target) * 100}%` }}
-              />
-            </div>
-            <p className="text-xs text-slate-500 mt-1">
-              {achievement.progress.toLocaleString()} / {achievement.target.toLocaleString()}
-            </p>
-          </div>
-        )}
-      </div>
-      {achievement.earned && (
-        <FiCheckCircle className="h-5 w-5 text-emerald-600" />
-      )}
-    </div>
-  </motion.div>
-);
-
 // Main Staff Performance Component
 const StaffPerformance = () => {
   const navigate = useNavigate();
@@ -172,7 +130,11 @@ const StaffPerformance = () => {
   const [customDateRange, setCustomDateRange] = useState({ from: '', to: '' }); // what's typed in the boxes
   const [appliedRange, setAppliedRange] = useState({ from: '', to: '' });       // what "Apply" confirmed
   const [showDatePicker, setShowDatePicker] = useState(false);
-  const [activeTab, setActiveTab] = useState('overview');
+  const [searchParams] = useSearchParams();
+  // ?tab=reports&type=month opens the monthly report (links from the dashboard)
+  const [activeTab, setActiveTab] = useState(() => (
+    ['overview', 'reports', 'services', 'achievements', 'attendance'].includes(searchParams.get('tab')) ? searchParams.get('tab') : 'overview'
+  ));
   const [achievements, setAchievements] = useState(null);
   const [comparison, setComparison] = useState(null);
   const [serviceBreakdown, setServiceBreakdown] = useState(null);
@@ -541,6 +503,7 @@ const StaffPerformance = () => {
   
   const tabs = [
     { id: 'overview', label: 'Overview', icon: FiBarChart2 },
+    { id: 'reports', label: 'Reports', icon: FiFileText },
     { id: 'services', label: 'Services', icon: FiBriefcase },
     { id: 'achievements', label: 'Achievements', icon: FiAward },
     { id: 'attendance', label: 'Attendance', icon: FiClock }
@@ -728,7 +691,9 @@ const StaffPerformance = () => {
       
       {/* Main Content */}
       <div className="px-6 py-6">
-        {loading ? (
+        {activeTab === 'reports' ? (
+          <StaffReport initialType={searchParams.get('type') === 'month' ? 'month' : 'week'} initialStart={searchParams.get('start')} />
+        ) : loading ? (
           <div className="flex items-center justify-center h-64">
             <div className="text-center">
               <FiLoader className="animate-spin h-8 w-8 text-navy-700 mx-auto mb-3" />
@@ -1225,18 +1190,8 @@ const StaffPerformance = () => {
                   )}
                 </div>
                 
-                {/* Achievements Grid */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-5">
-                  <h3 className="font-semibold text-slate-900 text-sm flex items-center mb-4">
-                    <FiAward className="h-4 w-4 mr-2 text-amber-500" />
-                    Your Achievements
-                  </h3>
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                    {achievements.achievements?.map((achievement, idx) => (
-                      <AchievementCard key={idx} achievement={achievement} index={idx} />
-                    ))}
-                  </div>
-                </div>
+                {/* Badges (weekly / monthly crowns and milestones) */}
+                <BadgeCollection />
               </>
             )}
             

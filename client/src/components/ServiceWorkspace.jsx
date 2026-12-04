@@ -61,7 +61,7 @@ class WorkspaceErrorBoundary extends React.Component {
             <p className="text-sm text-gray-600 mb-5">The workspace could not load. Refresh the page to try again.</p>
             <button
               onClick={() => window.location.reload()}
-              className="px-5 py-2 text-sm font-semibold bg-[#172a45] text-white rounded-lg hover:bg-[#1e3a5f]"
+              className="px-5 py-2 text-sm font-semibold bg-navy-700 text-white rounded-lg hover:bg-navy-800"
             >
               Refresh page
             </button>
@@ -152,7 +152,7 @@ const shortDate = (d) =>
   new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
 
 const fieldCls =
-  'w-full px-3 py-2 text-sm bg-white border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#172a45] focus:border-[#172a45]';
+  'w-full px-3 py-2 text-sm bg-white border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-navy-800 focus:border-navy-800';
 
 /* ══════════════════════════════════════════════════════════════════
    PRIMITIVES
@@ -200,7 +200,7 @@ const SectionHeader = ({ title, subtitle, action }) => (
 const PrimaryButton = ({ icon: Icon, children, className = '', ...rest }) => (
   <button
     {...rest}
-    className={`inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold bg-[#172a45] text-white rounded-lg hover:bg-[#1e3a5f] transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
+    className={`inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold bg-navy-700 text-white rounded-lg hover:bg-navy-800 transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
   >
     {Icon && <Icon className="h-4 w-4" />}
     {children}
@@ -594,7 +594,7 @@ const ServiceWorkspace = () => {
     return (
       <div className="min-h-[60vh] flex items-center justify-center">
         <div className="text-center">
-          <div className="w-10 h-10 border-4 border-[#172a45] border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+          <div className="w-10 h-10 border-4 border-navy-800 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
           <p className="text-sm text-gray-600 font-medium">Loading workspace…</p>
         </div>
       </div>
@@ -633,7 +633,7 @@ const ServiceWorkspace = () => {
           <div className="flex items-center justify-between gap-3">
             <button
               onClick={() => navigate(trackingPath)}
-              className="inline-flex items-center gap-1.5 text-sm font-medium text-gray-600 hover:text-[#172a45]"
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-gray-600 hover:text-navy-800"
             >
               <FiArrowLeft className="h-4 w-4" /> Back to the application
             </button>
@@ -646,7 +646,7 @@ const ServiceWorkspace = () => {
           <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm">
             <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
               <div className="flex items-start gap-4 min-w-0">
-                <div className="w-12 h-12 rounded-xl bg-[#172a45] text-white flex items-center justify-center flex-shrink-0">
+                <div className="w-12 h-12 rounded-xl bg-navy-700 text-white flex items-center justify-center flex-shrink-0">
                   <FiGrid className="h-5 w-5" />
                 </div>
                 <div className="min-w-0">
@@ -670,17 +670,17 @@ const ServiceWorkspace = () => {
                   <div className="flex items-center gap-x-4 gap-y-1 mt-2 flex-wrap text-xs text-gray-600">
                     <button
                       onClick={() => navigate(trackingPath)}
-                      className="inline-flex items-center gap-1 font-mono font-semibold text-gray-800 hover:text-[#172a45]"
+                      className="inline-flex items-center gap-1 font-mono font-semibold text-gray-800 hover:text-navy-800"
                       title="Open service tracking"
                     >
-                      <FiHash className="h-3.5 w-3.5 text-[#172a45]" />TR-{service?.id}
+                      <FiHash className="h-3.5 w-3.5 text-navy-800" />TR-{service?.id}
                     </button>
                     <span className="inline-flex items-center gap-1 text-gray-800">
                       <span className="text-gray-500 whitespace-nowrap">App no.</span>
                       <AppNoDisplay value={service?.application_number} className="font-semibold" empty="Not added yet" />
                     </span>
                     {service?.phone && (
-                      <CustomerPhone phone={service.phone} name={service.customerName} className="inline-flex items-center gap-1 hover:text-[#172a45]">
+                      <CustomerPhone phone={service.phone} name={service.customerName} className="inline-flex items-center gap-1 hover:text-navy-800">
                         <FiPhone className="h-3.5 w-3.5" />{service.phone}
                       </CustomerPhone>
                     )}
@@ -765,7 +765,7 @@ const ServiceWorkspace = () => {
                     key={item.id}
                     onClick={() => setActiveTab(item.id)}
                     className={`flex items-center gap-1.5 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap transition-colors ${
-                      isActive ? 'border-[#172a45] text-[#172a45] bg-white' : 'border-transparent text-gray-500 hover:text-gray-800'
+                      isActive ? 'border-navy-800 text-navy-800 bg-white' : 'border-transparent text-gray-500 hover:text-gray-800'
                     }`}
                   >
                     <item.icon className="h-4 w-4" /> {item.label}
@@ -918,7 +918,7 @@ const ServiceWorkspace = () => {
                         {documents.map((doc) => (
                           <li key={doc.id} className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-gray-50">
                             <div className="flex items-center gap-3 min-w-0">
-                              <div className="shrink-0 w-9 h-9 rounded-lg bg-blue-50 flex items-center justify-center text-[#172a45]">
+                              <div className="shrink-0 w-9 h-9 rounded-lg bg-blue-50 flex items-center justify-center text-navy-800">
                                 <FiFileText className="h-4 w-4" />
                               </div>
                               <div className="min-w-0">
@@ -935,7 +935,7 @@ const ServiceWorkspace = () => {
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 title="Download"
-                                className="p-2 rounded-lg text-gray-500 hover:text-[#172a45] hover:bg-blue-50"
+                                className="p-2 rounded-lg text-gray-500 hover:text-navy-800 hover:bg-blue-50"
                               >
                                 <FiDownload className="h-4 w-4" />
                               </a>
@@ -991,7 +991,7 @@ const ServiceWorkspace = () => {
                         type="button"
                         onClick={() => setNewParticipant({ ...newParticipant, role: r.v })}
                         className={`flex-1 py-1.5 rounded-md text-xs font-semibold transition ${
-                          newParticipant.role === r.v ? 'bg-white shadow-sm text-[#172a45]' : 'text-gray-500 hover:text-gray-700'
+                          newParticipant.role === r.v ? 'bg-white shadow-sm text-navy-800' : 'text-gray-500 hover:text-gray-700'
                         }`}
                       >
                         {r.l}
@@ -1186,7 +1186,7 @@ const BoardTaskCard = ({ task, onMove }) => {
               onClick={() => onMove(task.id, m.to).catch(() => {})}
               title={m.label}
               className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold transition ${
-                m.subtle ? 'text-gray-500 hover:bg-gray-100' : 'text-[#172a45] bg-blue-50 hover:bg-blue-100'
+                m.subtle ? 'text-gray-500 hover:bg-gray-100' : 'text-navy-800 bg-blue-50 hover:bg-blue-100'
               }`}
             >
               <m.icon className="h-3 w-3" /> {m.subtle ? '' : m.label}
@@ -1294,7 +1294,7 @@ const Modal = ({ title, children, onClose, onSubmit, submitLabel = 'Save', submi
             type="submit"
             disabled={submitDisabled}
             className={`px-4 py-2 text-sm font-semibold text-white rounded-lg shadow-sm disabled:opacity-50 disabled:cursor-not-allowed ${
-              danger ? 'bg-rose-600 hover:bg-rose-700' : 'bg-[#172a45] hover:bg-[#1e3a5f]'
+              danger ? 'bg-rose-600 hover:bg-rose-700' : 'bg-navy-700 hover:bg-navy-800'
             }`}
           >
             {submitLabel}

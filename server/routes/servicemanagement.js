@@ -15,6 +15,21 @@ import { todayIST, istParts } from '../utils/dates.js';
 import { lockServiceTask, completeServiceTask, afterServiceTaskCompleted } from '../services/serviceTaskLink.js';
 import { scheduleUpiMatch } from "../services/upiMatcher.js";
 import { isStaffLike, staffLimitsApply, ENTRY_MANAGERS } from "../utils/roles.js";
+import { activeStaffSql } from "../utils/staffStatus.js";
+import {
+  normalizeRule, resolveEntryExpiry, syncHasExpiry, effectiveRule, isAuto, computeExpiry, describeRule,
+} from "../utils/expiryRules.js";
+import { addDays as addDaysYMD } from '../utils/dates.js';
+
+// Save the expiry rule sent with a service / subcategory form (undefined = form didn't send one).
+// A service always has a rule; a subcategory's null means "same as the service".
+async function saveExpiryRule(client, table, id, raw) {
+  if (raw === undefined) return false;
+  let rule = normalizeRule(raw);
+  if (table === 'services' && !rule) rule = { type: 'none' };
+  await client.query(`UPDATE ${table} SET expiry_rule = $1 WHERE id = $2`, [rule ? JSON.stringify(rule) : null, id]);
+  return true;
+}
 
 const router = express.Router();
 
@@ -277,7 +292,7 @@ router.get('/services', authenticateToken, async (req, res) => {
 
     let query = `
       SELECT 
-        s.id, s.name, s.description, s.website, s.status, s.requires_workflow, s.has_expiry,
+        s.id, s.name, s.description, s.website, s.status, s.requires_workflow, s.has_expiry, s.expiry_rule,
         s.requires_wallet AS master_requires_wallet, -- set by the superadmin
         sc.wallet_id,
         COALESCE(sc.department_charge, 0) AS department_charges,
@@ -287,7 +302,7 @@ router.get('/services', authenticateToken, async (req, res) => {
           SELECT COALESCE(json_agg(sub), '[]'::json)
           FROM (
             SELECT 
-              scat.id, scat.name, scat.service_id,
+              scat.id, scat.name, scat.service_id, scat.expiry_rule,
               subconf.wallet_id,
               COALESCE(subconf.department_charge, 0) AS department_charges,
               COALESCE(subconf.service_charge, 0) AS service_charges,
@@ -613,6 +628,10 @@ router.post('/services', authenticateToken, async (req, res) => {
     ];
     const serviceResult = await client.query(serviceQuery, serviceValues);
     const newService = serviceResult.rows[0];
+    if (await saveExpiryRule(client, 'services', newService.id, req.body.expiry_rule)) {
+      await syncHasExpiry(client, newService.id);
+      Object.assign(newService, (await client.query('SELECT has_expiry, expiry_rule FROM services WHERE id = $1', [newService.id])).rows[0]);
+    }
 
     // 🔥 2. Insert into Configuration Table ONLY if not Superadmin
     if (req.user.role !== 'superadmin') {
@@ -735,6 +754,12 @@ router.put('/services/:id', authenticateToken, async (req, res) => {
         [String(name).trim(), String(description).trim(), String(website).trim(), id]
       );
       updatedService = serviceResult.rows[0];
+    }
+
+    // How long what the service issues stays valid: shared by every centre, set by an admin or the superadmin
+    if (await saveExpiryRule(client, 'services', id, req.body.expiry_rule)) {
+      await syncHasExpiry(client, id);
+      Object.assign(updatedService, (await client.query('SELECT has_expiry, expiry_rule FROM services WHERE id = $1', [id])).rows[0]);
     }
 
     // 🔥 2. Upsert Configuration Table for this specific centre
@@ -879,6 +904,10 @@ router.post('/services/:id/subcategories', authenticateToken, async (req, res) =
     const subcategoryValues = [id, name, department_charges, service_charges, requires_wallet || false];
     const subcategoryResult = await client.query(subcategoryQuery, subcategoryValues);
     const newSubcategory = subcategoryResult.rows[0];
+    if (await saveExpiryRule(client, 'subcategories', newSubcategory.id, req.body.expiry_rule)) {
+      await syncHasExpiry(client, id);
+      newSubcategory.expiry_rule = (await client.query('SELECT expiry_rule FROM subcategories WHERE id = $1', [newSubcategory.id])).rows[0].expiry_rule;
+    }
 
     // 🔥 2 & 3. Fetch Parent's Config and Insert Sub Config ONLY if not Superadmin
     if (req.user.role !== 'superadmin') {
@@ -934,6 +963,7 @@ router.delete('/services/:id/subcategories/:subId', authenticateToken, async (re
 
     await client.query('DELETE FROM required_documents WHERE sub_category_id = $1', [subId]);
     await client.query('DELETE FROM subcategories WHERE id = $1 AND service_id = $2', [subId, id]);
+    await syncHasExpiry(client, id);
 
     const auditDetails = `Deleted subcategory ID ${subId} from service ID ${id} by ${req.user.role}`;
     await client.query(
@@ -986,6 +1016,10 @@ router.put('/services/:id/subcategories/:subId', authenticateToken, async (req, 
     } else {
       const subResult = await client.query('SELECT * FROM subcategories WHERE id = $1 AND service_id = $2', [subId, id]);
       updatedSubcategory = subResult.rows[0];
+    }
+    if (await saveExpiryRule(client, 'subcategories', subId, req.body.expiry_rule)) {
+      await syncHasExpiry(client, id);
+      updatedSubcategory.expiry_rule = (await client.query('SELECT expiry_rule FROM subcategories WHERE id = $1', [subId])).rows[0].expiry_rule;
     }
 
     // 🔥 2 & 3. Upsert Configuration Table (ONLY IF NOT SUPERADMIN)
@@ -1067,11 +1101,11 @@ router.get('/categories', authenticateToken, async (req, res) => {
     if (!Number.isInteger(targetCentreId)) {
       const { rows } = await client.query(`
         SELECT s.id, s.name, s.description, s.website, s.status,
-               s.wallet_id, s.requires_wallet, s.requires_workflow, s.has_expiry,
+               s.wallet_id, s.requires_wallet, s.requires_workflow, s.has_expiry, s.expiry_rule,
                COALESCE(s.department_charges, 0) AS department_charges,
                COALESCE(s.service_charges, 0) AS service_charges,
                (SELECT COALESCE(json_agg(json_build_object(
-                         'id', sub.id, 'name', sub.name, 'service_id', sub.service_id,
+                         'id', sub.id, 'name', sub.name, 'service_id', sub.service_id, 'expiry_rule', sub.expiry_rule,
                          'department_charges', COALESCE(sub.department_charges, 0),
                          'service_charges', COALESCE(sub.service_charges, 0)) ORDER BY sub.name), '[]'::json)
                   FROM subcategories sub WHERE sub.service_id = s.id) AS subcategories
@@ -1097,7 +1131,7 @@ router.get('/categories', authenticateToken, async (req, res) => {
     const query = `
       SELECT 
         s.id, s.name, s.description, s.website, s.status,
-        s.requires_workflow, s.has_expiry,
+        s.requires_workflow, s.has_expiry, s.expiry_rule,
         sc.wallet_id, 
         COALESCE(sc.department_charge, 0) AS department_charges,
         COALESCE(sc.service_charge, 0) AS service_charges,
@@ -1110,7 +1144,7 @@ router.get('/categories', authenticateToken, async (req, res) => {
         (SELECT COALESCE(json_agg(sub), '[]'::json)
          FROM (
             SELECT 
-              sub.id, sub.name, sub.service_id,
+              sub.id, sub.name, sub.service_id, sub.expiry_rule,
               subconf.wallet_id,
               COALESCE(subconf.department_charge, 0) AS department_charges,
               COALESCE(subconf.service_charge, 0) AS service_charges,
@@ -1147,6 +1181,7 @@ router.get('/categories', authenticateToken, async (req, res) => {
       requires_wallet: category.requires_wallet,
       requires_workflow: category.requires_workflow,
       has_expiry: category.has_expiry,
+      expiry_rule: category.expiry_rule,
       required_documents: category.required_documents || [],
       subcategories: (category.subcategories || []).map(sub => ({
         id: sub.id,
@@ -1156,6 +1191,7 @@ router.get('/categories', authenticateToken, async (req, res) => {
         department_charges: parseFloat(sub.department_charges),
         service_charges: parseFloat(sub.service_charges),
         requires_wallet: sub.requires_wallet,
+        expiry_rule: sub.expiry_rule,
         required_documents: sub.required_documents || []
       }))
     }));
@@ -1923,6 +1959,7 @@ router.post('/entry', authenticateToken, async (req, res) => {
     }
 
     let serviceName = 'Quick Service', subcategoryName = null, resolvedServiceWalletId = null;
+    let finalExpiryDate = null;
 
     if (!isQuickEntry) {
       // 1. Fetch Master Data for Name and Expiry
@@ -1934,9 +1971,10 @@ router.post('/entry', authenticateToken, async (req, res) => {
       const service = categoryResult.rows[0];
       serviceName = service.name;
       
-      if (service.has_expiry && (!expiryDate || isNaN(Date.parse(expiryDate)))) {
-        throw new Error('expiryDate required for this service');
-      }
+      // Worked out from the service's expiry rule; only a "staff enter the date" rule uses expiryDate
+      finalExpiryDate = (await resolveEntryExpiry(client, {
+        categoryId: finalCategoryId, subcategoryId: finalSubcategoryId, given: expiryDate,
+      })).date;
 
       // 🔥 2. Fetch Wallet from Configurations (Subcategory overrides Service)
       if (finalSubcategoryId) {
@@ -1981,7 +2019,7 @@ router.post('/entry', authenticateToken, async (req, res) => {
        finalCategoryId ? parseInt(finalCategoryId) : null,
        finalSubcategoryId ? parseInt(finalSubcategoryId) : null,
        finalServiceCharge, finalDepartmentCharge, finalTotalCharge,
-       status || 'completed', expiryDate || null, staffId, 
+       status || 'completed', finalExpiryDate, staffId, 
        customerServiceId || null, workSource, resolvedTeamId, 
        resolvedServiceWalletId // 🔥 NEW: Lock it in
       ]
@@ -2250,6 +2288,10 @@ router.post('/entry/bulk', authenticateToken, async (req, res) => {
         label: serviceNameById.get(Number(svc.categoryId)) || 'Service',
       });
 
+      const { date: svcExpiryDate } = await resolveEntryExpiry(client, {
+        categoryId: svc.categoryId, subcategoryId: svc.subcategoryId, given: svc.expiryDate,
+      });
+
       // --- DATABASE INSERTIONS ---
       // A. Insert Service Entry
       const insertRes = await client.query(`
@@ -2261,7 +2303,7 @@ router.post('/entry/bulk', authenticateToken, async (req, res) => {
         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,NOW(),$15) RETURNING id
       `, [
         tokenId || null, customerName, phone, svc.categoryId, svc.subcategoryId, 
-        svcService, svcDept, svcTotal, svcStatus, svc.expiryDate || null, staffId, 
+        svcService, svcDept, svcTotal, svcStatus, svcExpiryDate, staffId, 
         currentCustomerServiceId, currentCustomerServiceId ? 'online' : 'offline', 
         resolvedTeamId, 
         deptWalletId
@@ -2552,6 +2594,23 @@ router.put('/entry/:id', authenticateToken, async (req, res) => {
       finalStaffId = parseInt(staffId);
     }
 
+    // Expiry: auto rules are worked out again from the application date (the service or
+    // subcategory may have changed); a manual rule takes the date sent; no expiry clears it.
+    let finalExpiry; // undefined = leave as it is
+    {
+      // created_at is a local (IST) timestamp: let the database give its date, as reports do
+      const appliedOn = (await client.query(
+        `SELECT to_char(created_at, 'YYYY-MM-DD') AS d FROM service_entries WHERE id = $1`, [existingEntry.id]
+      )).rows[0].d;
+      const { rule, date } = await resolveEntryExpiry(client, {
+        categoryId: finalCategoryId, subcategoryId: finalSubcategoryId,
+        given: expiryDate || undefined, appliedOn, requireManual: false,
+      });
+      if (rule.type === 'after' || rule.type === 'yearly') finalExpiry = date;
+      else if (rule.type === 'manual') { if (expiryDate !== undefined) finalExpiry = date; }
+      else if (expiryDate !== undefined || categoryId || subcategoryId) finalExpiry = null;
+    }
+
     const updateFields = [];
     const updateValues = [];
     let paramIndex = 1;
@@ -2563,7 +2622,12 @@ router.put('/entry/:id', authenticateToken, async (req, res) => {
     if (departmentCharge !== undefined) { updateFields.push(`department_charges = $${paramIndex++}`); updateValues.push(parseFloat(departmentCharge)); }
     if (totalCharge !== undefined) { updateFields.push(`total_charges = $${paramIndex++}`); updateValues.push(parseFloat(totalCharge)); }
     if (status) { updateFields.push(`status = $${paramIndex++}`); updateValues.push(status); }
-    if (expiryDate !== undefined) { updateFields.push(`expiry_date = $${paramIndex++}`); updateValues.push(expiryDate || null); }
+    if (finalExpiry !== undefined) {
+      updateFields.push(`expiry_date = $${paramIndex++}`); updateValues.push(finalExpiry);
+      // a new date is a new reminder: a dismissal of the old date doesn't carry over
+      const oldExpiry = existingEntry.expiry_date ? istParts(new Date(existingEntry.expiry_date)).ymd : null;
+      if (oldExpiry !== finalExpiry) updateFields.push('is_expiry_dismissed = FALSE');
+    }
     if (staffId) { updateFields.push(`staff_id = $${paramIndex++}`); updateValues.push(parseInt(staffId)); }
     
     // 🔥 NEW: Update the wallet snapshot if the category or subcategory was changed
@@ -2739,6 +2803,121 @@ router.put('/entry/:id/dismiss-expiry', authenticateToken, async (req, res) => {
   }
 });
 
+/* ── Expiry date review ──────────────────────────────────────────────────────
+   Finds entries whose saved expiry date doesn't match their service's expiry rule:
+     wrong      — the service has an automatic rule and the date differs (or is missing)
+     default    — staff enter the date, but it was left at the form's old default (+90 days)
+     not_needed — the service has no expiry, yet the entry has a date (it would still show in calendars)
+   Nothing changes until an admin applies the fixes. Admin: own centre. Superadmin: ?centre_id or all. */
+const EXPIRY_REVIEW_ROLES = ['admin', 'superadmin'];
+
+function reviewCentre(req) {
+  if (req.user.role === 'superadmin') {
+    const c = parseInt(req.query.centre_id ?? req.body?.centre_id, 10);
+    return Number.isInteger(c) ? c : null;
+  }
+  return parseInt(req.user.centre_id, 10);
+}
+
+router.get('/expiry-review', authenticateToken, async (req, res) => {
+  if (!EXPIRY_REVIEW_ROLES.includes(req.user.role)) return res.status(403).json({ error: 'Admins only' });
+  const centreId = reviewCentre(req);
+  try {
+    const { rows } = await pool.query(
+      `SELECT se.id, se.customer_name, se.phone, se.category_id, se.subcategory_id, se.staff_id,
+              to_char(se.expiry_date, 'YYYY-MM-DD') AS expiry_date,
+              to_char(se.created_at, 'YYYY-MM-DD') AS applied_on, -- created_at is a local (IST) timestamp
+              sv.name AS service_name, sv.expiry_rule, sv.has_expiry,
+              sc.name AS subcategory_name, sc.expiry_rule AS sub_rule,
+              sf.name AS staff_name, sf.centre_id
+         FROM service_entries se
+         JOIN services sv ON sv.id = se.category_id
+         LEFT JOIN subcategories sc ON sc.id = se.subcategory_id
+         LEFT JOIN staff sf ON sf.id = se.staff_id
+        WHERE (se.expiry_date IS NOT NULL
+               OR COALESCE(sc.expiry_rule->>'type', sv.expiry_rule->>'type') IN ('after', 'yearly'))
+          AND ($1::int IS NULL OR sf.centre_id = $1)
+        ORDER BY se.created_at DESC`,
+      [centreId]
+    );
+
+    const items = [];
+    for (const r of rows) {
+      const rule = effectiveRule(r, r.sub_rule);
+      let issue = null, suggested = null;
+      if (isAuto(rule)) {
+        suggested = computeExpiry(rule, r.applied_on);
+        if (suggested !== r.expiry_date) issue = 'wrong';
+      } else if (rule.type === 'manual') {
+        if (r.expiry_date && r.expiry_date === addDaysYMD(r.applied_on, 90)) issue = 'default';
+      } else if (r.expiry_date) {
+        issue = 'not_needed';
+      }
+      if (!issue) continue;
+      items.push({
+        id: r.id, issue,
+        customer_name: r.customer_name, phone: r.phone, staff_name: r.staff_name, centre_id: r.centre_id,
+        service_id: r.category_id, service_name: r.service_name, subcategory_name: r.subcategory_name,
+        rule, rule_text: describeRule(rule),
+        applied_on: r.applied_on, expiry_date: r.expiry_date, suggested,
+      });
+    }
+    res.json({ items });
+  } catch (err) {
+    console.error('Expiry review failed:', err);
+    res.status(500).json({ error: 'Could not check expiry dates' });
+  }
+});
+
+// Body: { changes: [{ id, expiryDate: "YYYY-MM-DD" | null }] }
+router.post('/expiry-review/apply', authenticateToken, async (req, res) => {
+  if (!EXPIRY_REVIEW_ROLES.includes(req.user.role)) return res.status(403).json({ error: 'Admins only' });
+  const changes = Array.isArray(req.body?.changes) ? req.body.changes : [];
+  const clean = [];
+  for (const c of changes) {
+    const id = parseInt(c?.id, 10);
+    const date = c?.expiryDate ?? null;
+    if (!Number.isInteger(id)) continue;
+    if (date !== null && !(typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) && !isNaN(Date.parse(date)))) {
+      return res.status(400).json({ error: `Entry ${id}: "${date}" is not a date` });
+    }
+    clean.push({ id, date });
+  }
+  if (!clean.length) return res.status(400).json({ error: 'Nothing to change' });
+  if (clean.length > 5000) return res.status(400).json({ error: 'Too many changes at once (max 5000)' });
+
+  const centreId = req.user.role === 'superadmin' ? null : parseInt(req.user.centre_id, 10);
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    // a changed date is a new reminder, so an earlier "dismissed" no longer applies
+    const { rowCount } = await client.query(
+      `UPDATE service_entries se
+          SET expiry_date = c.date,
+              is_expiry_dismissed = CASE WHEN se.expiry_date IS DISTINCT FROM c.date THEN FALSE ELSE se.is_expiry_dismissed END,
+              updated_at = CURRENT_TIMESTAMP
+         FROM unnest($1::int[], $2::date[]) AS c(id, date), staff sf
+        WHERE se.id = c.id AND sf.id = se.staff_id
+          AND ($3::int IS NULL OR sf.centre_id = $3)`,
+      [clean.map((c) => c.id), clean.map((c) => c.date), centreId]
+    );
+    await client.query(
+      `INSERT INTO audit_logs (action, performed_by, details, centre_id, created_at) VALUES ($1, $2, $3, $4, NOW())`,
+      ['Expiry Dates Corrected', req.user.username,
+       `Corrected expiry dates on ${rowCount} entries (${clean.slice(0, 50).map((c) => `#${c.id}→${c.date ?? 'none'}`).join(', ')}${clean.length > 50 ? ', …' : ''})`,
+       req.user.centre_id || null]
+    );
+    await client.query('COMMIT');
+    res.json({ updated: rowCount });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    console.error('Expiry review apply failed:', err);
+    res.status(500).json({ error: 'Could not save the corrected dates' });
+  } finally {
+    client.release();
+  }
+});
+
 // DELETE /api/servicemanagement/entry/:id/force
 router.delete('/entry/:id/force', authenticateToken, async (req, res) => {
   const { id } = req.params;
@@ -2749,9 +2928,14 @@ router.delete('/entry/:id/force', authenticateToken, async (req, res) => {
 
     // 1. Fetch entry to check permissions
     const entryRes = await client.query(`
-      SELECT se.id, se.token_id, se.customer_name, se.staff_id, st.centre_id
+      SELECT se.id, se.token_id, se.customer_name, se.staff_id, st.centre_id,
+             se.phone, se.status, se.service_charges, se.department_charges, se.total_charges,
+             se.created_at, st.name AS staff_name,
+             s.name AS service_name, sub.name AS subcategory_name
       FROM service_entries se
       LEFT JOIN staff st ON se.staff_id = st.id
+      LEFT JOIN services s ON s.id = se.category_id::integer
+      LEFT JOIN subcategories sub ON sub.id = se.subcategory_id::integer
       WHERE se.id = $1
     `, [id]);
 
@@ -2792,10 +2976,13 @@ router.delete('/entry/:id/force', authenticateToken, async (req, res) => {
     
     // Find all wallet transactions linked to this service OR its payments
     const txRes = await client.query(`
-      SELECT id, wallet_id, amount, type 
-      FROM wallet_transactions 
-      WHERE reference_id = $1 
-         OR reference_payment_id IN (SELECT id FROM payments WHERE service_entry_id = $1)
+      SELECT wt.id, wt.wallet_id, wt.amount, wt.type, wt.category, wt.created_at,
+             w.name AS wallet_name
+      FROM wallet_transactions wt
+      LEFT JOIN wallets w ON w.id = wt.wallet_id
+      WHERE wt.reference_id = $1 
+         OR wt.reference_payment_id IN (SELECT id FROM payments WHERE service_entry_id = $1)
+      ORDER BY wt.id
     `, [id]);
 
     // Reverse the math on the wallets
@@ -2876,14 +3063,50 @@ router.delete('/entry/:id/force', authenticateToken, async (req, res) => {
       }
     }
 
-    // 6. Audit Logging
+    // 6. Audit Logging — record exactly what was removed, so a later cash/bank
+    //    shortage can be traced back to this delete.
+    const inr = (v) => `\u20b9${Number(v || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+    const istTime = (d) => (d ? new Date(d).toLocaleString('en-IN', {
+      timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true,
+    }) : '');
+    const serviceLabel = [entry.service_name, entry.subcategory_name].filter(Boolean).join(' / ');
+    const entryInfo = [
+      serviceLabel,
+      entry.phone ? `Ph ${entry.phone}` : '',
+      entry.staff_name ? `Staff ${entry.staff_name}` : '',
+      entry.status ? `Status ${entry.status}` : '',
+      entry.created_at ? `Created ${istTime(entry.created_at)}` : '',
+      `Charges: service ${inr(entry.service_charges)}, dept ${inr(entry.department_charges)}, total ${inr(entry.total_charges)}`,
+    ].filter(Boolean).join(' · ');
+    const txLines = txRes.rows.map((t) =>
+      `${t.wallet_name || `Wallet #${t.wallet_id}`} ${t.type} ${inr(t.amount)}` +
+      `${t.category ? ` (${t.category})` : ''} [txn #${t.id}, ${istTime(t.created_at)}]`
+    );
+    // Net effect on each wallet of removing these transactions (credit removed = balance goes down)
+    const netByWallet = {};
+    for (const t of txRes.rows) {
+      const k = t.wallet_name || `Wallet #${t.wallet_id}`;
+      const amt = Number(t.amount || 0);
+      netByWallet[k] = (netByWallet[k] || 0) + (t.type === 'credit' ? -amt : t.type === 'debit' ? amt : 0);
+    }
+    const netText = Object.entries(netByWallet)
+      .map(([k, v]) => `${k} ${v >= 0 ? '+' : '-'}${inr(Math.abs(v))}`)
+      .join(', ');
+    const auditDetails =
+      `Deep deleted service entry #${id} (${entry.customer_name || 'Unknown'}). ` +
+      `${entryInfo}. ` +
+      (txRes.rows.length
+        ? `Reverted ${txRes.rows.length} financial transactions: ${txLines.join('; ')}. Wallet balance change: ${netText}.`
+        : 'Reverted 0 financial transactions.') +
+      `${deleteReason ? ` Reason (${req.user.role}): ${deleteReason.slice(0, 300)}` : ''}`;
+
     await client.query(`
       INSERT INTO audit_logs (action, performed_by, details, centre_id, created_at)
       VALUES ($1, $2, $3, $4, NOW())
     `, [
       'Deep Delete Executed',
       req.user.username,
-      `Deep deleted service entry #${id} (${entry.customer_name || 'Unknown'}). Reverted ${txRes.rows.length} financial transactions.${deleteReason ? ` Reason (${req.user.role}): ${deleteReason.slice(0, 300)}` : ''}`,
+      auditDetails,
       entry.centre_id
     ]);
 
@@ -4073,13 +4296,17 @@ router.get('/staff', authenticateToken, async (req, res) => {
       FROM staff
     `;
     const values = [];
+    const where = [];
     if (req.user.role !== 'superadmin') {
-      query += ` WHERE centre_id = $1`;
       values.push(req.user.centre_id);
+      where.push(`centre_id = $${values.length}`);
     } else if (centre_id) {
-      query += ` WHERE centre_id = $1`;
       values.push(centre_id);
+      where.push(`centre_id = $${values.length}`);
     }
+    // On Leave / Terminated staff are left out of pickers unless asked for.
+    if (req.query.include_inactive !== '1') where.push(activeStaffSql());
+    if (where.length) query += ` WHERE ${where.join(' AND ')}`;
     query += ` ORDER BY id`;
 
     const result = await pool.query(query, values);

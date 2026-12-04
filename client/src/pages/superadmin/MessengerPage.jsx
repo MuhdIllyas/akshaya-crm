@@ -675,6 +675,7 @@ const MessengerPage = ({ user }) => {
           isOptimistic: false,
           isSystem: msg.sender_type === 'system',
           sender_type: msg.sender_type,
+          is_internal: !!msg.is_internal,
           direction: msg.direction,
           live_task_data: msg.live_task_data || null,
           mentions: msg.mentions || []
@@ -731,6 +732,11 @@ const MessengerPage = ({ user }) => {
           if (String(conv.id) !== String(data.conversationId)) return conv;
           const next = { ...conv, unread: data.unread !== undefined ? data.unread : conv.unread };
           if (data.assigned_staff_id !== undefined) next.assigned_staff_id = data.assigned_staff_id;
+          // Marked done / reopened (also: a new message reopens a Done chat)
+          if (data.status !== undefined) {
+            next.status = data.status;
+            next.archived_at = data.archived_at ?? (data.status === "archived" ? conv.archived_at : null);
+          }
           if (data.lastMessage === undefined) return next;
           Object.assign(next, {
             last_message: data.lastMessage,
@@ -738,16 +744,23 @@ const MessengerPage = ({ user }) => {
             last_message_sender_id: data.lastMessageSenderId,
             last_message_sender: data.lastMessageSender,
             last_message_sender_type: data.lastMessageSenderType,
+            last_message_is_internal: !!data.isInternal,
             last_message_at: data.time,
             time: data.time,
           });
           // Customer wrote: start (or keep) the "waiting" clock. Staff replied: stop it.
+          // An internal note is not a reply, so it leaves the clock alone.
           if (data.lastMessageSenderType === "customer") next.waiting_since = conv.waiting_since || data.time;
-          else if (data.lastMessageSenderType === "staff") next.waiting_since = null;
+          else if (data.lastMessageSenderType === "staff" && !data.isInternal) next.waiting_since = null;
           return next;
         });
         return updated.sort((a, b) => new Date(b.last_message_at || 0) - new Date(a.last_message_at || 0));
       });
+      if (data.status !== undefined) {
+        setActiveConversation(prev => prev && String(prev.id) === String(data.conversationId)
+          ? { ...prev, status: data.status, archived_at: data.archived_at ?? null }
+          : prev);
+      }
     };
 
     const handleTyping = (data) => {
@@ -953,7 +966,8 @@ const MessengerPage = ({ user }) => {
 
   const fetchConversations = async () => {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/chat/conversations`, {
+      // "all": the inbox plus customer chats marked Done in the last 30 days
+      const res = await fetch(`${API_BASE_URL}/api/chat/conversations?status=all`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (!res.ok) throw new Error('Failed to fetch conversations');
@@ -1034,6 +1048,7 @@ const MessengerPage = ({ user }) => {
           isOptimistic: false,
           isSystem: msg.sender_type === 'system',
           sender_type: msg.sender_type,
+          is_internal: !!msg.is_internal,
           direction: msg.direction,
           live_task_data: msg.live_task_data || null,
           mentions: msg.mentions || []
@@ -1133,6 +1148,7 @@ const MessengerPage = ({ user }) => {
     formData.append('conversation_id', activeConversation.id);
     formData.append('message', message || '');
     formData.append('message_type', file ? (file.type?.startsWith('image/') ? 'image' : 'file') : 'text');
+    if (optimisticMessage?.is_internal) formData.append('is_internal', 'true');
 
     // 🔥 Attach Mentions to the Form Payload
     if (optimisticMessage?.mentions?.length > 0) {
@@ -1196,6 +1212,7 @@ const MessengerPage = ({ user }) => {
           isOptimistic: false,
           isSystem: newMsg.sender_type === 'system',
           sender_type: newMsg.sender_type,
+          is_internal: !!newMsg.is_internal,
           live_task_data: newMsg.live_task_data || null,
           mentions: newMsg.mentions || (optimisticMessage ? optimisticMessage.mentions : [])
         };
@@ -1270,7 +1287,7 @@ const MessengerPage = ({ user }) => {
       if (newConv && newConv.id) {
         setActiveConversation(newConv);
       } else {
-        const updatedConvs = await fetch(`${API_BASE_URL}/api/chat/conversations`, {
+        const updatedConvs = await fetch(`${API_BASE_URL}/api/chat/conversations?status=all`, {
           headers: { Authorization: `Bearer ${token}` }
         }).then(res => res.json());
 
@@ -1490,6 +1507,39 @@ const MessengerPage = ({ user }) => {
       apply(data.pinned_at || null);
     } catch (err) {
       apply(conv.pinned_at || null);
+      toast.error(err.message);
+    }
+  };
+
+  // ============== MARK DONE / REOPEN (customer chats) ==============
+  // Admins: any chat. Staff and supervisors: their own (assigned to them, or unassigned and in it).
+  const canToggleDone = (conv) => {
+    if (!conv || !['whatsapp', 'portal'].includes(conv.channel)) return false;
+    if (currentUser.role === 'admin' || currentUser.role === 'superadmin') return true;
+    if (conv.assigned_staff_id) return String(conv.assigned_staff_id) === String(currentUser.id);
+    return (conv.participants || []).some(p => String(p.staff_id) === String(currentUser.id));
+  };
+
+  const handleToggleDone = async (conv) => {
+    const done = conv.status !== 'archived';
+    const apply = (status, archivedAt) => {
+      const patch = { status, archived_at: archivedAt };
+      setConversations(prev => prev.map(c => String(c.id) === String(conv.id) ? { ...c, ...patch } : c));
+      setActiveConversation(prev => prev && String(prev.id) === String(conv.id) ? { ...prev, ...patch } : prev);
+    };
+    apply(done ? 'archived' : 'active', done ? new Date().toISOString() : null);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/chat/conversation/${conv.id}/done`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ done }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Couldn't update this chat");
+      apply(data.status, data.archived_at || null);
+      toast.success(done ? 'Marked done' : 'Moved back to the inbox');
+    } catch (err) {
+      apply(conv.status || 'active', conv.archived_at || null);
       toast.error(err.message);
     }
   };
@@ -3280,6 +3330,8 @@ const renderTasksView = () => {
                 })()}
                 isPinned={!!activeConversation?.pinned_at}
                 onTogglePin={() => activeConversation && handleTogglePin(activeConversation)}
+                isDone={activeConversation?.status === 'archived'}
+                onToggleDone={canToggleDone(activeConversation) ? () => handleToggleDone(activeConversation) : null}
               />
             </section>
 

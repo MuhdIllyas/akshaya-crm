@@ -72,7 +72,7 @@ class ErrorBoundary extends React.Component {
             </p>
             <button
               onClick={() => window.location.reload()}
-              className="px-6 py-2 bg-[#172a45] text-white rounded-lg hover:bg-[#1e3a5f] transition-colors"
+              className="px-6 py-2 bg-navy-700 text-white rounded-lg hover:bg-navy-800 transition-colors"
             >
               Refresh Page
             </button>
@@ -1171,14 +1171,14 @@ const TrackServicePage = () => {
   };
 
   const sectionLabel = 'text-xs font-semibold text-gray-500';
-  const fieldCls = 'w-full px-3 py-2 text-sm bg-white border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#172a45] focus:border-[#172a45]';
+  const fieldCls = 'w-full px-3 py-2 text-sm bg-white border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-navy-800 focus:border-navy-800';
 
   // Header: who, what, contact, main actions
   const renderDetailHeader = (service) => (
     <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm">
       <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
         <div className="flex items-start gap-4 min-w-0">
-          <div className="w-12 h-12 rounded-xl bg-[#172a45] text-white flex items-center justify-center text-lg font-bold flex-shrink-0">
+          <div className="w-12 h-12 rounded-xl bg-navy-700 text-white flex items-center justify-center text-lg font-bold flex-shrink-0">
             {(service.customerName || '?').charAt(0).toUpperCase()}
           </div>
           <div className="min-w-0">
@@ -1201,7 +1201,7 @@ const TrackServicePage = () => {
             </p>
             <div className="flex items-center gap-x-4 gap-y-1 mt-2 flex-wrap text-xs text-gray-600">
               <span className="inline-flex items-center gap-1 font-mono font-semibold text-gray-800">
-                <FiHash className="h-3.5 w-3.5 text-[#172a45]" />{service.trackingId}
+                <FiHash className="h-3.5 w-3.5 text-navy-800" />{service.trackingId}
               </span>
               {service.applicationNumber && (
                 <span className="inline-flex items-center gap-1 text-gray-800">
@@ -1209,7 +1209,7 @@ const TrackServicePage = () => {
                   <AppNoDisplay value={service.applicationNumber} className="font-semibold" />
                 </span>
               )}
-              <CustomerPhone phone={service.phone} name={service.customerName} className="inline-flex items-center gap-1 hover:text-[#172a45]">
+              <CustomerPhone phone={service.phone} name={service.customerName} className="inline-flex items-center gap-1 hover:text-navy-800">
                 <FiPhone className="h-3.5 w-3.5" />{service.phone || 'N/A'}
               </CustomerPhone>
               {service.email && (
@@ -1291,11 +1291,11 @@ const TrackServicePage = () => {
                     key={step}
                     onClick={() => !current && handleInlineTrackingUpdate(service, { currentStep: step })}
                     className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs text-left transition ${
-                      current ? 'bg-blue-50 text-[#172a45] font-bold' : 'hover:bg-gray-50 text-gray-600'
+                      current ? 'bg-blue-50 text-navy-800 font-bold' : 'hover:bg-gray-50 text-gray-600'
                     }`}
                   >
                     <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold flex-shrink-0 ${
-                      done ? 'bg-emerald-500 text-white' : current ? 'bg-[#172a45] text-white' : 'bg-gray-200 text-gray-500'
+                      done ? 'bg-emerald-500 text-white' : current ? 'bg-navy-700 text-white' : 'bg-gray-200 text-gray-500'
                     }`}>
                       {done ? <FiCheckCircle className="h-3 w-3" /> : order}
                     </span>
@@ -1402,7 +1402,7 @@ const TrackServicePage = () => {
 
     const title = (
       <h3 className="text-sm font-bold text-gray-900 flex items-center gap-2">
-        <FiEdit className="h-4 w-4 text-[#172a45]" /> Quick update
+        <FiEdit className="h-4 w-4 text-navy-800" /> Quick update
       </h3>
     );
 
@@ -1487,10 +1487,10 @@ const TrackServicePage = () => {
         <div>
           <div className="flex items-center justify-between mb-3">
             <h3 className="text-sm font-bold text-gray-900">Progress</h3>
-            <span className="text-sm font-bold text-[#172a45]">{service.progress}%</span>
+            <span className="text-sm font-bold text-navy-800">{service.progress}%</span>
           </div>
           <div className="w-full bg-gray-100 rounded-full h-2 mb-4">
-            <div className="bg-[#172a45] h-2 rounded-full transition-all duration-500" style={{ width: `${service.progress}%` }} />
+            <div className="bg-navy-700 h-2 rounded-full transition-all duration-500" style={{ width: `${service.progress}%` }} />
           </div>
           <ol className="grid grid-cols-1 sm:grid-cols-4 gap-3">
             {displaySteps.map((step, i) => {
@@ -1501,7 +1501,7 @@ const TrackServicePage = () => {
                 }`}>
                   <div className="flex items-center gap-2">
                     <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ${
-                      step.completed ? 'bg-emerald-500 text-white' : current ? 'bg-[#172a45] text-white' : 'bg-gray-300 text-white'
+                      step.completed ? 'bg-emerald-500 text-white' : current ? 'bg-navy-700 text-white' : 'bg-gray-300 text-white'
                     }`}>
                       {step.completed ? <FiCheckCircle className="h-3 w-3" /> : i + 1}
                     </span>
@@ -1582,7 +1582,7 @@ const TrackServicePage = () => {
             onClick={() => setActiveTab(tab.id)}
             className={`flex items-center gap-1.5 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap transition-colors ${
               activeTab === tab.id
-                ? 'border-[#172a45] text-[#172a45] bg-white'
+                ? 'border-navy-800 text-navy-800 bg-white'
                 : 'border-transparent text-gray-500 hover:text-gray-800'
             }`}
           >
@@ -1861,7 +1861,7 @@ const TrackServicePage = () => {
         onClick={onClick}
         className={`p-3 rounded-lg border bg-white cursor-grab active:cursor-grabbing transition-all ${
           isDragging ? 'opacity-40' : ''
-        } ${isSelected ? 'border-[#172a45] ring-2 ring-blue-200 shadow-md' : 'border-gray-200 hover:border-gray-300 hover:shadow-sm'}`}
+        } ${isSelected ? 'border-navy-800 ring-2 ring-blue-200 shadow-md' : 'border-gray-200 hover:border-gray-300 hover:shadow-sm'}`}
       >
         <div className="flex items-start justify-between gap-2 mb-1">
           <p className="text-sm font-semibold text-gray-900 truncate" title={service.customerName}>{service.customerName || 'Unknown'}</p>
@@ -1874,7 +1874,7 @@ const TrackServicePage = () => {
         </div>
         <div className="mt-2 pt-2 border-t border-gray-100 flex items-center justify-between text-[11px]">
           <span className="text-gray-500 truncate">{service.assignedTo || 'Unassigned'}</span>
-          <span className="text-[#172a45] font-medium flex-shrink-0">{service.estimatedDelivery}</span>
+          <span className="text-navy-800 font-medium flex-shrink-0">{service.estimatedDelivery}</span>
         </div>
       </div>
     );
@@ -1971,8 +1971,8 @@ const TrackServicePage = () => {
     searchTerm && { key: 'search', label: `"${searchTerm}"`, clear: () => setSearchTerm('') },
   ].filter(Boolean);
 
-  const selectCls = 'px-3 py-2 text-sm bg-white border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#172a45] cursor-pointer';
-  const cellSelect = 'w-full text-xs bg-white border border-gray-200 rounded-md px-2 py-1 outline-none focus:border-[#172a45] hover:border-gray-300 cursor-pointer';
+  const selectCls = 'px-3 py-2 text-sm bg-white border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-navy-800 cursor-pointer';
+  const cellSelect = 'w-full text-xs bg-white border border-gray-200 rounded-md px-2 py-1 outline-none focus:border-navy-800 hover:border-gray-300 cursor-pointer';
 
   const renderToolbar = () => (
     <div className="bg-white rounded-xl border border-gray-200 shadow-sm">
@@ -1983,7 +1983,7 @@ const TrackServicePage = () => {
           <input
             type="text"
             placeholder="Search name, phone or application no."
-            className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#172a45]"
+            className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-navy-800"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
@@ -2013,7 +2013,7 @@ const TrackServicePage = () => {
         <button
           onClick={() => setShowAdvancedFilters(v => !v)}
           className={`px-3 py-2 text-sm rounded-lg border flex items-center gap-1.5 transition ${
-            showAdvancedFilters ? 'bg-blue-50 border-blue-200 text-[#172a45]' : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50'
+            showAdvancedFilters ? 'bg-blue-50 border-blue-200 text-navy-800' : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50'
           }`}
         >
           <FiSliders className="h-4 w-4" /> More
@@ -2055,7 +2055,7 @@ const TrackServicePage = () => {
       {activeFilterChips.length > 0 && (
         <div className="px-3 pb-3 flex flex-wrap items-center gap-1.5">
           {activeFilterChips.map(chip => (
-            <span key={chip.key} className="inline-flex items-center gap-1 pl-2.5 pr-1 py-1 rounded-full bg-blue-50 text-[#172a45] text-xs font-medium border border-blue-100">
+            <span key={chip.key} className="inline-flex items-center gap-1 pl-2.5 pr-1 py-1 rounded-full bg-blue-50 text-navy-800 text-xs font-medium border border-blue-100">
               {chip.label}
               <button onClick={chip.clear} className="p-0.5 rounded-full hover:bg-blue-100" title="Remove filter">
                 <FiX className="h-3 w-3" />
@@ -2063,7 +2063,7 @@ const TrackServicePage = () => {
             </span>
           ))}
           <button onClick={handleClearFilters} className="text-xs font-semibold text-gray-500 hover:text-gray-800 px-2">Clear all</button>
-          <button onClick={handleSaveView} className="text-xs font-semibold text-[#172a45] hover:text-[#172a45] px-2 flex items-center gap-1">
+          <button onClick={handleSaveView} className="text-xs font-semibold text-navy-800 hover:text-navy-800 px-2 flex items-center gap-1">
             <FiSave className="h-3 w-3" /> Save as my default
           </button>
         </div>
@@ -2108,7 +2108,7 @@ const TrackServicePage = () => {
                     >
                       <td className="px-4 py-2.5">
                         <button onClick={() => handleServiceSelect(service)} className="text-left group">
-                          <div className="text-sm font-semibold text-gray-900 group-hover:text-[#172a45] whitespace-nowrap">{service.customerName}</div>
+                          <div className="text-sm font-semibold text-gray-900 group-hover:text-navy-800 whitespace-nowrap">{service.customerName}</div>
                           <div className="text-xs text-gray-500">{service.phone || 'N/A'}</div>
                         </button>
                       </td>
@@ -2174,7 +2174,7 @@ const TrackServicePage = () => {
                           <button
                             onClick={() => handleServiceSelect(service)}
                             title="Open details"
-                            className={`p-1.5 rounded-md ${selected ? 'text-[#172a45] bg-blue-100' : 'text-gray-400 hover:text-[#172a45] hover:bg-blue-50'}`}
+                            className={`p-1.5 rounded-md ${selected ? 'text-navy-800 bg-blue-100' : 'text-gray-400 hover:text-navy-800 hover:bg-blue-50'}`}
                           >
                             <FiChevronRight className="h-4 w-4" />
                           </button>
@@ -2193,7 +2193,7 @@ const TrackServicePage = () => {
                   <p className="text-base font-medium text-gray-900">No applications found</p>
                   <p className="text-sm mt-1">Try a different period or remove some filters.</p>
                   {activeFilterChips.length > 0 && (
-                    <button onClick={handleClearFilters} className="mt-3 text-sm font-semibold text-[#172a45] hover:text-[#172a45]">Clear all filters</button>
+                    <button onClick={handleClearFilters} className="mt-3 text-sm font-semibold text-navy-800 hover:text-navy-800">Clear all filters</button>
                   )}
                 </td>
               </tr>
@@ -2275,7 +2275,7 @@ const TrackServicePage = () => {
               <div className="flex items-center gap-1">
                 <button
                   onClick={() => navigate(`/dashboard/staff/track_service/${selectedService.id}`)}
-                  className="px-3 py-1.5 text-xs font-semibold text-[#172a45] hover:bg-blue-50 rounded-lg flex items-center gap-1.5"
+                  className="px-3 py-1.5 text-xs font-semibold text-navy-800 hover:bg-blue-50 rounded-lg flex items-center gap-1.5"
                   title="Open on its own page (shareable link)"
                 >
                   <FiExternalLink className="h-3.5 w-3.5" /> Open full page
@@ -2332,7 +2332,7 @@ const TrackServicePage = () => {
         <div className="flex flex-wrap items-end justify-between gap-3 mb-3">
           <div>
             <p className="text-sm text-gray-500">{TIME_RANGE_LABELS[timeRange]}</p>
-            <p className="text-3xl font-bold text-[#172a45] leading-tight tabular-nums">
+            <p className="text-3xl font-bold text-navy-800 leading-tight tabular-nums">
               {total} <span className="text-base font-medium text-gray-500">applications</span>
             </p>
           </div>
@@ -2364,7 +2364,7 @@ const TrackServicePage = () => {
         <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-7 gap-1 mt-3">
           <button
             onClick={() => setStatusFilter('all')}
-            className={`text-left rounded-lg px-3 py-2 transition ${statusFilter === 'all' ? 'bg-[#172a45] text-white' : 'hover:bg-gray-50'}`}
+            className={`text-left rounded-lg px-3 py-2 transition ${statusFilter === 'all' ? 'bg-navy-700 text-white' : 'hover:bg-gray-50'}`}
           >
             <span className={`block text-xs ${statusFilter === 'all' ? 'text-blue-100' : 'text-gray-500'}`}>All</span>
             <span className="block text-lg font-bold tabular-nums">{total}</span>
@@ -2375,7 +2375,7 @@ const TrackServicePage = () => {
               <button
                 key={s.key}
                 onClick={() => setStatusFilter(active ? 'all' : s.key)}
-                className={`text-left rounded-lg px-3 py-2 transition ${active ? 'bg-[#172a45] text-white' : 'hover:bg-gray-50'}`}
+                className={`text-left rounded-lg px-3 py-2 transition ${active ? 'bg-navy-700 text-white' : 'hover:bg-gray-50'}`}
               >
                 <span className={`flex items-center gap-1.5 text-xs ${active ? 'text-blue-100' : 'text-gray-500'}`}>
                   <span className={`w-2 h-2 rounded-full ${s.bar}`} /> {s.key}
@@ -2413,12 +2413,12 @@ const TrackServicePage = () => {
       <li key={service.id}>
         <button
           onClick={() => handleServiceSelect(service)}
-          className={`w-full text-left pl-3 pr-3 py-3 border-l-4 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#172a45] ${
-            selected ? 'bg-blue-50/70 border-[#172a45]' : 'border-transparent hover:bg-gray-50'
+          className={`w-full text-left pl-3 pr-3 py-3 border-l-4 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-navy-800 ${
+            selected ? 'bg-blue-50/70 border-navy-800' : 'border-transparent hover:bg-gray-50'
           }`}
         >
           <div className="flex items-start justify-between gap-2">
-            <p className={`text-sm truncate ${selected ? 'font-bold text-[#172a45]' : 'font-semibold text-gray-900'}`}>
+            <p className={`text-sm truncate ${selected ? 'font-bold text-navy-800' : 'font-semibold text-gray-900'}`}>
               {service.customerName}
             </p>
             <span className={`flex-shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold ${cfg.bg} ${cfg.color}`}>
@@ -2492,7 +2492,7 @@ const TrackServicePage = () => {
                 <p className="text-sm font-medium text-gray-900">No applications match</p>
                 <p className="text-xs text-gray-500 mt-1">Try another period, or clear the filters.</p>
                 {activeFilterChips.length > 0 && (
-                  <button onClick={handleClearFilters} className="mt-3 text-sm font-semibold text-[#172a45] underline">Clear filters</button>
+                  <button onClick={handleClearFilters} className="mt-3 text-sm font-semibold text-navy-800 underline">Clear filters</button>
                 )}
               </div>
             ) : (
@@ -2541,7 +2541,7 @@ const TrackServicePage = () => {
                 </div>
                 <button
                   onClick={() => navigate(`/dashboard/staff/track_service/${selectedService.id}`)}
-                  className="text-xs font-semibold text-[#172a45] hover:underline flex items-center gap-1"
+                  className="text-xs font-semibold text-navy-800 hover:underline flex items-center gap-1"
                 >
                   <FiExternalLink className="h-3.5 w-3.5" /> Open on its own page
                 </button>
@@ -2568,7 +2568,7 @@ const TrackServicePage = () => {
     return (
       <div className="min-h-[60vh] flex items-center justify-center">
         <div className="text-center">
-          <div className="w-12 h-12 border-4 border-[#172a45] border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
+          <div className="w-12 h-12 border-4 border-navy-800 border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
           <p className="text-gray-600 font-medium">{id ? 'Loading application…' : 'Loading applications…'}</p>
         </div>
       </div>
@@ -2591,7 +2591,7 @@ const TrackServicePage = () => {
             <div className="flex items-center justify-between gap-3">
               <button
                 onClick={handleBackToList}
-                className="flex items-center gap-2 text-sm font-medium text-gray-600 hover:text-[#172a45]"
+                className="flex items-center gap-2 text-sm font-medium text-gray-600 hover:text-navy-800"
               >
                 <FiArrowLeft className="h-4 w-4" /> All applications
               </button>
@@ -2610,7 +2610,7 @@ const TrackServicePage = () => {
                 <FiAlertCircle className="mx-auto h-10 w-10 text-gray-300 mb-3" />
                 <h3 className="text-lg font-semibold text-gray-900">Application not found</h3>
                 <p className="text-sm text-gray-500 mt-1">It may have been removed, or you may not have access to it.</p>
-                <button onClick={handleBackToList} className="mt-4 px-4 py-2 text-sm font-semibold text-white bg-[#172a45] rounded-lg hover:bg-[#1e3a5f]">
+                <button onClick={handleBackToList} className="mt-4 px-4 py-2 text-sm font-semibold text-white bg-navy-700 rounded-lg hover:bg-navy-800">
                   Go to all applications
                 </button>
               </div>
@@ -2646,7 +2646,7 @@ const TrackServicePage = () => {
                     aria-selected={viewMode === v.id}
                     onClick={() => setViewMode(v.id)}
                     className={`px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 ${
-                      viewMode === v.id ? 'bg-[#172a45] text-white' : 'text-gray-500 hover:text-gray-800'
+                      viewMode === v.id ? 'bg-navy-700 text-white' : 'text-gray-500 hover:text-gray-800'
                     }`}
                   >
                     <v.icon className="h-4 w-4" /> {v.label}
@@ -2684,7 +2684,7 @@ const TrackServicePage = () => {
 
               <button
                 onClick={() => navigate('/dashboard/staff/service_entry')}
-                className="px-3 py-2 text-sm font-semibold bg-[#172a45] text-white rounded-lg hover:bg-[#1e3a5f] flex items-center gap-1.5 shadow-sm whitespace-nowrap"
+                className="px-3 py-2 text-sm font-semibold bg-navy-700 text-white rounded-lg hover:bg-navy-800 flex items-center gap-1.5 shadow-sm whitespace-nowrap"
               >
                 <FiPlus className="h-4 w-4" /> New entry
               </button>
@@ -2743,7 +2743,7 @@ const FormField = ({ label, name, value, onChange, type = 'text', placeholder, m
       onChange={onChange}
       placeholder={placeholder}
       maxLength={maxLength}
-      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#172a45] focus:border-[#172a45]"
+      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-navy-800 focus:border-navy-800"
     />
   </div>
 );
@@ -2755,7 +2755,7 @@ const FormSelect = ({ label, name, value, onChange, options, placeholder }) => (
       name={name}
       value={value}
       onChange={onChange}
-      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#172a45] focus:border-[#172a45]"
+      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-navy-800 focus:border-navy-800"
     >
       <option value="">{placeholder}</option>
       {options.map(option => (
@@ -2774,7 +2774,7 @@ const FormTextarea = ({ label, name, value, onChange, placeholder, rows = 4 }) =
       onChange={onChange}
       placeholder={placeholder}
       rows={rows}
-      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#172a45] focus:border-[#172a45]"
+      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-navy-800 focus:border-navy-800"
     />
   </div>
 );
@@ -2883,7 +2883,7 @@ const TrackingView = ({ service, formData, onFormChange, staffList, stepOptions,
         </button>
         <button
           type="submit"
-          className="px-6 py-2.5 bg-[#172a45] text-white rounded-lg hover:bg-[#1e3a5f] transition-colors"
+          className="px-6 py-2.5 bg-navy-700 text-white rounded-lg hover:bg-navy-800 transition-colors"
         >
           Save Changes
         </button>
@@ -2950,7 +2950,7 @@ const DocumentRemarkEditor = ({ doc, onSave }) => {
   return (
     <button
       onClick={(e) => { e.stopPropagation(); setEditing(true); }}
-      className="mt-1.5 text-[11px] text-gray-400 hover:text-[#172a45] flex items-center gap-1 transition-colors"
+      className="mt-1.5 text-[11px] text-gray-400 hover:text-navy-800 flex items-center gap-1 transition-colors"
     >
       <FiPlus className="h-2.5 w-2.5" />
       Add customer remark
@@ -3009,7 +3009,7 @@ const EnhancedDocumentsView = ({
     const name = (doc.file_name || doc.label || '').toLowerCase();
     if (name.endsWith('.pdf')) return { Icon: FiFileText, color: 'text-rose-600', bg: 'bg-rose-50' };
     if (name.match(/\.(jpg|jpeg|png|gif|webp)$/)) return { Icon: FiEye, color: 'text-blue-600', bg: 'bg-blue-50' };
-    if (name.match(/\.(doc|docx)$/)) return { Icon: FiFileText, color: 'text-[#172a45]', bg: 'bg-blue-50' };
+    if (name.match(/\.(doc|docx)$/)) return { Icon: FiFileText, color: 'text-navy-800', bg: 'bg-blue-50' };
     return { Icon: FiFileText, color: 'text-gray-600', bg: 'bg-gray-50' };
   };
 
@@ -3020,7 +3020,7 @@ const EnhancedDocumentsView = ({
         <div>
           <div className="flex items-center gap-2 mb-1">
             <div className="w-9 h-9 bg-blue-100 rounded-lg flex items-center justify-center">
-              <FiPaperclip className="h-4 w-4 text-[#172a45]" />
+              <FiPaperclip className="h-4 w-4 text-navy-800" />
             </div>
             <h3 className="text-lg font-semibold text-gray-900">Customer Documents</h3>
           </div>
@@ -3045,7 +3045,7 @@ const EnhancedDocumentsView = ({
       {/* Upload Form */}
       <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
         <div className="px-5 py-3 bg-gray-50 border-b border-gray-200 flex items-center gap-2">
-          <FiUpload className="h-4 w-4 text-[#172a45]" />
+          <FiUpload className="h-4 w-4 text-navy-800" />
           <h4 className="text-sm font-semibold text-gray-900">Upload New Document</h4>
         </div>
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
@@ -3061,7 +3061,7 @@ const EnhancedDocumentsView = ({
                 placeholder="e.g. Income Certificate"
                 value={label}
                 onChange={(e) => setLabel(e.target.value)}
-                className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#172a45] focus:border-[#172a45] transition-all"
+                className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-navy-800 focus:border-navy-800 transition-all"
               />
             </div>
 
@@ -3080,7 +3080,7 @@ const EnhancedDocumentsView = ({
                     ? 'border-indigo-500 bg-blue-50'
                     : file
                     ? 'border-emerald-400 bg-emerald-50/40'
-                    : 'border-gray-300 bg-gray-50 hover:border-[#172a45] hover:bg-blue-50/40'
+                    : 'border-gray-300 bg-gray-50 hover:border-navy-800 hover:bg-blue-50/40'
                 }`}
               >
                 <input
@@ -3130,7 +3130,7 @@ const EnhancedDocumentsView = ({
                 <button
                   type="submit"
                   disabled={uploadingDocument || !file || !label.trim()}
-                  className="flex-1 whitespace-nowrap flex items-center justify-center gap-1.5 px-3 py-2.5 bg-[#172a45] text-white text-xs font-semibold rounded-lg hover:bg-[#1e3a5f] disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-sm"
+                  className="flex-1 whitespace-nowrap flex items-center justify-center gap-1.5 px-3 py-2.5 bg-navy-700 text-white text-xs font-semibold rounded-lg hover:bg-navy-800 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-sm"
                 >
                   {uploadingDocument ? (
                     <>
@@ -3170,7 +3170,7 @@ const EnhancedDocumentsView = ({
       <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
         <div className="px-5 py-3 bg-gray-50 border-b border-gray-200 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <FiFileText className="h-4 w-4 text-[#172a45]" />
+            <FiFileText className="h-4 w-4 text-navy-800" />
             <h4 className="text-sm font-semibold text-gray-900">Uploaded Documents</h4>
           </div>
           {documents.length > 0 && (
@@ -3182,7 +3182,7 @@ const EnhancedDocumentsView = ({
 
         {documentsLoading ? (
           <div className="flex items-center justify-center py-12">
-            <div className="w-6 h-6 border-2 border-[#172a45] border-t-transparent rounded-full animate-spin"></div>
+            <div className="w-6 h-6 border-2 border-navy-800 border-t-transparent rounded-full animate-spin"></div>
             <span className="ml-3 text-sm text-gray-500">Loading documents...</span>
           </div>
         ) : documents.length === 0 ? (
@@ -3274,7 +3274,7 @@ const EnhancedDocumentsView = ({
                             href={doc.file_url || doc.url || '#'}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="p-1.5 rounded-lg text-gray-400 hover:text-[#172a45] hover:bg-blue-50 transition-colors"
+                            className="p-1.5 rounded-lg text-gray-400 hover:text-navy-800 hover:bg-blue-50 transition-colors"
                             title="View document"
                             onClick={(e) => {
                               if (!doc.file_url && !doc.url) e.preventDefault();
@@ -3312,7 +3312,7 @@ const HistoryView = ({ activityHistory, activityLoading }) => {
         <h3 className="font-semibold text-gray-900">Activity History</h3>
 
         <div className="flex items-center justify-center py-10">
-          <div className="w-6 h-6 border-2 border-[#172a45] border-t-transparent rounded-full animate-spin"></div>
+          <div className="w-6 h-6 border-2 border-navy-800 border-t-transparent rounded-full animate-spin"></div>
           <span className="ml-3 text-sm text-gray-500">
             Loading activity history...
           </span>

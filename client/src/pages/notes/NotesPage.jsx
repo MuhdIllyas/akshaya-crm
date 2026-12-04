@@ -1076,7 +1076,7 @@ const KeepCard = ({
       )}
 
       {/* footer */}
-      <div className="mt-2.5 flex items-end justify-between gap-2 border-t border-black/5 pt-2">
+      <div className="relative mt-2.5 flex items-end justify-between gap-2 border-t border-black/5 pt-2">
         <div className="min-w-0 flex-1">
           <p className="flex items-center gap-1 truncate text-[11px] font-medium text-slate-700">
             <FiUser className="h-3 w-3 shrink-0 opacity-50" />
@@ -1085,8 +1085,9 @@ const KeepCard = ({
           <p className="text-[10px] text-slate-500">{formatStamp(note.created_at)}</p>
         </div>
 
-        {/* actions: shown on hover, always on touch screens */}
-        <div className="flex shrink-0 items-center gap-0.5 transition-opacity [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+        {/* actions: always shown on touch screens; with a mouse they float over the
+            footer on hover, so the hidden buttons don't squeeze the name and date */}
+        <div className="flex shrink-0 items-center gap-0.5 transition-opacity [@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:absolute [@media(hover:hover)]:bottom-0 [@media(hover:hover)]:right-0 [@media(hover:hover)]:rounded-lg [@media(hover:hover)]:bg-white/95 [@media(hover:hover)]:shadow-sm [@media(hover:hover)]:ring-1 [@media(hover:hover)]:ring-black/5 [@media(hover:hover)]:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100">
           <ColorPicker value={color} onChange={(key) => onColorChange(note, key)} />
           {onOpenTags && (
             <button

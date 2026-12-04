@@ -7,6 +7,7 @@ import {
   FiHome, FiUserCheck, FiAlertCircle, FiMessageCircle, FiUser,
 } from "react-icons/fi";
 import StaffName from '@/components/staff/StaffName';
+import { activeStaffOptions } from "@/utils/staffStatus";
 
 const EMPTY_CENTRE_FORM = {
   name: "", admin_id: "", communication_account_id: "",
@@ -581,7 +582,7 @@ const CentreManagement = () => {
                     disabled={loading}
                   >
                     <option value="">-- Select an Admin (Optional) --</option>
-                    {admins.map(admin => (
+                    {activeStaffOptions(admins, centreForm.admin_id).map(admin => (
                       <option key={admin.id} value={admin.id}>
                         {admin.name} (ID: {admin.id})
                       </option>

@@ -12,6 +12,7 @@ import { notificationTemplates } from "../../utils/notificationTemplates.js";
 
 import Communication from '../../services/communication/communicationEngine.js';
 import { orgUploadPath } from '../../tenancy/uploads.js';
+import { isStaffLike } from '../../utils/roles.js';
 
 const router = express.Router();
 const __filename = fileURLToPath(import.meta.url);
@@ -162,6 +163,7 @@ router.get("/conversations", authenticateToken, async (req, res) => {
         c.phone_number AS context_identifier,
         c.name AS context_name,
         c.status,
+        c.archived_at,
         c.assigned_staff_id,
         c.customer_id,
         c.centre_id,
@@ -192,6 +194,12 @@ router.get("/conversations", authenticateToken, async (req, res) => {
           WHERE m.conversation_id = c.id AND m.is_deleted = false
           ORDER BY m.created_at DESC LIMIT 1
         ) as last_message_sender_type,
+        (
+          SELECT COALESCE(m.is_internal, false)
+          FROM chat_messages m
+          WHERE m.conversation_id = c.id AND m.is_deleted = false
+          ORDER BY m.created_at DESC LIMIT 1
+        ) as last_message_is_internal,
         -- Customer chats: when the customer's oldest unanswered message came in
         CASE WHEN c.channel IN ('whatsapp', 'portal') THEN (
           SELECT MIN(m.created_at)
@@ -200,6 +208,7 @@ router.get("/conversations", authenticateToken, async (req, res) => {
             AND m.created_at > COALESCE((
               SELECT MAX(r.created_at) FROM chat_messages r
               WHERE r.conversation_id = c.id AND r.is_deleted = false
+                AND COALESCE(r.is_internal, false) = false -- a staff note is not a reply
                 AND (r.sender_type = 'staff' OR r.direction = 'outgoing')
             ), 'epoch'::timestamp)
         ) END as waiting_since,
@@ -238,7 +247,11 @@ router.get("/conversations", authenticateToken, async (req, res) => {
       FROM chat_conversations c
       INNER JOIN chat_participants my ON c.id = my.conversation_id
       WHERE my.staff_id = $1
-        AND c.status = $2
+        AND ${status === 'all'
+          // Inbox + "Done": active chats, and chats closed in the last 30 days
+          // (older closed chats come back on their own when the customer writes)
+          ? "(c.status = 'active' OR (c.status = 'archived' AND c.channel IN ('whatsapp', 'portal') AND c.archived_at > NOW() - INTERVAL '30 days' AND $2 = 'all'))"
+          : "c.status = $2"}
         ${role !== "superadmin" ? "AND (c.centre_id = $3 OR c.centre_id IS NULL)" : ""}
       ORDER BY c.last_message_at DESC NULLS LAST
       `,
@@ -438,6 +451,7 @@ router.get("/messages/:conversationId", authenticateToken, async (req, res) => {
           m.file_size,
           m.created_at,
           m.is_deleted,
+          COALESCE(m.is_internal, false) AS is_internal,
           COALESCE(s.name, cu.name, CASE WHEN m.sender_type = 'customer' THEN 'Customer' ELSE 'Unknown User' END) as sender_name,
           CASE 
             WHEN m.message_type = 'task' THEN (
@@ -491,6 +505,7 @@ router.get("/messages/:conversationId", authenticateToken, async (req, res) => {
           0 as file_size,
           m.created_at,
           m.is_deleted,
+          COALESCE(m.is_internal, false) AS is_internal,
           COALESCE(s.name, cu.name, CASE WHEN m.sender_type = 'customer' THEN 'Customer' ELSE 'Unknown User' END) as sender_name,
           CASE 
             WHEN m.message_type = 'task' THEN (
@@ -626,6 +641,8 @@ router.post("/message", authenticateToken, upload.single("file"), async (req, re
   const client = await pool.connect(); // Use a dedicated client for transactions
   try {
     const { conversation_id, message, message_type, mentions } = req.body;
+    // Internal note: staff-only, inside a customer chat (sent as "true" in form data)
+    const isInternal = req.body.is_internal === true || req.body.is_internal === 'true';
     const userId = req.user.id;
     const userRole = req.user.role;
     const userCentreId = req.user.centre_id;
@@ -641,6 +658,10 @@ router.post("/message", authenticateToken, upload.single("file"), async (req, re
     }
 
     const conversation = convRes.rows[0];
+
+    if (isInternal && !['whatsapp', 'portal'].includes(conversation.channel)) {
+      return res.status(400).json({ error: "Internal notes are only for customer chats." });
+    }
 
     // 2. 🔥 NEW: DUAL-OWNERSHIP SECURITY CHECK
     let isAuthorized = false;
@@ -690,8 +711,26 @@ router.post("/message", authenticateToken, upload.single("file"), async (req, re
 
     await client.query('BEGIN'); // Start transaction 
 
+    const parsedMentionList = mentions ? (typeof mentions === 'string' ? JSON.parse(mentions) : mentions) : [];
+
     // 4. 🔥 SEND THROUGH THE COMMUNICATION ENGINE (Replaces sendMessage)
-    const result = await Communication.send({
+    // An internal note is only saved: it never goes through the WhatsApp or
+    // portal adapters, so the customer can't receive it.
+    const result = isInternal
+      ? {
+          message: await sendMessage({
+            conversation_id,
+            sender_id: userId,
+            sender_type: 'staff',
+            message,
+            message_type: message_type || (req.file ? (req.file.mimetype?.startsWith('image/') ? 'image' : 'file') : 'text'),
+            file: req.file || null,
+            mentions: parsedMentionList,
+            is_internal: true,
+            io: req.io
+          })
+        }
+      : await Communication.send({
       channel: conversation.channel || 'internal', 
       conversation_id: conversation_id,
       sender: { type: "staff", id: userId },
@@ -758,7 +797,8 @@ router.post("/message", authenticateToken, upload.single("file"), async (req, re
             const template = notificationTemplates.mention({
               senderName: senderName,
               metadata: {
-                'Chat Room': conversation.name || 'Internal Chat'
+                'Chat Room': conversation.name || 'Internal Chat',
+                ...(isInternal ? { 'Type': 'Internal note (staff only)' } : {})
               }
             });
 
@@ -1261,6 +1301,62 @@ router.patch("/conversation/:conversationId/pin", authenticateToken, async (req,
   } catch (err) {
     console.error("Pin chat error:", err);
     res.status(500).json({ error: "Couldn't pin this chat" });
+  }
+});
+
+/* ================================
+   MARK A CUSTOMER CHAT DONE / REOPEN IT
+   Done = status 'archived'. Admins: any chat in their centre. Staff and
+   supervisors: chats assigned to them (or unassigned chats they're in).
+   A new message from either side reopens it (see messageRouter).
+================================ */
+
+router.patch("/conversation/:conversationId/done", authenticateToken, async (req, res) => {
+  try {
+    const conversationId = Number(req.params.conversationId);
+    const done = req.body?.done !== false;
+    const { id: userId, role, centre_id: centreId } = req.user;
+
+    const { rows } = await pool.query(
+      `SELECT id, channel, centre_id, assigned_staff_id, status,
+              EXISTS (SELECT 1 FROM chat_participants p WHERE p.conversation_id = c.id AND p.staff_id = $2) AS is_member
+         FROM chat_conversations c WHERE id = $1 AND status <> 'deleted'`,
+      [conversationId, userId]
+    );
+    const conv = rows[0];
+    if (!conv) return res.status(404).json({ error: "Chat not found" });
+    if (!['whatsapp', 'portal'].includes(conv.channel)) {
+      return res.status(400).json({ error: "Only customer chats can be marked done" });
+    }
+
+    const isAdmin = role === 'superadmin' || (role === 'admin' && String(conv.centre_id) === String(centreId));
+    const isOwn = String(conv.assigned_staff_id) === String(userId) || (!conv.assigned_staff_id && conv.is_member);
+    if (!isAdmin && !(isStaffLike(role) && isOwn)) {
+      return res.status(403).json({ error: "You can only mark your own chats done" });
+    }
+
+    const { rows: upd } = await pool.query(
+      done
+        ? `UPDATE chat_conversations SET status = 'archived', archived_at = NOW(), updated_at = NOW() WHERE id = $1 RETURNING status, archived_at`
+        : `UPDATE chat_conversations SET status = 'active', archived_at = NULL, updated_at = NOW() WHERE id = $1 RETURNING status, archived_at`,
+      [conversationId]
+    );
+
+    if (req.io) {
+      const { rows: members } = await pool.query(
+        `SELECT staff_id FROM chat_participants WHERE conversation_id = $1 AND participant_type = 'staff'`,
+        [conversationId]
+      );
+      for (const m of members) {
+        req.io.to(`user:${m.staff_id}`).emit("conversation_updated", {
+          conversationId, status: upd[0].status, archived_at: upd[0].archived_at,
+        });
+      }
+    }
+    res.json({ conversation_id: conversationId, ...upd[0] });
+  } catch (err) {
+    console.error("Mark chat done error:", err);
+    res.status(500).json({ error: "Couldn't update this chat" });
   }
 });
 

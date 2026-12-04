@@ -40,6 +40,7 @@ const bad = (message, status = 400) => Object.assign(new Error(message), { statu
 // Replies (from the centre) the customer hasn't read yet.
 const UNREAD_SQL = `(SELECT count(*)::int FROM chat_messages m
     WHERE m.conversation_id = c.id AND m.is_deleted = false AND m.sender_type <> 'customer'
+      AND COALESCE(m.is_internal, false) = false
       AND m.message_type IN ('text', 'image', 'file', 'document')
       AND m.id > COALESCE(c.customer_last_read_id, 0))`;
 
@@ -50,8 +51,10 @@ const listSql = (withUnread = true) => `
          cs.application_number, sv.name AS service_name,
          st.id AS staff_id, st.name AS staff_name,
          (SELECT m.message FROM chat_messages m WHERE m.conversation_id = c.id AND m.is_deleted = false
+             AND COALESCE(m.is_internal, false) = false
            ORDER BY m.created_at DESC LIMIT 1) AS last_message,
          (SELECT m.sender_type FROM chat_messages m WHERE m.conversation_id = c.id AND m.is_deleted = false
+             AND COALESCE(m.is_internal, false) = false
            ORDER BY m.created_at DESC LIMIT 1) AS last_sender_type
     FROM chat_conversations c
     LEFT JOIN centres ce ON ce.id = c.centre_id
@@ -193,6 +196,7 @@ router.get(
          LEFT JOIN staff s ON m.sender_type = 'staff' AND s.id = m.sender_id
          LEFT JOIN customers cu ON m.sender_type = 'customer' AND cu.id = m.sender_id
         WHERE m.conversation_id = $1 AND m.is_deleted = false AND m.id > $3
+          AND COALESCE(m.is_internal, false) = false -- staff notes never reach the customer
           AND m.message_type IN ('text', 'image', 'file', 'document')
         ORDER BY m.id ASC
         LIMIT 200`,

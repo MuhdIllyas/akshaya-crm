@@ -72,23 +72,23 @@
   --ring-color-stone-200: var(--color-stone-200);
   --border-color-stone-300: var(--color-stone-300);
   --ring-color-stone-300: var(--color-stone-300);
-  --background-color-navy-50: #f0f4f8;
-  --background-color-navy-100: #d9e2ec;
-  --background-color-navy-200: #bccde0;
-  --background-color-navy-700: #1e3a5f;
-  --background-color-navy-800: #172a45;
-  --background-color-navy-900: #0a192f;
-  --text-color-navy-900: #0a192f;
-  --text-color-navy-800: #172a45;
-  --text-color-navy-700: #1e3a5f;
-  --text-color-navy-600: #2c5282;
-  --text-color-navy-500: #3b6ea5;
-  --border-color-navy-700: #1e3a5f;
-  --border-color-navy-800: #172a45;
-  --border-color-navy-100: #d9e2ec;
-  --ring-color-navy-100: #d9e2ec;
-  --border-color-navy-200: #bccde0;
-  --ring-color-navy-200: #bccde0;
+  --background-color-navy-50: var(--color-navy-50);
+  --background-color-navy-100: var(--color-navy-100);
+  --background-color-navy-200: var(--color-navy-200);
+  --background-color-navy-700: var(--color-navy-700);
+  --background-color-navy-800: var(--color-navy-800);
+  --background-color-navy-900: var(--color-navy-900);
+  --text-color-navy-900: var(--color-navy-900);
+  --text-color-navy-800: var(--color-navy-800);
+  --text-color-navy-700: var(--color-navy-700);
+  --text-color-navy-600: var(--color-navy-600);
+  --text-color-navy-500: var(--color-navy-500);
+  --border-color-navy-700: var(--color-navy-700);
+  --border-color-navy-800: var(--color-navy-800);
+  --border-color-navy-100: var(--color-navy-100);
+  --ring-color-navy-100: var(--color-navy-100);
+  --border-color-navy-200: var(--color-navy-200);
+  --ring-color-navy-200: var(--color-navy-200);
   --background-color-emerald-50: var(--color-emerald-50);
   --background-color-emerald-100: var(--color-emerald-100);
   --background-color-emerald-200: var(--color-emerald-200);
@@ -363,6 +363,12 @@
     --dm-accent: #8fb8e3;
     --dm-btn: #2f5f94;
     --dm-btn-hover: #274d7a;
+    /* Brand shades for tints, borders and links; src/theme/themes.css sets them per colour theme */
+    --dm-brand: #3b6ea5;
+    --dm-brand-line: #5b85b3;
+    --dm-brand-text: #7fa9d8;
+    --dm-brand-deep: #1f3d61;
+    --dm-chart-deep: #b8d0ea;
 
     --background: var(--dm-page);
     --foreground: var(--dm-text);
@@ -401,7 +407,7 @@
     --ui-line: var(--dm-line);
     --ui-text: var(--dm-text);
     --ui-hover: var(--dm-raised);
-    --ui-mention-bg: color-mix(in oklab, #3b6ea5 32%, transparent);
+    --ui-mention-bg: color-mix(in oklab, var(--dm-brand) 32%, transparent);
     --ui-mention-text: var(--dm-accent);
 
     /* Wallet accents: var(--wallet-*, <light value>) */
@@ -420,8 +426,8 @@
     --cal-start-bg: color-mix(in oklab, #3f9a6a 24%, var(--dm-card));
     --cal-start-border: #3f9a6a;
     --cal-start-text: #86efac;
-    --cal-announcement-bg: color-mix(in oklab, #3b6ea5 24%, var(--dm-card));
-    --cal-announcement-border: #5b85b3;
+    --cal-announcement-bg: color-mix(in oklab, var(--dm-brand) 24%, var(--dm-card));
+    --cal-announcement-border: var(--dm-brand-line);
     --cal-announcement-text: #b8d0ea;
     --cal-expiry-bg: color-mix(in oklab, #8b7ac7 24%, var(--dm-card));
     --cal-expiry-border: #8b7ac7;
@@ -505,23 +511,23 @@
     --ring-color-stone-200: var(--dm-line);
     --border-color-stone-300: var(--dm-line-strong);
     --ring-color-stone-300: var(--dm-line-strong);
-    --background-color-navy-50: color-mix(in oklab, #3b6ea5 18%, transparent);
-    --background-color-navy-100: color-mix(in oklab, #3b6ea5 28%, transparent);
-    --background-color-navy-200: color-mix(in oklab, #3b6ea5 38%, transparent);
+    --background-color-navy-50: color-mix(in oklab, var(--dm-brand) 18%, transparent);
+    --background-color-navy-100: color-mix(in oklab, var(--dm-brand) 28%, transparent);
+    --background-color-navy-200: color-mix(in oklab, var(--dm-brand) 38%, transparent);
     --background-color-navy-700: var(--dm-btn);
     --background-color-navy-800: var(--dm-btn-hover);
-    --background-color-navy-900: #1f3d61;
+    --background-color-navy-900: var(--dm-brand-deep);
     --text-color-navy-900: var(--dm-accent);
     --text-color-navy-800: var(--dm-accent);
     --text-color-navy-700: var(--dm-accent);
     --text-color-navy-600: var(--dm-accent);
-    --text-color-navy-500: #7fa9d8;
-    --border-color-navy-700: #5b85b3;
-    --border-color-navy-800: #5b85b3;
-    --border-color-navy-100: color-mix(in oklab, #3b6ea5 30%, transparent);
-    --ring-color-navy-100: color-mix(in oklab, #3b6ea5 30%, transparent);
-    --border-color-navy-200: color-mix(in oklab, #3b6ea5 42%, transparent);
-    --ring-color-navy-200: color-mix(in oklab, #3b6ea5 42%, transparent);
+    --text-color-navy-500: var(--dm-brand-text);
+    --border-color-navy-700: var(--dm-brand-line);
+    --border-color-navy-800: var(--dm-brand-line);
+    --border-color-navy-100: color-mix(in oklab, var(--dm-brand) 30%, transparent);
+    --ring-color-navy-100: color-mix(in oklab, var(--dm-brand) 30%, transparent);
+    --border-color-navy-200: color-mix(in oklab, var(--dm-brand) 42%, transparent);
+    --ring-color-navy-200: color-mix(in oklab, var(--dm-brand) 42%, transparent);
     --background-color-emerald-50: color-mix(in oklab, var(--color-emerald-500) 12%, transparent);
     --background-color-emerald-100: color-mix(in oklab, var(--color-emerald-500) 18%, transparent);
     --background-color-emerald-200: color-mix(in oklab, var(--color-emerald-500) 26%, transparent);
@@ -797,13 +803,13 @@
   .dark .bg-navy-700, .dark .bg-\[\#172a45\], .dark .bg-\[\#1e3a5f\], .dark .bg-\[\#0F2B5B\], .dark .bg-\[\#0A1F44\] { background-color: var(--dm-btn); }
   .dark .bg-navy-800 { background-color: var(--dm-btn-hover); }
   .dark .hover\:bg-navy-800:hover, .dark .hover\:bg-\[\#1e3a5f\]:hover, .dark .hover\:bg-\[\#172a45\]:hover, .dark .hover\:bg-\[\#0F2B5B\]:hover { background-color: var(--dm-btn-hover); }
-  .dark .bg-navy-50 { background-color: color-mix(in oklab, #3b6ea5 18%, transparent); }
-  .dark .bg-navy-100 { background-color: color-mix(in oklab, #3b6ea5 28%, transparent); }
+  .dark .bg-navy-50 { background-color: color-mix(in oklab, var(--dm-brand) 18%, transparent); }
+  .dark .bg-navy-100 { background-color: color-mix(in oklab, var(--dm-brand) 28%, transparent); }
   .dark .bg-\[\#F7F9FC\] { background-color: var(--dm-page); }
   .dark .bg-\[\#DDE5F0\] { background-color: var(--dm-raised); }
   .dark .text-navy-700, .dark .text-\[\#172a45\], .dark .text-\[\#0F2B5B\], .dark .hover\:text-navy-700:hover, .dark .hover\:text-\[\#172a45\]:hover, .dark .hover\:text-\[\#0F2B5B\]:hover { color: var(--dm-accent); }
-  .dark .border-navy-700, .dark .border-\[\#172a45\], .dark .border-\[\#0F2B5B\] { border-color: #5b85b3; }
-  .dark .border-navy-200 { border-color: color-mix(in oklab, #3b6ea5 42%, transparent); }
+  .dark .border-navy-700, .dark .border-\[\#172a45\], .dark .border-\[\#0F2B5B\] { border-color: var(--dm-brand-line); }
+  .dark .border-navy-200 { border-color: color-mix(in oklab, var(--dm-brand) 42%, transparent); }
 
   /* Scrollbars and form details */
   .dark .custom-scrollbar:hover::-webkit-scrollbar-track, .dark .custom-scrollbar::-webkit-scrollbar-track { background: var(--dm-page); }

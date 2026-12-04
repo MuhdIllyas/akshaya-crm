@@ -6,7 +6,8 @@ import {
   FiRefreshCw, FiShield, FiTrendingUp, FiUserPlus, FiZap,
 } from "react-icons/fi";
 import QuickServiceModal from "@/components/QuickServiceModal";
-import BannerCarousel from "@/components/BannerCarousel";
+import MiniBars from "@/components/MiniBars";
+import StaffName from "@/components/staff/StaffName";
 import { getTokens } from "/src/services/serviceService";
 import { getWalletsForCentre } from "@/services/walletService";
 import { postAttendance, getAllAttendance } from "/src/services/salaryService";
@@ -114,57 +115,43 @@ async function loadMine(me, centreId) {
 
 // ---------- small building blocks ----------
 
-const Card = ({ title, id, action, children, className = "" }) => (
-  <section aria-labelledby={id} className={`rounded-2xl border border-slate-200 bg-white p-5 shadow-sm ${className}`}>
-    <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-      <h2 id={id} className="text-lg font-bold text-slate-900">{title}</h2>
-      {action}
-    </div>
-    {children}
-  </section>
+const CARD = "rounded-[20px] border border-stone-200 bg-white";
+const SECTION_TITLE = "text-[22px] font-extrabold tracking-tight text-slate-900";
+const PILL = "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold transition-colors";
+
+const SectionHead = ({ id, title, action }) => (
+  <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">
+    <h2 id={id} className={SECTION_TITLE}>{title}</h2>
+    {action}
+  </div>
 );
 
 const ArrowLink = ({ to, state, children }) => (
-  <Link to={to} state={state} className="inline-flex items-center gap-1 text-sm font-semibold text-navy-700 hover:text-navy-900">
+  <Link to={to} state={state} className="inline-flex min-h-[36px] items-center gap-1 text-sm font-semibold text-navy-700 hover:underline">
     {children} <FiArrowRight className="h-4 w-4" aria-hidden="true" />
   </Link>
 );
 
 const TONE = {
-  bad: "border-red-200 bg-red-50",
+  bad: "border-rose-200 bg-rose-50",
   warn: "border-amber-200 bg-amber-50",
   ok: "border-emerald-200 bg-emerald-50",
-  idle: "border-slate-200 bg-slate-50",
+  idle: "border-stone-200 bg-white",
 };
-const TONE_LABEL = { bad: "text-red-700", warn: "text-amber-800", ok: "text-emerald-700", idle: "text-slate-600" };
+const TONE_LABEL = { bad: "text-rose-700", warn: "text-amber-800", ok: "text-emerald-700", idle: "text-stone-600" };
+const TONE_DOT = { bad: "bg-rose-500", warn: "bg-amber-400", ok: "bg-emerald-500", idle: "bg-stone-300" };
 
 const Tile = ({ to, state, tone, label, value, sub }) => (
-  <Link to={to} state={state} className={`flex flex-col gap-1 rounded-xl border p-4 transition hover:shadow-md ${TONE[tone]}`}>
-    <span className={`text-xs font-bold uppercase tracking-wide ${TONE_LABEL[tone]}`}>{label}</span>
-    <span className="text-2xl font-bold leading-tight text-slate-900">{value}</span>
-    {sub && <span className="text-xs text-slate-600">{sub}</span>}
+  <Link to={to} state={state} className={`flex flex-col gap-1 rounded-[20px] border p-5 transition-colors hover:border-navy-200 ${TONE[tone]}`}>
+    <span className={`flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.08em] ${TONE_LABEL[tone]}`}>
+      <span className={`h-2 w-2 rounded-full ${TONE_DOT[tone]}`} aria-hidden="true" /> {label}
+    </span>
+    <span className="mt-1 text-2xl font-extrabold leading-tight tracking-tight text-slate-900">{value}</span>
+    {sub && <span className="text-xs text-stone-600">{sub}</span>}
   </Link>
 );
 
-// A compact label/value pair used inside the welcome banner's rotating highlights
-const BannerStat = ({ label, value, dot }) => (
-  <div className="flex flex-col gap-1">
-    <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-white/60">
-      {dot && <span className={`h-1.5 w-1.5 rounded-full ${dot}`} aria-hidden="true" />}
-      {label}
-    </span>
-    <span className="text-lg font-bold text-white">{value}</span>
-  </div>
-);
-
-const WALLET_TYPE_BAR = { cash: "bg-amber-400", digital: "bg-sky-400", bank: "bg-emerald-400" };
-
-const Stat = ({ label, value }) => (
-  <div className="rounded-xl bg-slate-50 p-3">
-    <div className="text-xs text-slate-500">{label}</div>
-    <div className="text-2xl font-bold text-slate-900">{value ?? "–"}</div>
-  </div>
-);
+const WALLET_TYPE_BAR = { cash: "bg-amber-400", digital: "bg-sky-500", bank: "bg-emerald-500" };
 
 // ---------- page ----------
 
@@ -172,6 +159,13 @@ const SupervisorDashboard = () => {
   const me = Number(localStorage.getItem("id"));
   const centreId = localStorage.getItem("centre_id");
   const firstName = (localStorage.getItem("name") || "").split(" ")[0] || "there";
+  const initials = (localStorage.getItem("name") || localStorage.getItem("username") || "S")
+    .split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2);
+  const rawPhoto = localStorage.getItem("photo");
+  const photoUrl = rawPhoto && rawPhoto !== "null" && rawPhoto !== "undefined"
+    ? (rawPhoto.startsWith("http") || rawPhoto.startsWith("data:image") ? rawPhoto : `${API}${rawPhoto}`)
+    : null;
+  const [photoError, setPhotoError] = useState(false);
 
   const [centre, setCentre] = useState(null);
   const [mine, setMine] = useState(null);
@@ -295,9 +289,6 @@ const SupervisorDashboard = () => {
   const scoreLabel = score >= 80 ? "Excellent" : score >= 60 ? "Good" : score >= 40 ? "Average" : "Needs improvement";
   const target = mine?.perf?.target;
 
-  // Rotating highlights shown inside the welcome banner: quick actions plus a few
-  // real at-a-glance numbers, so the banner stays useful without a long static list.
-  const circumference = 2 * Math.PI * 15;
   const trendMonths = (target?.history || []).filter((h) => h.target > 0).reverse().slice(-6); // oldest -> newest
   const trendMaxPercent = Math.max(100, ...trendMonths.map((h) => h.percent || 0));
   const trendMaxAchieved = Math.max(1, ...trendMonths.map((h) => h.achieved || 0));
@@ -326,508 +317,457 @@ const SupervisorDashboard = () => {
   const weeklyHours = last7Days.reduce((s, d) => s + d.hours, 0);
   const maxDailyHours = Math.max(8, ...last7Days.map((d) => d.hours));
 
-  const bannerSlides = [
-    {
-      key: "actions",
-      label: "Quick Actions",
-      content: (
-        <div className="flex flex-wrap gap-2">
-          <Link to={ACCOUNTS} className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-white px-4 text-sm font-bold text-navy-700 hover:bg-slate-100">
-            <FiClock className="h-4 w-4" aria-hidden="true" /> Tonight's close
-          </Link>
-          <button type="button" onClick={() => setShowQuick(true)} className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-white/15 px-4 text-sm font-semibold hover:bg-white/25">
-            <FiZap className="h-4 w-4" aria-hidden="true" /> Quick Service
-          </button>
-          <Link to="/dashboard/staff/service_entry" className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-white/15 px-4 text-sm font-semibold hover:bg-white/25">
-            <FiUserPlus className="h-4 w-4" aria-hidden="true" /> Entry for a staff member
-          </Link>
-        </div>
-      ),
-    },
-    centre && {
-      key: "centre-status",
-      label: "Centre Status",
-      content: (
-        <div>
-          <p className="text-xs uppercase tracking-wider text-white/70 mb-2 font-semibold">Centre Status</p>
-          <div className="flex flex-wrap gap-5">
-            <BannerStat
-              dot={!y ? "bg-slate-300" : yStatus === "closed" ? (hadDiff ? "bg-amber-400" : "bg-emerald-400") : "bg-rose-400"}
-              label={`Close · ${shortDate(centre.yesterday)}`}
-              value={!y ? "—" : CLOSE_LABEL[yStatus]}
-            />
-            <BannerStat
-              dot={centre.pending === null ? "bg-slate-300" : centre.pending.length ? "bg-amber-400" : "bg-emerald-400"}
-              label="Pending Payments"
-              value={centre.pending === null ? "—" : centre.pending.length || "None"}
-            />
-            <BannerStat
-              dot={centre.toApprove === null ? "bg-slate-300" : centre.toApprove ? "bg-amber-400" : "bg-emerald-400"}
-              label="Expenses to Approve"
-              value={centre.toApprove === null ? "—" : centre.toApprove || "None"}
-            />
-            <BannerStat
-              dot={matchUnknown ? "bg-slate-300" : toMatch ? "bg-rose-400" : "bg-emerald-400"}
-              label="UPI to Match"
-              value={matchUnknown ? "—" : toMatch || "None"}
-            />
-          </div>
-        </div>
-      ),
-    },
-    centre?.walletsLoaded && {
-      key: "centre-money",
-      label: "Centre Money",
-      content: (
-        <div>
-          <div className="mb-2 flex items-baseline justify-between">
-            <p className="text-xs uppercase tracking-wider text-white/70 font-semibold">Centre Money</p>
-            <span className="text-lg font-bold">{rupees(allTotal)}</span>
-          </div>
-          <div className="flex h-2.5 max-w-md overflow-hidden rounded-full bg-white/15">
-            {Object.entries(centre.byType).map(([k, t]) => (
-              <div key={k} className={WALLET_TYPE_BAR[k] || "bg-white/40"} style={{ width: `${allTotal ? (t.total / allTotal) * 100 : 0}%` }} />
-            ))}
-          </div>
-          <div className="mt-2 flex flex-wrap gap-4 text-xs text-white/80">
-            {Object.entries(centre.byType).map(([k, t]) => (
-              <span key={k} className="flex items-center gap-1.5">
-                <span className={`h-2 w-2 rounded-sm ${WALLET_TYPE_BAR[k] || "bg-white/40"}`} aria-hidden="true" />
-                {typeLabel[k] || k} · <strong className="font-semibold">{rupees(t.total)}</strong>
-              </span>
-            ))}
-          </div>
-        </div>
-      ),
-    },
-    mine?.perf && {
-      key: "performance",
-      label: "My Performance",
-      content: (
-        <div className="flex items-center gap-4">
-          <div className="relative h-16 w-16 flex-shrink-0">
-            <svg viewBox="0 0 36 36" className="h-16 w-16 -rotate-90">
-              <circle cx="18" cy="18" r="15" fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="4" />
-              <circle
-                cx="18" cy="18" r="15" fill="none" stroke="#fff" strokeWidth="4" strokeLinecap="round"
-                strokeDasharray={circumference}
-                strokeDashoffset={circumference * (1 - Math.min(score, 100) / 100)}
-              />
-            </svg>
-            <span className="absolute inset-0 flex items-center justify-center text-sm font-bold">{score}%</span>
-          </div>
-          <div>
-            <p className="mb-1 text-xs uppercase tracking-wider text-white/70 font-semibold">My Performance</p>
-            <p className="text-sm text-white/90">
-              Collection rate {Math.round(mine.perf.summary?.collection_rate || 0)}% · {mine.perf.summary?.total_services || 0} services
-            </p>
-            <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold">
-              <FiAward className="h-3.5 w-3.5" aria-hidden="true" /> {scoreLabel}
-            </div>
-          </div>
-        </div>
-      ),
-    },
+  const monthShort = (m) => new Date(m).toLocaleString("en-IN", { month: "short" });
+  const closeTone = !y ? "idle" : yStatus === "closed" ? (hadDiff ? "warn" : "ok") : "bad";
+  const pendingCount = centre?.pending?.length || 0;
+  const toApprove = centre?.toApprove || 0;
+
+  // One-line summary of what the centre still needs tonight
+  const todo = centre
+    ? [
+        y && yStatus !== "closed" && `${shortDate(centre.yesterday)} isn't closed`,
+        pendingCount > 0 && `${pendingCount} pending payment${pendingCount === 1 ? "" : "s"}`,
+        toApprove > 0 && `${toApprove} expense${toApprove === 1 ? "" : "s"} to approve`,
+        !matchUnknown && toMatch > 0 && `${toMatch} UPI payment${toMatch === 1 ? "" : "s"} to match`,
+      ].filter(Boolean)
+    : null;
+
+  const insightCards = [
     trendMonths.length >= 2 && {
       key: "trend",
-      label: "Target Trend",
-      content: (
-        <div>
-          <p className="text-xs uppercase tracking-wider text-white/70 mb-2 font-semibold">
-            Target Trend · last {trendMonths.length} months
-          </p>
-          <div className="flex items-end gap-2.5" style={{ height: 56 }}>
-            {trendMonths.map((h, i) => {
-              const pct = h.percent || 0;
-              const barHeight = Math.max(6, (pct / trendMaxPercent) * 40);
-              const isLast = i === trendMonths.length - 1;
-              return (
-                <div key={h.month} className="flex flex-col items-center justify-end gap-1" style={{ width: 26, height: 56 }}>
-                  <span className="text-[10px] font-semibold text-white/80">{Math.round(pct)}%</span>
-                  <div
-                    className={`w-full rounded-t-md ${pct >= 100 ? "bg-emerald-400" : isLast ? "bg-white" : "bg-white/40"}`}
-                    style={{ height: barHeight }}
-                  />
-                  <span className="text-[10px] text-white/60">
-                    {new Date(h.month).toLocaleString("en-IN", { month: "short" })}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+      title: "Target trend",
+      note: `last ${trendMonths.length} months`,
+      body: (
+        <MiniBars
+          max={trendMaxPercent}
+          bars={trendMonths.map((h, i) => ({ key: h.month, label: monthShort(h.month), value: h.percent || 0, display: `${Math.round(h.percent || 0)}%`, color: (h.percent || 0) >= 100 ? "bg-emerald-500" : i === trendMonths.length - 1 ? "bg-navy-700" : "bg-navy-100" }))}
+        />
       ),
     },
     trendMonths.length >= 2 && {
       key: "charge-growth",
-      label: "Service Charge Growth",
-      content: (
-        <div>
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <p className="text-xs uppercase tracking-wider text-white/70 font-semibold">Service Charge Growth</p>
-            {chargeGrowthPct !== null && (
-              <span className={`inline-flex flex-shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold ${
-                chargeGrowthPct >= 0 ? "bg-emerald-400/20 text-emerald-300" : "bg-rose-400/20 text-rose-300"
-              }`}>
-                {chargeGrowthPct >= 0 ? "↑" : "↓"} {Math.abs(chargeGrowthPct)}% vs last month
-              </span>
-            )}
-          </div>
-          <div className="flex items-end gap-2.5" style={{ height: 56 }}>
-            {trendMonths.map((h, i) => {
-              const amt = h.achieved || 0;
-              const barHeight = Math.max(6, (amt / trendMaxAchieved) * 40);
-              const isLast = i === trendMonths.length - 1;
-              return (
-                <div key={h.month} className="flex flex-col items-center justify-end gap-1" style={{ width: 32, height: 56 }}>
-                  <span className="whitespace-nowrap text-[9px] font-semibold text-white/80">{rupees(amt)}</span>
-                  <div className={`w-full rounded-t-md ${isLast ? "bg-white" : "bg-white/40"}`} style={{ height: barHeight }} />
-                  <span className="text-[10px] text-white/60">{new Date(h.month).toLocaleString("en-IN", { month: "short" })}</span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+      title: "Service charge growth",
+      note: chargeGrowthPct !== null ? `${chargeGrowthPct >= 0 ? "↑" : "↓"} ${Math.abs(chargeGrowthPct)}% vs last month` : null,
+      noteTone: chargeGrowthPct !== null && chargeGrowthPct < 0 ? "text-rose-700" : "text-emerald-700",
+      body: (
+        <MiniBars
+          max={trendMaxAchieved}
+          bars={trendMonths.map((h, i) => ({ key: h.month, label: monthShort(h.month), value: h.achieved || 0, display: rupees(h.achieved || 0), color: i === trendMonths.length - 1 ? "bg-navy-700" : "bg-navy-100" }))}
+        />
       ),
     },
     attendanceHistory !== null && {
       key: "attendance",
-      label: "Hours Worked",
-      content: (
-        <div>
-          <div className="mb-2 flex items-center justify-between">
-            <p className="text-xs uppercase tracking-wider text-white/70 font-semibold">Hours Worked · Last 7 Days</p>
-            <span className="text-sm font-bold text-white">{weeklyHours.toFixed(1)}h total</span>
-          </div>
-          <div className="flex items-end gap-2" style={{ height: 56 }}>
-            {last7Days.map((d, i) => {
-              const barHeight = Math.max(4, (d.hours / maxDailyHours) * 40);
-              const isToday = i === last7Days.length - 1;
-              return (
-                <div key={d.key} className="flex flex-col items-center justify-end gap-1" style={{ width: 24, height: 56 }}>
-                  <span className="text-[9px] font-semibold text-white/80">{d.hours > 0 ? `${d.hours.toFixed(1)}h` : "–"}</span>
-                  <div className={`w-full rounded-t-md ${isToday ? "bg-sky-300" : "bg-white/40"}`} style={{ height: barHeight }} />
-                  <span className="text-[10px] text-white/60">{d.label}</span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      ),
-    },
-    mine?.events?.length > 0 && {
-      key: "upcoming",
-      label: "Upcoming",
-      content: (
-        <div>
-          <p className="text-xs uppercase tracking-wider text-white/70 mb-2 font-semibold">Upcoming</p>
-          <div className="flex w-fit items-center gap-2 rounded-xl bg-white/10 px-3 py-2">
-            <FiCalendar className="h-4 w-4 flex-shrink-0 text-white/70" aria-hidden="true" />
-            <div>
-              <p className="text-sm font-medium leading-tight">{mine.events[0].title}</p>
-              <p className="text-xs text-white/60 leading-tight">
-                {mine.events[0]._d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })}
-              </p>
-            </div>
-          </div>
-        </div>
+      title: "Hours worked",
+      note: `${weeklyHours.toFixed(1)}h · last 7 days`,
+      body: (
+        <MiniBars
+          max={maxDailyHours}
+          bars={last7Days.map((d, i) => ({ key: d.key, label: d.label, value: d.hours, display: d.hours > 0 ? `${d.hours.toFixed(1)}h` : "–", color: i === last7Days.length - 1 ? "bg-amber-400" : "bg-navy-100" }))}
+        />
       ),
     },
   ].filter(Boolean);
 
   return (
-    <div className="space-y-5">
-      {/* ===== Welcome banner (navy and gold) ===== */}
-      <section aria-label="Welcome" className="flex flex-wrap justify-between gap-5 rounded-2xl bg-navy-700 p-6 text-white">
-        <div className="flex min-w-[280px] flex-1 flex-col gap-4">
-          <span className="inline-flex items-center gap-1.5 self-start rounded-full bg-amber-100 px-3 py-1 text-xs font-bold tracking-wide text-amber-900 ring-1 ring-amber-200">
-            <FiShield className="h-3.5 w-3.5" aria-hidden="true" /> SUPERVISOR · CENTRE ACCOUNTS
-          </span>
-          <div>
-            <h1 className="text-2xl font-bold sm:text-3xl">{greeting(now.getHours())}, {firstName}</h1>
-            <p className="mt-1 text-sm text-slate-200">
-              {now.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })} ·{" "}
-              {now.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
-              {closeTime && (
-                <> · {isEvening(closeTime, now) ? <strong className="font-semibold text-white">Evening close time</strong> : `Evening close from ${to12h(closeTime)}`}</>
-              )}
+    <div className="min-h-screen bg-stone-50 text-slate-900">
+      <div className="mx-auto flex w-full max-w-[1800px] flex-col gap-10 px-4 pb-28 pt-6 sm:px-8 2xl:px-12">
+
+        {/* ===== Top bar ===== */}
+        <nav aria-label="Dashboard controls" className="flex flex-wrap items-center gap-3 border-b border-stone-200 pb-5">
+          <div className="mr-auto">
+            <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.12em] text-navy-700">
+              <FiShield className="h-3.5 w-3.5" aria-hidden="true" /> Supervisor · Centre accounts
+            </p>
+            <p className="mt-0.5 text-sm text-stone-600">
+              {closeTime
+                ? isEvening(closeTime, now)
+                  ? <strong className="font-semibold text-amber-800">Evening close time</strong>
+                  : `Evening close from ${to12h(closeTime)}`
+                : "Your centre's accounts, then your own work"}
             </p>
           </div>
-          <BannerCarousel slides={bannerSlides} />
-        </div>
+          <button type="button" onClick={refresh} disabled={loading} aria-label="Refresh" title="Refresh"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-stone-300 bg-white text-stone-600 hover:bg-stone-100 disabled:opacity-50">
+            <FiRefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+          </button>
+        </nav>
 
-        <div className="grid min-w-[260px] flex-1 grid-cols-2 gap-3 sm:max-w-[420px]">
-          <div className="rounded-xl bg-white/10 p-4 ring-1 ring-white/20">
-            <div className="flex items-center gap-1.5 text-xs font-bold tracking-wide text-amber-300">
-              <FiBriefcase className="h-3.5 w-3.5" aria-hidden="true" /> {myWallets.length > 1 ? `MY WALLETS · ${myWallets.length}` : "MY WALLET"}
+        {/* ===== Hero: greeting, tonight's summary, quick actions + clock / attendance / wallet ===== */}
+        <section aria-label="Welcome" className="flex flex-col gap-8 lg:flex-row lg:items-start">
+          <div className="min-w-0 flex-1">
+            <div className="mb-5 flex flex-wrap items-center gap-3">
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full bg-navy-100 text-lg font-extrabold text-navy-700">
+                {photoUrl && !photoError ? (
+                  <img src={photoUrl} alt="Profile" className="h-full w-full object-cover" onError={() => setPhotoError(true)} />
+                ) : (
+                  initials
+                )}
+              </div>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-bold tracking-wide text-amber-900 ring-1 ring-amber-200">
+                <FiShield className="h-3.5 w-3.5" aria-hidden="true" /> SUPERVISOR
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" /> Online
+              </span>
+              <button type="button" onClick={() => navigate("/dashboard/my-profile")} className="min-h-[36px] text-sm font-semibold text-navy-700 hover:underline">
+                View Profile
+              </button>
             </div>
-            {myWallets.length === 0 ? (
-              <div className="mt-1 text-sm text-slate-200">{!centre ? "…" : centre.walletsLoaded ? "None assigned" : "Couldn't load"}</div>
-            ) : (
-              <>
-                <div className="mt-1 text-2xl font-bold">{rupees(myWalletsTotal)}</div>
-                <div className="truncate text-xs text-slate-200">{myWallets.map((w) => w.name).join(", ")}</div>
-              </>
-            )}
+            <h1 className="text-4xl font-extrabold leading-[1.05] tracking-tight text-slate-900 sm:text-5xl">
+              {greeting(now.getHours())}, {firstName}!
+            </h1>
+            <p className="mt-4 max-w-2xl text-lg leading-relaxed text-stone-600">
+              {!todo ? "Loading your centre…" : todo.length === 0
+                ? <>The centre is <b className="text-emerald-700">all caught up</b>: nothing waiting on you right now.</>
+                : <>Waiting on you: {todo.map((t, i) => (
+                    <React.Fragment key={t}>{i > 0 && (i === todo.length - 1 ? " and " : ", ")}<b className="text-slate-900">{t}</b></React.Fragment>
+                  ))}.</>}
+            </p>
+            <div className="mt-6 flex flex-wrap gap-2.5">
+              <Link to={ACCOUNTS} className={`${PILL} bg-navy-700 text-white hover:bg-navy-800`}>
+                <FiClock className="h-4 w-4" aria-hidden="true" /> Tonight's close
+              </Link>
+              <button type="button" onClick={() => setShowQuick(true)} className={`${PILL} border border-stone-300 bg-white text-slate-900 hover:bg-stone-100`}>
+                <FiZap className="h-4 w-4" aria-hidden="true" /> Quick Service
+              </button>
+              <Link to="/dashboard/staff/service_entry" className={`${PILL} border border-stone-300 bg-white text-slate-900 hover:bg-stone-100`}>
+                <FiUserPlus className="h-4 w-4" aria-hidden="true" /> Entry for a staff member
+              </Link>
+              <Link to={MY_WORK} className={`${PILL} border border-stone-300 bg-white text-slate-900 hover:bg-stone-100`}>
+                <FiBriefcase className="h-4 w-4" aria-hidden="true" /> My Work
+              </Link>
+            </div>
           </div>
-          <div className="flex flex-col gap-2 rounded-xl bg-white/10 p-4 ring-1 ring-white/20">
-            <div className="text-xs font-bold tracking-wide text-amber-300">ATTENDANCE</div>
-            <div className="text-sm font-semibold">
-              {!mine ? "…" : punchState === "out" ? "Not punched in" : punchState === "in" ? `In since ${String(att.punch_in).slice(0, 5)}` : `Out at ${String(att.punch_out).slice(0, 5)}`}
+
+          <div className={`${CARD} flex w-full shrink-0 flex-col gap-4 p-5 lg:w-[340px] 2xl:w-[380px]`}>
+            <div className="flex items-baseline justify-between gap-3">
+              <p className="text-2xl font-extrabold tracking-tight text-slate-900">
+                {now.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
+              </p>
+              <p className="text-right text-xs text-stone-600">
+                {now.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}
+              </p>
+            </div>
+
+            <div role="status" className={`flex items-center gap-3 rounded-2xl border p-3.5 ${!mine ? "border-stone-200 bg-stone-50" : punchState === "out" ? "border-rose-200 bg-rose-50" : punchState === "in" ? "border-emerald-200 bg-emerald-50" : "border-amber-200 bg-amber-50"}`}>
+              <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${!mine ? "bg-stone-300" : punchState === "out" ? "bg-rose-500" : punchState === "in" ? "bg-emerald-500" : "bg-amber-500"}`} aria-hidden="true" />
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-semibold text-stone-600">Attendance</p>
+                <p className={`text-sm font-bold ${!mine ? "text-slate-900" : punchState === "out" ? "text-rose-900" : punchState === "in" ? "text-emerald-900" : "text-amber-900"}`}>
+                  {!mine ? "…" : punchState === "out" ? "Not punched in" : punchState === "in" ? `In since ${String(att.punch_in).slice(0, 5)}` : `Out at ${String(att.punch_out).slice(0, 5)}`}
+                </p>
+              </div>
             </div>
             {mine && punchState !== "done" && (
               <button type="button" onClick={punch} disabled={punching}
-                className={`min-h-[36px] self-start rounded-lg px-3 text-sm font-bold disabled:opacity-60 ${punchState === "out" ? "bg-white text-rose-700 hover:bg-rose-50" : "bg-white/20 text-white hover:bg-white/30"}`}>
+                className={`${PILL} w-full text-white disabled:opacity-60 ${punchState === "out" ? "bg-rose-600 hover:bg-rose-700" : "bg-navy-700 hover:bg-navy-800"}`}>
                 {punching ? "Saving…" : punchState === "out" ? "Punch in" : "Punch out"}
               </button>
             )}
-          </div>
-        </div>
-      </section>
 
-      {/* ===== Centre accounts ===== */}
-      <Card
-        id="sv-centre"
-        title="Centre accounts"
-        action={
-          <div className="flex items-center gap-3">
-            <button type="button" onClick={refresh} disabled={loading} aria-label="Refresh"
-              className="grid h-10 w-10 place-items-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-50">
-              <FiRefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
-            </button>
-            <ArrowLink to={ACCOUNTS}>Open Accounts</ArrowLink>
+            <div className="border-t border-stone-200 pt-4">
+              <p className="flex items-center gap-1.5 text-xs text-stone-600">
+                <FiBriefcase className="h-3.5 w-3.5" aria-hidden="true" /> {myWallets.length > 1 ? `My wallets · ${myWallets.length}` : "My wallet"}
+              </p>
+              {myWallets.length === 0 ? (
+                <p className="mt-1 text-sm text-stone-600">{!centre ? "…" : centre.walletsLoaded ? "None assigned" : "Couldn't load"}</p>
+              ) : (
+                <>
+                  <p className="mt-1 text-2xl font-extrabold tracking-tight text-slate-900">{rupees(myWalletsTotal)}</p>
+                  <p className="truncate text-xs text-stone-600">{myWallets.map((w) => w.name).join(", ")}</p>
+                </>
+              )}
+            </div>
           </div>
-        }
-      >
-        {/* Wallets below zero: saved anyway (the money had moved), explained at the close */}
-        {centre && centre.walletList.some((w) => Number(w.balance) < 0) && (
-          <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-900">
-            <strong className="font-semibold">Below zero:</strong>
-            <span className="min-w-[200px] flex-1">
-              {centre.walletList.filter((w) => Number(w.balance) < 0).map((w) => `${w.name} −${rupees(Math.abs(w.balance))}`).join(" · ")}.
-              {" "}Record the transfer or the missing credit before the evening close.
-            </span>
-            <Link to={ACCOUNTS} className="inline-flex min-h-[40px] items-center rounded-lg bg-white px-3 font-semibold text-red-800 ring-1 ring-red-200 hover:bg-red-100">
-              Open Accounts
-            </Link>
-          </div>
-        )}
-        {!centre ? (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-busy="true">
-            {[0, 1, 2, 3].map((i) => <div key={i} className="h-28 animate-pulse rounded-xl bg-slate-100" />)}
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,2fr)_minmax(0,1.1fr)]">
-            {/* close */}
-            <div className={`flex flex-col gap-3 rounded-xl border p-4 ${!y ? TONE.idle : yStatus === "closed" ? (hadDiff ? TONE.warn : TONE.ok) : TONE.bad}`}>
-              <span className={`text-xs font-bold uppercase tracking-wide ${!y ? TONE_LABEL.idle : yStatus === "closed" ? (hadDiff ? TONE_LABEL.warn : TONE_LABEL.ok) : TONE_LABEL.bad}`}>
-                Close · {shortDate(centre.yesterday)}
+        </section>
+
+        <main className="flex flex-col gap-10">
+          {/* Wallets below zero: saved anyway (the money had moved), explained at the close */}
+          {centre && centre.walletList.some((w) => Number(w.balance) < 0) && (
+            <div role="alert" className="-mt-4 flex flex-wrap items-center gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-3 text-sm text-rose-900">
+              <strong className="font-semibold">Below zero:</strong>
+              <span className="min-w-[200px] flex-1">
+                {centre.walletList.filter((w) => Number(w.balance) < 0).map((w) => `${w.name} −${rupees(Math.abs(w.balance))}`).join(" · ")}.
+                {" "}Record the transfer or the missing credit before the evening close.
               </span>
-              <span className="text-2xl font-bold text-slate-900">{!y ? "Couldn't load" : CLOSE_LABEL[yStatus]}</span>
-              <span className="text-sm text-slate-600">
-                {y && yStatus === "closed"
-                  ? `${y.closed_by_name ? `By ${y.closed_by_name}. ` : ""}${closeLine}`
-                  : "Count the cash and finish the nightly checklist"}
-              </span>
-              <span className="text-sm text-slate-600">
-                Today ({shortDate(centre.today)}): <strong className="font-semibold">{centre.tClose?.status === "closed" ? "closed" : "open"}</strong>
-              </span>
-              <Link to={ACCOUNTS} className="mt-auto inline-flex min-h-[40px] items-center justify-center self-start rounded-lg bg-navy-700 px-4 text-sm font-semibold text-white hover:bg-navy-800">
-                {y && yStatus === "closed" ? "Open Accounts" : "Close the day"}
+              <Link to={ACCOUNTS} className="inline-flex min-h-[40px] items-center rounded-full border border-rose-200 bg-white px-4 font-semibold text-rose-800 hover:bg-rose-100">
+                Open Accounts
               </Link>
             </div>
+          )}
 
-            {/* tiles */}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Tile to={ACCOUNTS} state={{ tab: "pending" }}
-                tone={centre.pending === null ? "idle" : centre.pending.length ? "warn" : "ok"}
-                label="Pending payments"
-                value={centre.pending === null ? "Couldn't load" : centre.pending.length || "None"}
-                sub={centre.pending?.length ? `${rupees(centre.pendingDue)} due · all staff` : "Nothing to collect"} />
-              <Tile to={EXPENSES} state={centre.oldestExpense ? { openExpenseId: centre.oldestExpense.id } : undefined}
-                tone={centre.toApprove === null ? "idle" : centre.toApprove ? "warn" : "ok"}
-                label="Expenses to approve"
-                value={centre.toApprove === null ? "Couldn't load" : centre.toApprove ? `${centre.toApprove} · ${rupees(centre.toApproveTotal)}` : "None"}
-                sub={centre.oldestExpense ? `Oldest from ${shortDate(centre.oldestExpense.date)}` : "All approved"} />
-              <Tile to={ACCOUNTS}
-                tone={matchUnknown ? "idle" : toMatch ? "warn" : "ok"}
-                label="UPI to match · today"
-                value={matchUnknown ? "Couldn't load" : toMatch || "None"}
-                sub={matchUnknown ? "UPI check" : toMatch ? `${rupees(centre.upiUnclaimedTotal)} with no entry yet` : "Every UPI payment has an entry"} />
-              <Tile to={ACCOUNTS}
-                tone={!y ? "idle" : openDiff ? "warn" : "ok"}
-                label="Wallet differences"
-                value={!y ? "Couldn't load" : openDiff ? rupees(openDiff) : shortTotal || excessTotal ? "Settled" : "None"}
-                sub={openDiff
-                  ? `Short ${rupees(y.open_short)} · Excess ${rupees(y.open_excess)}`
-                  : shortTotal || excessTotal
-                    ? `${shortTotal ? `Short ${rupees(shortTotal)} booked as expense` : ""}${shortTotal && excessTotal ? " · " : ""}${excessTotal ? `Excess ${rupees(excessTotal)} booked as income` : ""}`
-                    : "Nothing to settle"} />
-            </div>
-
-            {/* money */}
-            <div className="flex flex-col gap-3 rounded-xl border border-slate-200 p-4">
-              <span className="text-xs font-bold uppercase tracking-wide text-slate-500">Centre money</span>
-              {!centre.walletsLoaded && <span className="text-sm text-slate-600">Couldn't load the wallets.</span>}
-              <div className="flex items-baseline justify-between"><span className="text-sm text-slate-600">Cash</span><span className="text-xl font-bold">{cashTotal === null ? "–" : rupees(cashTotal)}</span></div>
-              <div className="flex items-baseline justify-between"><span className="text-sm text-slate-600">All wallets</span><span className="text-xl font-bold">{allTotal === null ? "–" : rupees(allTotal)}</span></div>
-              <ul className="flex flex-col gap-1.5 border-t border-slate-100 pt-3 text-sm">
-                {Object.entries(centre.byType).map(([k, t]) => (
-                  <li key={k} className="flex justify-between">
-                    <span className="text-slate-600">{typeLabel[k] || k} · {t.count} wallet{t.count === 1 ? "" : "s"}</span>
-                    <span className="font-semibold">{rupees(t.total)}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        )}
-      </Card>
-
-      {/* ===== My work, performance, events ===== */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 2xl:grid-cols-3">
-        <Card id="sv-work" title="My work" action={<ArrowLink to={MY_WORK}>Open My Work</ArrowLink>}>
-          <div className="grid grid-cols-2 gap-3">
-            <Stat label="My tokens" value={mine?.activeTokens} />
-            <Stat label="Online queue" value={mine ? mine.onlineQueue : null} />
-            <Stat label="My online work" value={mine ? mine.onlineMine : null} />
-            <Stat label="Pending tasks" value={mine ? mine.tasks : null} />
-          </div>
-          <div className="mt-5">
-            <div className="mb-2 flex items-baseline justify-between">
-              <span className="text-sm font-semibold text-slate-900">My applications</span>
-              <span className="text-sm text-slate-500">{stats ? `${appsTotal} in all` : "–"}</span>
-            </div>
-            <div className="flex h-3 overflow-hidden rounded-full bg-slate-200" role="img"
-              aria-label={stats ? `${stats.pending || 0} pending, ${stats.in_progress || 0} in progress, ${stats.completed || 0} completed, ${stats.delayed || 0} delayed` : "Loading"}>
-              <div className="bg-amber-400" style={{ width: pct(stats?.pending) }} />
-              <div className="bg-sky-500" style={{ width: pct(stats?.in_progress) }} />
-              <div className="bg-emerald-500" style={{ width: pct(stats?.completed) }} />
-              <div className="bg-rose-500" style={{ width: pct(stats?.delayed) }} />
-            </div>
-            <ul className="mt-3 grid grid-cols-2 gap-2 text-sm">
-              <li className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-sm bg-amber-400" />Pending <strong>{stats?.pending ?? "–"}</strong></li>
-              <li className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-sm bg-sky-500" />In progress <strong>{stats?.in_progress ?? "–"}</strong></li>
-              <li className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" />Completed <strong>{stats?.completed ?? "–"}</strong></li>
-              <li className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-sm bg-rose-500" />Delayed <strong>{stats?.delayed ?? "–"}</strong></li>
-            </ul>
-            <div className="mt-3"><ArrowLink to="/dashboard/staff/track_service">Track my applications</ArrowLink></div>
-          </div>
-        </Card>
-
-        <Card id="sv-perf" title="My performance" action={<ArrowLink to="/dashboard/staff/performance">Performance</ArrowLink>}>
-          {!mine ? (
-            <div className="h-40 animate-pulse rounded-xl bg-slate-100" aria-busy="true" />
-          ) : !mine.perf ? (
-            <p className="text-sm text-slate-600">Couldn't load your performance.</p>
-          ) : (
-            <>
-              <div className="flex items-center gap-5">
-                <div className="relative grid h-24 w-24 shrink-0 place-items-center rounded-full"
-                  style={{ background: `conic-gradient(#f59e0b ${score * 3.6}deg, rgba(148, 163, 184, 0.35) 0deg)` }}
-                  role="img" aria-label={`Performance score ${score} percent`}>
-                  <span className="grid h-[76px] w-[76px] place-items-center rounded-full bg-white text-xl font-bold">{score}%</span>
+          {/* ===== Centre accounts ===== */}
+          <section aria-labelledby="sv-centre">
+            <SectionHead id="sv-centre" title="Centre accounts" action={<ArrowLink to={ACCOUNTS}>Open Accounts</ArrowLink>} />
+            {!centre ? (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-busy="true">
+                {[0, 1, 2, 3].map((i) => <div key={i} className="h-32 animate-pulse rounded-[20px] bg-stone-200" />)}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,2fr)_minmax(0,1.2fr)]">
+                {/* close */}
+                <div className={`flex flex-col gap-2 rounded-[20px] border p-5 ${TONE[closeTone]}`}>
+                  <span className={`flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.08em] ${TONE_LABEL[closeTone]}`}>
+                    <span className={`h-2 w-2 rounded-full ${TONE_DOT[closeTone]}`} aria-hidden="true" /> Close · {shortDate(centre.yesterday)}
+                  </span>
+                  <span className="text-3xl font-extrabold tracking-tight text-slate-900">{!y ? "Couldn't load" : CLOSE_LABEL[yStatus]}</span>
+                  <span className="text-sm text-stone-600">
+                    {y && yStatus === "closed"
+                      ? `${y.closed_by_name ? `By ${y.closed_by_name}. ` : ""}${closeLine}`
+                      : "Count the cash and finish the nightly checklist"}
+                  </span>
+                  <span className="text-sm text-stone-600">
+                    Today ({shortDate(centre.today)}): <strong className="font-semibold text-slate-900">{centre.tClose?.status === "closed" ? "closed" : "open"}</strong>
+                  </span>
+                  <Link to={ACCOUNTS} className="mt-auto inline-flex min-h-[40px] items-center justify-center self-start rounded-full bg-navy-700 px-5 text-sm font-semibold text-white hover:bg-navy-800">
+                    {y && yStatus === "closed" ? "Open Accounts" : "Close the day"}
+                  </Link>
                 </div>
-                <div>
-                  <div className="font-semibold text-slate-900">{scoreLabel}</div>
-                  <div className="mt-1 text-sm text-slate-600">Collection rate {Math.round(mine.perf.summary?.collection_rate || 0)}% · {mine.perf.summary?.total_services || 0} services this month</div>
+
+                {/* tiles */}
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <Tile to={ACCOUNTS} state={{ tab: "pending" }}
+                    tone={centre.pending === null ? "idle" : centre.pending.length ? "warn" : "ok"}
+                    label="Pending payments"
+                    value={centre.pending === null ? "Couldn't load" : centre.pending.length || "None"}
+                    sub={centre.pending?.length ? `${rupees(centre.pendingDue)} due · all staff` : "Nothing to collect"} />
+                  <Tile to={EXPENSES} state={centre.oldestExpense ? { openExpenseId: centre.oldestExpense.id } : undefined}
+                    tone={centre.toApprove === null ? "idle" : centre.toApprove ? "warn" : "ok"}
+                    label="Expenses to approve"
+                    value={centre.toApprove === null ? "Couldn't load" : centre.toApprove ? `${centre.toApprove} · ${rupees(centre.toApproveTotal)}` : "None"}
+                    sub={centre.oldestExpense ? `Oldest from ${shortDate(centre.oldestExpense.date)}` : "All approved"} />
+                  <Tile to={ACCOUNTS}
+                    tone={matchUnknown ? "idle" : toMatch ? "warn" : "ok"}
+                    label="UPI to match · today"
+                    value={matchUnknown ? "Couldn't load" : toMatch || "None"}
+                    sub={matchUnknown ? "UPI check" : toMatch ? `${rupees(centre.upiUnclaimedTotal)} with no entry yet` : "Every UPI payment has an entry"} />
+                  <Tile to={ACCOUNTS}
+                    tone={!y ? "idle" : openDiff ? "warn" : "ok"}
+                    label="Wallet differences"
+                    value={!y ? "Couldn't load" : openDiff ? rupees(openDiff) : shortTotal || excessTotal ? "Settled" : "None"}
+                    sub={openDiff
+                      ? `Short ${rupees(y.open_short)} · Excess ${rupees(y.open_excess)}`
+                      : shortTotal || excessTotal
+                        ? `${shortTotal ? `Short ${rupees(shortTotal)} booked as expense` : ""}${shortTotal && excessTotal ? " · " : ""}${excessTotal ? `Excess ${rupees(excessTotal)} booked as income` : ""}`
+                        : "Nothing to settle"} />
+                </div>
+
+                {/* money */}
+                <div className={`${CARD} flex flex-col gap-3 p-5`}>
+                  <span className="text-xs font-bold uppercase tracking-[0.08em] text-stone-600">Centre money</span>
+                  {!centre.walletsLoaded && <span className="text-sm text-stone-600">Couldn't load the wallets.</span>}
+                  <div className="flex items-baseline justify-between"><span className="text-sm text-stone-600">All wallets</span><span className="text-3xl font-extrabold tracking-tight">{allTotal === null ? "–" : rupees(allTotal)}</span></div>
+                  <div className="flex items-baseline justify-between"><span className="text-sm text-stone-600">Cash</span><span className="text-xl font-bold">{cashTotal === null ? "–" : rupees(cashTotal)}</span></div>
+                  {centre.walletsLoaded && allTotal > 0 && (
+                    <div className="flex h-2.5 overflow-hidden rounded-full bg-stone-100" aria-hidden="true">
+                      {Object.entries(centre.byType).map(([k, t]) => (
+                        <div key={k} className={WALLET_TYPE_BAR[k] || "bg-stone-400"} style={{ width: `${(Math.max(0, t.total) / allTotal) * 100}%` }} />
+                      ))}
+                    </div>
+                  )}
+                  <ul className="flex flex-col gap-1.5 border-t border-stone-100 pt-3 text-sm">
+                    {Object.entries(centre.byType).map(([k, t]) => (
+                      <li key={k} className="flex items-center justify-between gap-3">
+                        <span className="flex items-center gap-2 text-stone-600">
+                          <span className={`h-2 w-2 rounded-sm ${WALLET_TYPE_BAR[k] || "bg-stone-400"}`} aria-hidden="true" />
+                          {typeLabel[k] || k} · {t.count} wallet{t.count === 1 ? "" : "s"}
+                        </span>
+                        <span className="font-semibold text-slate-900">{rupees(t.total)}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               </div>
-              <div className="mt-5 rounded-xl bg-slate-50 p-4">
-                <div className="flex items-center gap-2 text-sm font-semibold text-slate-900"><FiTrendingUp className="h-4 w-4 text-amber-600" aria-hidden="true" /> Monthly target</div>
-                {target?.monthly_target ? (
+            )}
+          </section>
+
+          {/* ===== Today's pending payments ===== */}
+          <section aria-labelledby="sv-pending">
+            <SectionHead
+              id="sv-pending"
+              title={pendingToday.length ? `Today's pending payments · ${rupees(pendingTodayDue)} due` : "Today's pending payments"}
+              action={centre?.pending?.length ? <ArrowLink to={ACCOUNTS} state={{ tab: "pending" }}>See all {centre.pending.length}</ArrowLink> : null}
+            />
+            {!centre ? (
+              <div className="h-32 animate-pulse rounded-[20px] bg-stone-200" aria-busy="true" />
+            ) : centre.pending === null ? (
+              <p className="text-sm text-stone-600">Couldn't load pending payments.</p>
+            ) : pendingToday.length === 0 ? (
+              <p className={`${CARD} flex flex-wrap items-center gap-2 px-5 py-4 text-sm text-emerald-700`}>
+                <FiCheck className="h-4 w-4" aria-hidden="true" /> No pending payments from today
+                {centre.pending.length > 0 && <span className="text-stone-600">· {centre.pending.length} older in the full list</span>}
+              </p>
+            ) : (
+              <div className={`${CARD} overflow-hidden`}>
+                <div className="relative overflow-x-auto">
+                  <table className="w-full min-w-[560px] text-sm">
+                    <thead>
+                      <tr className="bg-stone-50 text-left text-xs uppercase tracking-wide text-stone-600">
+                        <th className="px-5 py-3 font-semibold">Service</th>
+                        <th className="px-5 py-3 font-semibold">Staff</th>
+                        <th className="px-5 py-3 font-semibold">Time</th>
+                        <th className="px-5 py-3 text-right font-semibold">Total</th>
+                        <th className="px-5 py-3 text-right font-semibold">Due</th>
+                        <th className="px-5 py-3"><span className="sr-only">Action</span></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {pendingToday.map((p) => (
+                        <tr key={p.service_entry_id} className="border-t border-stone-100">
+                          <td className="px-5 py-3">
+                            <div className="font-semibold text-slate-900">{p.service_name || "Service"}{p.subcategory_name ? ` · ${p.subcategory_name}` : ""}</div>
+                            <div className="text-xs text-stone-600">{p.customer_name || "Customer"} · ID {p.service_entry_id}</div>
+                          </td>
+                          <td className="px-5 py-3"><StaffName id={p.staff_id} name={p.staff_name} showDot={false} /></td>
+                          <td className="px-5 py-3 text-stone-600">{new Date(p.created_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" })}</td>
+                          <td className="px-5 py-3 text-right">{rupees(p.total_charges)}</td>
+                          <td className="px-5 py-3 text-right font-bold text-amber-700">{rupees(p.pending_amount)}</td>
+                          <td className="px-5 py-3 text-right">
+                            <Link to={ACCOUNTS} state={{ tab: "pending" }} className="inline-flex min-h-[36px] items-center rounded-full border border-amber-300 px-4 font-semibold text-navy-800 hover:bg-amber-50">
+                              Receive
+                            </Link>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p className="border-t border-stone-100 px-5 py-3 text-xs text-stone-600">Today's entries only, newest first. Older ones are under See all. The money counts for each staff member, whoever collects it.</p>
+              </div>
+            )}
+          </section>
+
+          {/* ===== My work ===== */}
+          <section aria-labelledby="sv-work">
+            <SectionHead id="sv-work" title="My work" action={<ArrowLink to={MY_WORK}>Open My Work</ArrowLink>} />
+            <dl className="grid grid-cols-2 border-y border-stone-200 lg:grid-cols-4">
+              {[
+                ["My tokens", mine?.activeTokens],
+                ["Online queue", mine ? mine.onlineQueue : null],
+                ["My online work", mine ? mine.onlineMine : null],
+                ["Pending tasks", mine ? mine.tasks : null],
+              ].map(([label, value]) => (
+                <div key={label} className="py-5 pr-4">
+                  <dd className="text-4xl font-extrabold leading-none tracking-tight text-slate-900 sm:text-[44px]">{value ?? "–"}</dd>
+                  <dt className="mt-2 text-sm text-stone-600">{label}</dt>
+                </div>
+              ))}
+            </dl>
+          </section>
+
+          {/* ===== Applications, performance, events ===== */}
+          <section className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
+            <div aria-labelledby="sv-apps">
+              <SectionHead id="sv-apps" title="My applications" action={<ArrowLink to="/dashboard/staff/track_service">Track</ArrowLink>} />
+              <div className={`${CARD} p-5`}>
+                <p className="text-3xl font-extrabold tracking-tight text-slate-900">{stats ? appsTotal : "–"} <span className="text-sm font-medium text-stone-600">in all</span></p>
+                <div className="mt-4 flex h-3 overflow-hidden rounded-full bg-stone-100" role="img"
+                  aria-label={stats ? `${stats.pending || 0} pending, ${stats.in_progress || 0} in progress, ${stats.completed || 0} completed, ${stats.delayed || 0} delayed` : "Loading"}>
+                  <div className="bg-amber-400" style={{ width: pct(stats?.pending) }} />
+                  <div className="bg-sky-500" style={{ width: pct(stats?.in_progress) }} />
+                  <div className="bg-emerald-500" style={{ width: pct(stats?.completed) }} />
+                  <div className="bg-rose-500" style={{ width: pct(stats?.delayed) }} />
+                </div>
+                <ul className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+                  {[
+                    ["Pending", stats?.pending, "bg-amber-400"],
+                    ["In progress", stats?.in_progress, "bg-sky-500"],
+                    ["Completed", stats?.completed, "bg-emerald-500"],
+                    ["Delayed", stats?.delayed, "bg-rose-500"],
+                  ].map(([label, value, dot]) => (
+                    <li key={label} className="flex items-center gap-2">
+                      <span className={`h-2 w-2 rounded-full ${dot}`} aria-hidden="true" />
+                      <span className="text-stone-600">{label}</span>
+                      <strong className="ml-auto text-slate-900">{value ?? "–"}</strong>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+
+            <div aria-labelledby="sv-perf">
+              <SectionHead id="sv-perf" title="My performance" action={<ArrowLink to="/dashboard/staff/performance">Performance</ArrowLink>} />
+              <div className={`${CARD} p-5`}>
+                {!mine ? (
+                  <div className="h-40 animate-pulse rounded-xl bg-stone-200" aria-busy="true" />
+                ) : !mine.perf ? (
+                  <p className="text-sm text-stone-600">Couldn't load your performance.</p>
+                ) : (
                   <>
-                    <div className="mt-2 text-sm text-slate-600">{rupees(target.current_achieved)} of {rupees(target.monthly_target)}</div>
-                    <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200">
-                      <div className="h-full rounded-full bg-amber-400" style={{ width: `${Math.min(Number(target.progress_percentage || 0), 100)}%` }} />
+                    <p className="text-sm text-stone-600 flex items-center gap-1.5"><FiAward className="h-4 w-4 text-navy-700" aria-hidden="true" /> Performance score</p>
+                    <p className="mt-1 text-4xl font-extrabold tracking-tight text-slate-900">
+                      {score}%{" "}
+                      <span className="inline-flex rounded-full bg-navy-50 px-2.5 py-0.5 align-middle text-xs font-semibold text-navy-700">{scoreLabel}</span>
+                    </p>
+                    <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-stone-100" role="img" aria-label={`Performance score ${score} percent`}>
+                      <div className="h-full rounded-full bg-navy-700" style={{ width: `${Math.min(score, 100)}%` }} />
+                    </div>
+                    <p className="mt-2 text-sm text-stone-600">Collection rate {Math.round(mine.perf.summary?.collection_rate || 0)}% · {mine.perf.summary?.total_services || 0} services this month</p>
+                    <div className="mt-5 rounded-2xl border border-stone-200 bg-stone-50 p-4">
+                      <div className="flex items-center gap-2 text-sm font-bold text-slate-900"><FiTrendingUp className="h-4 w-4 text-amber-600" aria-hidden="true" /> Monthly target</div>
+                      {target?.monthly_target ? (
+                        <>
+                          <div className="mt-2 text-sm text-stone-600">{rupees(target.current_achieved)} of {rupees(target.monthly_target)}</div>
+                          <div className="mt-2 h-2 overflow-hidden rounded-full bg-stone-200">
+                            <div className="h-full rounded-full bg-amber-400" style={{ width: `${Math.min(Number(target.progress_percentage || 0), 100)}%` }} />
+                          </div>
+                        </>
+                      ) : (
+                        <div className="mt-1 text-sm text-stone-600">No target set for this month yet</div>
+                      )}
                     </div>
                   </>
-                ) : (
-                  <div className="mt-1 text-sm text-slate-600">No target set for this month yet</div>
                 )}
               </div>
-            </>
-          )}
-        </Card>
+            </div>
 
-        <Card id="sv-events" title="Events" action={<ArrowLink to="/dashboard/staff/calendar">Calendar</ArrowLink>} className="lg:col-span-2 2xl:col-span-1">
-          {!mine ? (
-            <div className="h-40 animate-pulse rounded-xl bg-slate-100" aria-busy="true" />
-          ) : mine.events.length === 0 ? (
-            <p className="flex items-center gap-2 text-sm text-slate-600"><FiCalendar className="h-4 w-4" aria-hidden="true" /> No upcoming events</p>
-          ) : (
-            <ul className="flex flex-col gap-3">
-              {mine.events.slice(0, 4).map((e) => (
-                <li key={e.id} className="flex items-center gap-3 rounded-xl border border-slate-200 p-3">
-                  <div className="w-14 shrink-0 rounded-lg bg-amber-50 py-1.5 text-center text-navy-800">
-                    <div className="text-[11px] font-bold uppercase">{e._d.toLocaleDateString("en-IN", { weekday: "short" })}</div>
-                    <div className="text-xl font-bold leading-tight">{e._d.getDate()}</div>
-                    <div className="text-[11px]">{e._d.toLocaleDateString("en-IN", { month: "short" })}</div>
+            <div aria-labelledby="sv-events">
+              <SectionHead id="sv-events" title="Upcoming" action={<ArrowLink to="/dashboard/staff/calendar">Calendar</ArrowLink>} />
+              {!mine ? (
+                <div className="h-40 animate-pulse rounded-xl bg-stone-200" aria-busy="true" />
+              ) : mine.events.length === 0 ? (
+                <p className="flex items-center gap-2 border-t border-stone-200 py-6 text-sm text-stone-600"><FiCalendar className="h-4 w-4" aria-hidden="true" /> No upcoming events</p>
+              ) : (
+                <ul className="divide-y divide-stone-200 border-t border-stone-200">
+                  {mine.events.slice(0, 4).map((e) => (
+                    <li key={e.id} className="flex items-center gap-3 py-3">
+                      <div className="w-12 shrink-0 rounded-xl bg-navy-50 py-1 text-center text-navy-700">
+                        <div className="text-[10px] font-bold uppercase">{e._d.toLocaleDateString("en-IN", { weekday: "short" })}</div>
+                        <div className="text-lg font-extrabold leading-tight">{e._d.getDate()}</div>
+                        <div className="text-[10px]">{e._d.toLocaleDateString("en-IN", { month: "short" })}</div>
+                      </div>
+                      <span className="text-sm font-semibold text-slate-900">{e.title}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </section>
+
+          {/* ===== Insights (former banner highlights) ===== */}
+          {insightCards.length > 0 && (
+            <section aria-labelledby="sv-insights">
+              <SectionHead id="sv-insights" title="Insights" />
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                {insightCards.map((c) => (
+                  <div key={c.key} className={`${CARD} p-5`}>
+                    <div className="mb-3 flex items-baseline justify-between gap-2">
+                      <h3 className="text-sm font-bold text-slate-900">{c.title}</h3>
+                      {c.note && <span className={`text-xs font-semibold ${c.noteTone || "text-stone-600"}`}>{c.note}</span>}
+                    </div>
+                    {c.body}
                   </div>
-                  <span className="text-sm font-semibold text-slate-900">{e.title}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-      </div>
-
-      {/* ===== Today's pending payments ===== */}
-      <Card
-        id="sv-pending"
-        title={pendingToday.length ? `Today's pending payments · ${rupees(pendingTodayDue)} due` : "Today's pending payments"}
-        action={centre?.pending?.length ? <ArrowLink to={ACCOUNTS} state={{ tab: "pending" }}>See all {centre.pending.length}</ArrowLink> : null}
-      >
-        {!centre ? (
-          <div className="h-32 animate-pulse rounded-xl bg-slate-100" aria-busy="true" />
-        ) : centre.pending === null ? (
-          <p className="text-sm text-slate-600">Couldn't load pending payments.</p>
-        ) : pendingToday.length === 0 ? (
-          <p className="flex items-center gap-2 text-sm text-emerald-700">
-            <FiCheck className="h-4 w-4" aria-hidden="true" /> No pending payments from today
-            {centre.pending.length > 0 && <span className="text-slate-500">· {centre.pending.length} older in the full list</span>}
-          </p>
-        ) : (
-          <div className="relative overflow-x-auto">
-            <table className="w-full min-w-[560px] text-sm">
-              <thead>
-                <tr className="text-left text-xs uppercase tracking-wide text-slate-500">
-                  <th className="px-3 py-2 font-semibold">Service</th>
-                  <th className="px-3 py-2 font-semibold">Staff</th>
-                  <th className="px-3 py-2 font-semibold">Time</th>
-                  <th className="px-3 py-2 text-right font-semibold">Total</th>
-                  <th className="px-3 py-2 text-right font-semibold">Due</th>
-                  <th className="px-3 py-2"><span className="sr-only">Action</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                {pendingToday.map((p) => (
-                  <tr key={p.service_entry_id} className="border-t border-slate-100">
-                    <td className="px-3 py-3">
-                      <div className="font-semibold text-slate-900">{p.service_name || "Service"}{p.subcategory_name ? ` · ${p.subcategory_name}` : ""}</div>
-                      <div className="text-xs text-slate-500">{p.customer_name || "Customer"} · ID {p.service_entry_id}</div>
-                    </td>
-                    <td className="px-3 py-3">{p.staff_name}</td>
-                    <td className="px-3 py-3 text-slate-600">{new Date(p.created_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" })}</td>
-                    <td className="px-3 py-3 text-right">{rupees(p.total_charges)}</td>
-                    <td className="px-3 py-3 text-right font-bold text-amber-700">{rupees(p.pending_amount)}</td>
-                    <td className="px-3 py-3 text-right">
-                      <Link to={ACCOUNTS} state={{ tab: "pending" }} className="inline-flex min-h-[36px] items-center rounded-lg border border-amber-300 px-3 font-semibold text-navy-800 hover:bg-amber-50">
-                        Receive
-                      </Link>
-                    </td>
-                  </tr>
                 ))}
-              </tbody>
-            </table>
-            <p className="mt-2 text-xs text-slate-500">Today's entries only, newest first. Older ones are under See all. The money counts for each staff member, whoever collects it.</p>
-          </div>
-        )}
-      </Card>
+              </div>
+            </section>
+          )}
 
-      {centre && centre.toApprove === null && centre.pending === null && (
-        <p className="flex items-center gap-2 text-sm text-red-700"><FiAlertTriangle className="h-4 w-4" aria-hidden="true" /> Some numbers couldn't load. Try Refresh.</p>
-      )}
+          {centre && centre.toApprove === null && centre.pending === null && (
+            <p className="flex items-center gap-2 text-sm text-rose-700"><FiAlertTriangle className="h-4 w-4" aria-hidden="true" /> Some numbers couldn't load. Try Refresh.</p>
+          )}
+        </main>
+      </div>
 
       <QuickServiceModal open={showQuick} onClose={() => setShowQuick(false)} wallets={centre?.walletList || []} />
     </div>

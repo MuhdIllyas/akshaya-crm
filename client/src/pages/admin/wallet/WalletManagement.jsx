@@ -18,6 +18,7 @@ import {
   getWalletTodayBalance,
 } from "@/services/walletService";
 import StaffName from '@/components/staff/StaffName';
+import { activeStaffOptions } from "@/utils/staffStatus";
 
 // Old transfers were saved as "Transfer from wallet 91 to wallet 82".
 // Show "Transfer from HDFC Bank (#91) to Cash (#82)" instead — display only, the database is untouched.
@@ -41,7 +42,7 @@ const WALLET_TYPES = [
 ];
 
 // One accent colour per wallet category (all bank wallets share a colour, etc.)
-const TYPE_COLOR = { bank: "var(--wallet-bank, #1e3a5f)", cash: "var(--wallet-green, #059669)", card: "var(--wallet-card, #475569)", digital: "var(--wallet-orange, #ea580c)", savings: "var(--wallet-rose, #e11d48)" };
+const TYPE_COLOR = { bank: "var(--wallet-bank, var(--color-navy-700))", cash: "var(--wallet-green, #059669)", card: "var(--wallet-card, #475569)", digital: "var(--wallet-orange, #ea580c)", savings: "var(--wallet-rose, #e11d48)" };
 const walletColor = (w) => TYPE_COLOR[w?.wallet_type] || "#64748b";
 // color-mix because colours can be CSS variables, which can't take a hex alpha suffix
 const tint = (color, alpha = "1A") => `color-mix(in srgb, ${color} ${((parseInt(alpha, 16) / 255) * 100).toFixed(1)}%, transparent)`;
@@ -935,7 +936,7 @@ const WalletManagement = () => {
             <Field label="Assign to staff">
               <select value={walletForm.data.staffId} onChange={(e) => setFormField("staffId", e.target.value)} className={inputCls}>
                 <option value="">Not assigned</option>
-                {staffMembers.map((s) => (
+                {activeStaffOptions(staffMembers, walletForm.data.staffId).map((s) => (
                   <option key={s.id} value={String(s.id)}>{s.name} ({s.role})</option>
                 ))}
               </select>
