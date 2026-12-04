@@ -8,14 +8,14 @@ export default function ColourThemeCard() {
   const { colourTheme, setColourTheme } = useTheme();
 
   return (
-    <div className="mt-6 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-md">
+    <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-md">
       <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4">
         <h2 className="flex items-center gap-2 text-lg font-semibold text-gray-800">
           <FiDroplet /> Colour theme
         </h2>
         <span className="text-xs text-gray-500">Saved to your account</span>
       </div>
-      <div role="radiogroup" aria-label="Colour theme" className="grid grid-cols-2 gap-3 p-6 sm:grid-cols-3 md:grid-cols-5">
+      <div role="radiogroup" aria-label="Colour theme" className="grid grid-cols-2 gap-3 p-6 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-2">
         {THEMES.map(({ id, label, swatch }) => {
           const active = id === colourTheme;
           return (
