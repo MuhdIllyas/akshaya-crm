@@ -266,6 +266,7 @@ router.get("/", async (req, res) => {
     // Once the expiry date has passed the reminder is no longer useful: the entry stays,
     // its calendar event goes. "Today" is India's date, not the server's.
     const EXPIRY_TODAY = "(NOW() AT TIME ZONE 'Asia/Kolkata')::date";
+    const DELIVERY_GRACE_DAYS = 30;
     let expiryFilter = "";
     let expiryValues = [];
 
@@ -353,7 +354,11 @@ router.get("/", async (req, res) => {
     ====================================================== */
 
       // 🔥 Added status filter to exclude completed/paid from flooding the calendar
-      let deliveryFilter = "WHERE tr.status NOT IN ('completed', 'paid', 'delivered')";
+      // A late delivery stays on the calendar for 30 days after its expected date (still work to do);
+      // after that it's almost always a status nobody updated, so it drops off. It stays on the tracking page.
+      // rejected applications won't be delivered, so they leave the calendar straight away
+      let deliveryFilter = `WHERE tr.status NOT IN ('completed', 'paid', 'delivered', 'rejected')
+        AND tr.estimated_delivery >= (NOW() AT TIME ZONE 'Asia/Kolkata')::date - ${DELIVERY_GRACE_DAYS}`;
       let deliveryValues = [];
 
       if (isStaffLike(req.user.role)) {

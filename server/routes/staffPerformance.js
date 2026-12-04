@@ -1725,9 +1725,11 @@ router.get('/workspace-init', async (req, res) => {
         LEFT JOIN service_entries se ON se.id = tr.service_entry_id
         LEFT JOIN services sv ON sv.id = se.category_id
         LEFT JOIN subcategories sc ON sc.id = se.subcategory_id
-        WHERE tr.status NOT IN ('completed', 'paid', 'delivered')
+        WHERE tr.status NOT IN ('completed', 'paid', 'delivered', 'rejected') -- rejected won't be delivered
           AND tr.assigned_to = $1
           AND tr.estimated_delivery IS NOT NULL
+          -- same as the calendar: late deliveries drop off 30 days after their expected date
+          AND tr.estimated_delivery >= (NOW() AT TIME ZONE 'Asia/Kolkata')::date - 30
           ${eventWindow('tr.estimated_delivery', 2, 3)}
       `, [staffId, ...windowArgs]),
 
