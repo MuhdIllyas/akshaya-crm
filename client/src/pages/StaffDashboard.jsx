@@ -17,6 +17,9 @@ import api from '@/services/serviceService';
 import { socket } from '@/services/socket';
 import CustomerPhone from "@/components/contact/CustomerPhone";
 import MiniBars from "@/components/MiniBars";
+import WeekInReview, { ReportReadyBanner } from "@/components/staff/reports/WeekInReview";
+import { useNameBadges } from "@/components/staff/badges/badgeStore";
+import BadgeIcon from "@/components/staff/badges/BadgeIcon";
 
 // Helper functions
 const formatCurrency = (amount) => {
@@ -33,6 +36,19 @@ const formatDate = (date) => {
 
 // bannerSlot: extra content shown inside the welcome banner, above Quick Actions
 // (the supervisor home puts its centre accounts chips there)
+// Your latest crowns, beside the greeting.
+const MyCrowns = () => {
+  const badges = useNameBadges(localStorage.getItem("id"));
+  if (!badges.length) return null;
+  return (
+    <div className="flex gap-2">
+      {badges.slice(0, 3).map((b) => (
+        <BadgeIcon key={`${b.periodType}-${b.key}`} badgeKey={b.key} kind="crown" periodType={b.periodType} size="sm" name={b.name} ringGap="#fafaf9" />
+      ))}
+    </div>
+  );
+};
+
 const StaffDashboard = ({ bannerSlot = null } = {}) => {
   const navigate = useNavigate();
   const [tokens, setTokens] = useState([]);
@@ -1128,9 +1144,12 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
                   View Profile
                 </button>
               </div>
-              <h2 className="text-4xl sm:text-5xl font-extrabold tracking-tight leading-[1.05] text-slate-900">
-                {getGreeting()}, {staffName}!
-              </h2>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <h2 className="text-4xl sm:text-5xl font-extrabold tracking-tight leading-[1.05] text-slate-900">
+                  {getGreeting()}, {staffName}!
+                </h2>
+                <MyCrowns />
+              </div>
               <p className="mt-4 text-lg leading-relaxed text-stone-600 max-w-2xl">
                 You have <b className="text-slate-900">{statusCounts.total} active token{statusCounts.total === 1 ? '' : 's'}</b>
                 {' '}and <b className="text-slate-900">{myTasks.length} task{myTasks.length === 1 ? '' : 's'}</b>
@@ -1140,6 +1159,7 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
                   : <>, and you're <b className="text-slate-900">{formatCurrency(goalLeft)} away</b> from today's goal</>)}
                 .
               </p>
+              <ReportReadyBanner />
               {bannerSlot && (
                 <div className="mt-5 rounded-2xl bg-navy-800 text-white px-3 pt-3 [&>*]:mb-3">
                   {bannerSlot}
@@ -1384,6 +1404,9 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
               </div>
             </div>
           </section>
+
+          {/* ===== LAST WEEK / MONTH IN REVIEW ===== */}
+          <WeekInReview sectionTitle={sectionTitle} card={card} />
 
           {/* ===== YOUR QUEUE ===== */}
           <section role="region" aria-label="Work queue">

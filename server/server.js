@@ -67,6 +67,7 @@ import whatsappRoutes from "./routes/whatsapp.js";
 import teamRoutes from "./routes/teams.js";
 
 import staffperformanceRoutes from "./routes/staffPerformance.js";
+import staffBadgeRoutes from "./routes/staffBadges.js";
 
 import eventsRoutes from "./routes/events.js";
 
@@ -488,6 +489,7 @@ app.use("/api/staffcustomerdocuments", staffCustomerDocumentsRoutes);
 app.use("/api/teams", teamRoutes);
 
 app.use('/api/staffperformance', staffperformanceRoutes);
+app.use('/api/staffbadges', staffBadgeRoutes);
 
 app.use("/api/reviews", reviewRoutes);
 
@@ -593,4 +595,4 @@ app.get("/", (req, res) => {
 });
 
 /* Export io */
-export { io };
+export { io };

@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
-import { FiMessageCircle, FiLink, FiUser, FiX, FiCheckSquare } from "react-icons/fi";
+import { FiMessageCircle, FiLink, FiUser, FiX, FiCheckSquare, FiGift } from "react-icons/fi";
 import ChatAvatar from "@/components/chat/ChatAvatar";
 import { getAvatarUrl } from "@/components/chat/chatUtils";
+import BadgeIcon from "./badges/BadgeIcon";
+import { useNameBadges, useBadgeCatalogue, fetchStaffBadges, periodShort } from "./badges/badgeStore";
 import { useIsOnline, loadStaffDirectory, currentUserId, openStaffChat, findIdByName, findIdByNameSync, messengerPath, loadMyConversationIds } from "./staffDirectory";
 
 /**
@@ -18,8 +20,11 @@ import { useIsOnline, loadStaffDirectory, currentUserId, openStaffChat, findIdBy
  *
  * `profilePath` defaults to the admin staff profile for admins and superadmins;
  * pass `profilePath={null}` explicitly to hide "View profile".
+ *
+ * Up to three of the person's latest crowns (last finished week and month) sit
+ * after the name; `showBadges={false}` hides them where space is tight.
  */
-const StaffName = ({ id: givenId, name: givenName, context = null, profilePath, className = "", showDot = true, fallback = "—" }) => {
+const StaffName = ({ id: givenId, name: givenName, context = null, profilePath, className = "", showDot = true, showBadges = true, fallback = "—" }) => {
   const ref = useRef(null);
   const [open, setOpen] = useState(false);
   // Records that only store the staff id (e.g. tasks) get the name from the staff list.
@@ -67,6 +72,7 @@ const StaffName = ({ id: givenId, name: givenName, context = null, profilePath, 
           <span className={`h-2 w-2 shrink-0 rounded-full ${online ? "bg-emerald-500" : "bg-slate-300"}`} aria-hidden="true" />
         )}
         <span className="truncate">{name}</span>
+        {showBadges && <NameBadgeRow id={id} />}
       </span>
       {open && (
         <StaffCard
@@ -84,6 +90,23 @@ const StaffName = ({ id: givenId, name: givenName, context = null, profilePath, 
   );
 };
 
+// The person's latest crowns, small, right after their name.
+const NameBadgeRow = ({ id }) => {
+  const badges = useNameBadges(id);
+  if (!badges.length) return null;
+  const shown = badges.slice(0, 3);
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1 pl-0.5">
+      {shown.map((b) => (
+        <BadgeIcon key={`${b.periodType}-${b.key}`} badgeKey={b.key} kind="crown" periodType={b.periodType} size="xs" name={b.name} />
+      ))}
+      {badges.length > shown.length && (
+        <span className="text-[11px] font-semibold text-slate-500">+{badges.length - shown.length}</span>
+      )}
+    </span>
+  );
+};
+
 const CARD_W = 272;
 
 const StaffCard = ({ anchor, id, name, online, isSelf, context, profilePath, onClose }) => {
@@ -93,6 +116,14 @@ const StaffCard = ({ anchor, id, name, online, isSelf, context, profilePath, onC
   const [pos, setPos] = useState(null);
   // "Open task chat" only when the signed-in user is actually in that chat
   const [canOpenTaskChat, setCanOpenTaskChat] = useState(false);
+  const [earned, setEarned] = useState(null);
+  const catalogue = useBadgeCatalogue();
+
+  useEffect(() => {
+    let alive = true;
+    fetchStaffBadges(id).then((r) => alive && setEarned(r)).catch(() => alive && setEarned({ recent: [], total: 0 }));
+    return () => { alive = false; };
+  }, [id]);
 
   useEffect(() => {
     let alive = true;
@@ -134,7 +165,7 @@ const StaffCard = ({ anchor, id, name, online, isSelf, context, profilePath, onC
       window.removeEventListener("resize", onClose);
       window.removeEventListener("scroll", onClose, true);
     };
-  }, [anchor, onClose, info]);
+  }, [anchor, onClose, info, earned]);
 
   const inactive = info && !info.id && !isSelf; // not in the active staff list
   const photo = info?.photo ? getAvatarUrl(info.photo) : null;
@@ -142,6 +173,16 @@ const StaffCard = ({ anchor, id, name, online, isSelf, context, profilePath, onC
 
   const message = (withContext) => {
     openStaffChat({ id, name, photo }, withContext ? context : null);
+    onClose();
+  };
+
+  const recent = (earned?.recent || []).slice(0, 4);
+  const badgeName = (key) => catalogue?.get(key)?.name || key;
+  const latestCrown = recent.find((b) => b.kind === "crown");
+  const congratulate = () => {
+    const b = latestCrown || recent[0];
+    const when = b.periodType === "month" ? `for ${periodShort("month", b.periodStart)}` : "last week";
+    openStaffChat({ id, name, photo }, { draft: `Congratulations on ${badgeName(b.key)} ${when}! Well done.` });
     onClose();
   };
 
@@ -168,6 +209,28 @@ const StaffCard = ({ anchor, id, name, online, isSelf, context, profilePath, onC
         </button>
       </div>
 
+      {recent.length > 0 && (
+        <div className="mt-3 border-t border-slate-100 pt-2.5">
+          <div className="mb-1.5 flex items-baseline justify-between text-xs">
+            <span className="font-semibold text-slate-700">Earned recently</span>
+            {earned.total > recent.length && <span className="text-slate-400">{earned.total} badges in all</span>}
+          </div>
+          <ul className="space-y-1.5">
+            {recent.map((b) => (
+              <li key={`${b.periodType}-${b.periodStart}-${b.key}`} className="flex items-center gap-2.5">
+                <BadgeIcon badgeKey={b.key} kind={b.kind} periodType={b.periodType} size="sm" decorative />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-xs font-semibold text-slate-800">{badgeName(b.key)}</span>
+                  <span className="block truncate text-[11px] text-slate-500">
+                    {b.kind === "crown" ? (b.periodType === "month" ? "Monthly crown" : "Crown") : "Milestone"} · {periodShort(b.periodType, b.periodStart)}
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {!isSelf && (
         <div className="mt-3 space-y-1.5">
           {inactive ? (
@@ -181,6 +244,15 @@ const StaffCard = ({ anchor, id, name, online, isSelf, context, profilePath, onC
               >
                 <FiMessageCircle className="h-4 w-4" /> Message
               </button>
+              {recent.length > 0 && (
+                <button
+                  type="button"
+                  onClick={congratulate}
+                  className="flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-slate-200 text-sm text-slate-700 hover:bg-slate-50"
+                >
+                  <FiGift className="h-4 w-4" /> Congratulate
+                </button>
+              )}
               {context?.label && (
                 <button
                   type="button"

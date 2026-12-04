@@ -266,7 +266,7 @@ const OnlineDot = ({ staffId, children }) => children(useIsOnline(staffId));
 const ChatWindow = ({ bubble, conv, context, setContext, onClose, onMinimize, onExpand, canMinimize, style }) => {
   const [messages, setMessages] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [draft, setDraft] = useState(context?.label ? "Can you check this one?" : "");
+  const [draft, setDraft] = useState(context?.draft || (context?.label ? "Can you check this one?" : ""));
   const [sending, setSending] = useState(false);
   const listRef = useRef(null);
   const inputRef = useRef(null);
@@ -383,6 +383,13 @@ const ChatWindow = ({ bubble, conv, context, setContext, onClose, onMinimize, on
 
   // Opened again from a staff name with something attached
   useEffect(() => { if (context?.label) setDraft((d) => d || "Can you check this one?"); }, [context]);
+  // Opened with a ready-written message (e.g. "Congratulate" on a staff card): only the text, no card attached
+  useEffect(() => {
+    if (!context?.draft) return;
+    setDraft(context.draft);
+    setContext(null);
+    setTimeout(() => inputRef.current?.focus(), 50);
+  }, [context, setContext]);
 
   const showNames = isGroup || customer;
   const firstName = String(name || "").split(" ")[0];
