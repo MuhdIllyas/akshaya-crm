@@ -30,22 +30,22 @@ const fetchStaffAnalytics = async (client, centreId, dates) => {
   const [staffRes, attendanceRes, staffPerfRes] = await Promise.all([
     client.query(`
       SELECT 
-        (SELECT COUNT(*) FROM staff WHERE centre_id = $1 AND status = 'Active') as total_staff,
-        (SELECT COUNT(DISTINCT a.staff_id) FROM attendance a JOIN staff s ON a.staff_id = s.id WHERE s.centre_id = $1 AND a.date = $2 AND a.status = 'present') as present_today
+        (SELECT COUNT(*) FROM staff WHERE ($1::int IS NULL OR centre_id = $1::int) AND status = 'Active') as total_staff,
+        (SELECT COUNT(DISTINCT a.staff_id) FROM attendance a JOIN staff s ON a.staff_id = s.id WHERE ($1::int IS NULL OR s.centre_id = $1::int) AND a.date = $2 AND a.status = 'present') as present_today
     `, [centreId, dates.today]),
     client.query(`
       SELECT TO_CHAR(a.date, 'Dy') as day, 
              COUNT(DISTINCT a.staff_id) FILTER (WHERE a.status = 'present') as present,
              COUNT(DISTINCT a.staff_id) FILTER (WHERE a.late_minutes > 0) as late
       FROM attendance a JOIN staff s ON a.staff_id = s.id 
-      WHERE s.centre_id = $1 AND a.date >= $2
+      WHERE ($1::int IS NULL OR s.centre_id = $1::int) AND a.date >= $2
       GROUP BY a.date ORDER BY a.date ASC
     `, [centreId, dates.sevenDaysAgo]),
     client.query(`
       SELECT s.id as staff_id, s.name as staff_name, COUNT(se.id) as service_count, COALESCE(SUM(se.service_charges), 0) as total_revenue
       FROM staff s 
       LEFT JOIN service_entries se ON s.id = se.staff_id AND se.created_at::date >= $2 AND se.created_at::date <= $3
-      WHERE s.centre_id = $1 AND s.role IN ('staff', 'supervisor')
+      WHERE ($1::int IS NULL OR s.centre_id = $1::int) AND s.role IN ('staff', 'supervisor')
         AND (${activeStaffSql('s')} OR se.id IS NOT NULL)
       GROUP BY s.id, s.name ORDER BY total_revenue DESC LIMIT 5
     `, [centreId, dates.periodFrom || dates.firstDayOfMonth, dates.periodTo || dates.today])
@@ -56,8 +56,8 @@ const fetchStaffAnalytics = async (client, centreId, dates) => {
 const fetchHRAnalytics = async (client, centreId, dates) => {
   const hrRes = await client.query(`
     SELECT 
-      (SELECT COUNT(*) FROM leaves l JOIN staff s ON l.staff_id = s.id WHERE s.centre_id = $1 AND l.status = 'pending') as pending_leaves,
-      (SELECT COUNT(*) FROM salaries sal JOIN staff s ON sal.staff_id = s.id WHERE s.centre_id = $1 AND sal.month = $2 AND sal.status = 'pending') as pending_salaries
+      (SELECT COUNT(*) FROM leaves l JOIN staff s ON l.staff_id = s.id WHERE ($1::int IS NULL OR s.centre_id = $1::int) AND l.status = 'pending') as pending_leaves,
+      (SELECT COUNT(*) FROM salaries sal JOIN staff s ON sal.staff_id = s.id WHERE ($1::int IS NULL OR s.centre_id = $1::int) AND sal.month = $2 AND sal.status = 'pending') as pending_salaries
   `, [centreId, dates.currentMonthStr]);
   return hrRes.rows[0];
 };
@@ -73,14 +73,14 @@ const fetchServiceAnalytics = async (client, centreId, dates) => {
       FROM service_tracking st 
       JOIN service_entries se ON st.service_entry_id = se.id 
       JOIN staff s ON se.staff_id = s.id 
-      WHERE s.centre_id = $1
+      WHERE ($1::int IS NULL OR s.centre_id = $1::int)
     `, [centreId]),
     // AOV correctly moved to operational analytics
     client.query(`
       SELECT COALESCE(AVG(se.total_charges), 0) as avg_order_value
       FROM service_entries se 
       JOIN staff s ON se.staff_id = s.id 
-      WHERE s.centre_id = $1 AND se.status = 'completed' AND se.created_at::date = $2
+      WHERE ($1::int IS NULL OR s.centre_id = $1::int) AND se.status = 'completed' AND se.created_at::date = $2
     `, [centreId, dates.today])
   ]);
   
@@ -100,14 +100,14 @@ const fetchFinancialAnalytics = async (client, centreId, dates) => {
         COALESCE(SUM(se.service_charges), 0) as gross_profit
       FROM service_entries se 
       JOIN staff s ON se.staff_id = s.id 
-      WHERE s.centre_id = $1 AND se.created_at::date >= $2 AND se.created_at::date <= $3
+      WHERE ($1::int IS NULL OR s.centre_id = $1::int) AND se.created_at::date >= $2 AND se.created_at::date <= $3
     `, [centreId, dates.fromDate, dates.toDate]),
     
     // ✅ 2. Updated to use date ranges (fromDate and toDate)
     client.query(`
       SELECT COALESCE(SUM(amount), 0) as operating_expenses
       FROM expenses 
-      WHERE centre_id = $1 AND expense_date >= $2 AND expense_date <= $3 
+      WHERE ($1::int IS NULL OR centre_id = $1::int) AND expense_date >= $2 AND expense_date <= $3 
       AND status IN ('approved', 'auto_approved') 
       AND (is_reversal IS NULL OR is_reversal = FALSE)
     `, [centreId, dates.fromDate, dates.toDate]),
@@ -121,7 +121,7 @@ const fetchFinancialAnalytics = async (client, centreId, dates) => {
         COALESCE(SUM(se.service_charges), 0) as gross_profit
       FROM service_entries se 
       JOIN staff s ON se.staff_id = s.id 
-      WHERE s.centre_id = $1 AND EXTRACT(YEAR FROM se.created_at) = $2 AND se.status = 'completed'
+      WHERE ($1::int IS NULL OR s.centre_id = $1::int) AND EXTRACT(YEAR FROM se.created_at) = $2 AND se.status = 'completed'
       GROUP BY month_num
     `, [centreId, dates.currentYear]),
     
@@ -131,7 +131,7 @@ const fetchFinancialAnalytics = async (client, centreId, dates) => {
         EXTRACT(MONTH FROM expense_date) as month_num,
         COALESCE(SUM(amount), 0) as operating_expenses
       FROM expenses 
-      WHERE centre_id = $1 AND EXTRACT(YEAR FROM expense_date) = $2 
+      WHERE ($1::int IS NULL OR centre_id = $1::int) AND EXTRACT(YEAR FROM expense_date) = $2 
       AND status IN ('approved', 'auto_approved') 
       AND (is_reversal IS NULL OR is_reversal = FALSE)
       GROUP BY month_num
@@ -145,7 +145,7 @@ const fetchFinancialAnalytics = async (client, centreId, dates) => {
         COALESCE(SUM(se.service_charges), 0) as gross_profit
       FROM service_entries se 
       JOIN staff s ON se.staff_id = s.id 
-      WHERE s.centre_id = $1 AND se.created_at::date >= $2 AND se.created_at::date <= $3 AND se.status = 'completed'
+      WHERE ($1::int IS NULL OR s.centre_id = $1::int) AND se.created_at::date >= $2 AND se.created_at::date <= $3 AND se.status = 'completed'
       GROUP BY date_label
     `, [centreId, dates.fromDate, dates.toDate]),
     
@@ -155,7 +155,7 @@ const fetchFinancialAnalytics = async (client, centreId, dates) => {
         TO_CHAR(expense_date, 'YYYY-MM-DD') as date_label,
         COALESCE(SUM(amount), 0) as operating_expenses
       FROM expenses 
-      WHERE centre_id = $1 AND expense_date >= $2 AND expense_date <= $3 
+      WHERE ($1::int IS NULL OR centre_id = $1::int) AND expense_date >= $2 AND expense_date <= $3 
       AND status IN ('approved', 'auto_approved') 
       AND (is_reversal IS NULL OR is_reversal = FALSE)
       GROUP BY date_label
@@ -182,7 +182,7 @@ const fetchFinancialAnalytics = async (client, centreId, dates) => {
       JOIN staff s ON s.id = se.staff_id
       JOIN services sv ON sv.id = se.category_id   -- same joins as Accounting,
       JOIN wallets w ON w.id = wt.wallet_id        -- so the totals always agree
-      WHERE s.centre_id = $1
+      WHERE ($1::int IS NULL OR s.centre_id = $1::int)
         AND wt.created_at >= $2::date
         AND wt.created_at < ($3::date + INTERVAL '1 day')
     `, [centreId, dates.fromDate, dates.toDate])
@@ -202,7 +202,7 @@ const fetchFinancialAnalytics = async (client, centreId, dates) => {
 const fetchWalletAnalytics = async (client, centreId) => {
   const walletRes = await client.query(`
     SELECT wallet_type, COALESCE(SUM(balance), 0) as total_balance 
-    FROM wallets WHERE centre_id = $1 GROUP BY wallet_type
+    FROM wallets WHERE ($1::int IS NULL OR centre_id = $1::int) GROUP BY wallet_type
   `, [centreId]);
   return walletRes.rows;
 };
@@ -211,7 +211,7 @@ const fetchCustomerAnalytics = async (client, centreId, dates) => {
   const reviewsRes = await client.query(`
     SELECT COUNT(*) as review_count, COALESCE(AVG(staff_rating), 0) as avg_rating
     FROM service_reviews sr JOIN staff s ON sr.staff_id = s.id
-    WHERE s.centre_id = $1 AND sr.is_submitted = true AND sr.submitted_at::date >= $2 AND sr.submitted_at::date <= $3
+    WHERE ($1::int IS NULL OR s.centre_id = $1::int) AND sr.is_submitted = true AND sr.submitted_at::date >= $2 AND sr.submitted_at::date <= $3
   `, [centreId, dates.periodFrom || dates.firstDayOfMonth, dates.periodTo || dates.today]);
   return reviewsRes.rows[0];
 };
@@ -230,17 +230,17 @@ const fetchActivityAnalytics = async (client, centreId, dates) => {
           WHERE status = 'received' AND (is_reversal IS NULL OR is_reversal = FALSE)
           GROUP BY service_entry_id
       ) p ON p.service_entry_id = se.id
-      WHERE s.centre_id = $1 AND se.status != 'completed'
+      WHERE ($1::int IS NULL OR s.centre_id = $1::int) AND se.status != 'completed'
     `, [centreId]),
     client.query(`
       SELECT wt.category, wt.amount, wt.type as "transactionType", w.name as "walletName", wt.created_at
       FROM wallet_transactions wt JOIN wallets w ON wt.wallet_id = w.id
-      WHERE w.centre_id = $1 AND (wt.is_reversal IS NULL OR wt.is_reversal = FALSE)
+      WHERE ($1::int IS NULL OR w.centre_id = $1::int) AND (wt.is_reversal IS NULL OR wt.is_reversal = FALSE)
       ORDER BY wt.created_at DESC LIMIT 10
     `, [centreId]),
     client.query(`
       SELECT actual_cash, cash_variance FROM daily_accounting_closure 
-      WHERE centre_id = $1 AND accounting_date = $2
+      WHERE ($1::int IS NULL OR centre_id = $1::int) AND accounting_date = $2
     `, [centreId, dates.yesterday])
   ]);
 
@@ -288,7 +288,7 @@ const fetchStaffTargets = async (client, centreId) => {
     JOIN staff st ON st.id = t.staff_id
     WHERE t.month = cal.month_start
       AND t.target_amount > 0
-      AND st.centre_id = $1
+      AND ($1::int IS NULL OR st.centre_id = $1::int)
     ORDER BY st.name
   `, [centreId]);
 
@@ -369,13 +369,13 @@ const fetchPeriodTotals = async (client, centreId, from, to) => {
         COALESCE(AVG(se.total_charges), 0)   AS avg_order
       FROM service_entries se
       JOIN staff s ON se.staff_id = s.id
-      WHERE s.centre_id = $1 AND se.status = 'completed'
+      WHERE ($1::int IS NULL OR s.centre_id = $1::int) AND se.status = 'completed'
         AND se.created_at::date >= $2 AND se.created_at::date <= $3
     `, [centreId, from, to]),
     client.query(`
       SELECT COALESCE(SUM(amount), 0) AS expenses
       FROM expenses
-      WHERE centre_id = $1
+      WHERE ($1::int IS NULL OR centre_id = $1::int)
         AND status IN ('approved', 'auto_approved')
         AND (is_reversal IS NULL OR is_reversal = FALSE)
         AND expense_date >= $2 AND expense_date <= $3
@@ -404,14 +404,14 @@ const fetchPeriodSeries = async (client, centreId, period) => {
              COALESCE(SUM(se.service_charges), 0) AS service_charges
       FROM service_entries se
       JOIN staff s ON se.staff_id = s.id
-      WHERE s.centre_id = $1 AND se.status = 'completed'
+      WHERE ($1::int IS NULL OR s.centre_id = $1::int) AND se.status = 'completed'
         AND se.created_at::date >= $2 AND se.created_at::date <= $3
       GROUP BY label
     `, [centreId, period.from, period.to]),
     client.query(`
       SELECT TO_CHAR(expense_date, '${fmt}') AS label, COALESCE(SUM(amount), 0) AS expenses
       FROM expenses
-      WHERE centre_id = $1
+      WHERE ($1::int IS NULL OR centre_id = $1::int)
         AND status IN ('approved', 'auto_approved')
         AND (is_reversal IS NULL OR is_reversal = FALSE)
         AND expense_date >= $2 AND expense_date <= $3
@@ -463,7 +463,7 @@ const fetchServiceRevenueAnalytics = async (client, centreId, dates) => {
       LEFT JOIN services srv ON se.category_id = srv.id 
       -- 👇 Join the subcategories table (using subcategory_id from entries)
       LEFT JOIN subcategories sub ON se.subcategory_id = sub.id 
-      WHERE s.centre_id = $1 
+      WHERE ($1::int IS NULL OR s.centre_id = $1::int) 
         AND se.created_at::date >= $2 
         AND se.created_at::date <= $3 
         AND se.status = 'completed'
@@ -501,7 +501,7 @@ const fetchServiceProfitAnalytics = async (client, centreId, dates) => {
       JOIN staff s ON se.staff_id = s.id 
       LEFT JOIN services srv ON se.category_id = srv.id 
       LEFT JOIN subcategories sub ON se.subcategory_id = sub.id 
-      WHERE s.centre_id = $1 
+      WHERE ($1::int IS NULL OR s.centre_id = $1::int) 
         AND se.created_at::date >= $2 
         AND se.created_at::date <= $3 
         AND se.status = 'completed'
@@ -542,7 +542,7 @@ const fetchPendingServicesAnalytics = async (client, centreId, dates) => {
       JOIN staff st ON se.staff_id = st.id
       LEFT JOIN services srv ON se.category_id = srv.id
       LEFT JOIN subcategories sub ON se.subcategory_id = sub.id
-      WHERE st.centre_id = $1 
+      WHERE ($1::int IS NULL OR st.centre_id = $1::int) 
         -- 👇 CRITICAL FIX: Exclude ALL terminal statuses so finished bills drop off the list!
         AND LOWER(strak.status) NOT IN ('completed', 'paid', 'delivered')
         AND se.created_at::date >= $2 
@@ -581,7 +581,7 @@ const fetchExpenseAnalytics = async (client, centreId, dates) => {
         COUNT(id) as total_transactions,
         COALESCE(SUM(amount), 0) as total_amount
       FROM expenses 
-      WHERE centre_id = $1 
+      WHERE ($1::int IS NULL OR centre_id = $1::int) 
         AND expense_date >= $2 
         AND expense_date <= $3 
         AND status IN ('approved', 'auto_approved') 
@@ -610,7 +610,7 @@ const fetchExpenseByWalletAnalytics = async (client, centreId, dates) => {
         COALESCE(SUM(e.amount), 0) as total_amount
       FROM expenses e
       LEFT JOIN wallets w ON e.wallet_id = w.id
-      WHERE e.centre_id = $1 
+      WHERE ($1::int IS NULL OR e.centre_id = $1::int) 
         AND e.expense_date >= $2 
         AND e.expense_date <= $3 
         AND e.status IN ('approved', 'auto_approved') 
@@ -659,7 +659,7 @@ const fetchWalletSummaryAnalytics = async (client, centreId, dates) => {
         ON d_first.wallet_id = p.wallet_id AND d_first.date = p.first_date
       JOIN wallet_daily_balances d_last 
         ON d_last.wallet_id = p.wallet_id AND d_last.date = p.last_date
-      WHERE w.centre_id = $1
+      WHERE ($1::int IS NULL OR w.centre_id = $1::int)
       ORDER BY w.name ASC
     `, [centreId, dates.fromDate, dates.toDate]);
     
@@ -688,7 +688,7 @@ const fetchCashFlowAnalytics = async (client, centreId, dates) => {
       FROM wallet_daily_balances d
       JOIN wallets w ON w.id = d.wallet_id
       WHERE d.date >= $2 AND d.date <= $3
-        AND w.centre_id = $1
+        AND ($1::int IS NULL OR w.centre_id = $1::int)
       GROUP BY d.date
       ORDER BY d.date ASC
     `, [centreId, dates.fromDate, dates.toDate]);
@@ -719,7 +719,7 @@ const fetchLedgerAnalytics = async (client, centreId, dates) => {
         wt.is_reversal -- 👈 We fetch this so the UI knows it's a correction!
       FROM wallet_transactions wt
       JOIN wallets w ON wt.wallet_id = w.id
-      WHERE w.centre_id = $1
+      WHERE ($1::int IS NULL OR w.centre_id = $1::int)
         AND wt.created_at::date >= $2 
         AND wt.created_at::date <= $3
         -- ❌ REMOVED the filter so Reversals can offset original mistakes!
@@ -767,7 +767,7 @@ const fetchPendingCollectionsAnalytics = async (client, centreId, dates) => {
         WHERE status = 'received' AND (is_reversal IS NULL OR is_reversal = FALSE)
         GROUP BY service_entry_id
       ) p ON p.service_entry_id = se.id
-      WHERE s.centre_id = $1 
+      WHERE ($1::int IS NULL OR s.centre_id = $1::int) 
         AND se.created_at::date >= $2 
         AND se.created_at::date <= $3
         -- 👇 Only show entries where they still owe money
@@ -808,7 +808,7 @@ const fetchDetailedAttendanceAnalytics = async (client, centreId, dates) => {
         SUM(COALESCE(a.hours, 0)) as total_hours 
       FROM attendance a
       JOIN staff s ON a.staff_id = s.id
-      WHERE s.centre_id = $1
+      WHERE ($1::int IS NULL OR s.centre_id = $1::int)
         AND a.date::date >= $2 
         AND a.date::date <= $3
       GROUP BY a.date, s.id, s.name, s.role 
@@ -850,7 +850,7 @@ const fetchPerformanceAnalytics = async (client, centreId, dates) => {
         AND se.created_at::date >= $2 
         AND se.created_at::date <= $3
         AND se.status = 'completed'
-      WHERE s.centre_id = $1 
+      WHERE ($1::int IS NULL OR s.centre_id = $1::int) 
         -- 👇 Include Active staff OR anyone who happened to complete a service
         AND (s.status = 'Active' OR se.id IS NOT NULL)
       GROUP BY s.id, s.name, s.role
@@ -897,7 +897,7 @@ const fetchSalaryAnalytics = async (client, centreId, dates) => {
       FROM salary_records sr
       JOIN salary_runs r ON sr.salary_run_id = r.id
       JOIN staff st ON sr.staff_id = st.id
-      WHERE r.centre_id = $1 
+      WHERE ($1::int IS NULL OR r.centre_id = $1::int) 
         AND TO_CHAR(r.payroll_month, 'YYYY-MM') >= TO_CHAR($2::date, 'YYYY-MM')
         AND TO_CHAR(r.payroll_month, 'YYYY-MM') <= TO_CHAR($3::date, 'YYYY-MM')
         -- Only show data from runs that are finalized or at least generated
@@ -1051,7 +1051,7 @@ const fetchReviewAnalytics = async (client, centreId, dates) => {
       LEFT JOIN services srv ON se.category_id = srv.id
       LEFT JOIN subcategories sub ON se.subcategory_id = sub.id
       LEFT JOIN services direct_srv ON sr.service_id = direct_srv.id
-      WHERE sr.centre_id = $1 
+      WHERE ($1::int IS NULL OR sr.centre_id = $1::int) 
         AND sr.is_submitted = true
         AND sr.submitted_at::date >= $2 
         AND sr.submitted_at::date <= $3
@@ -1089,7 +1089,7 @@ const fetchLeaveAnalytics = async (client, centreId, dates) => {
         l.status
       FROM leaves l
       JOIN staff s ON l.staff_id = s.id
-      WHERE s.centre_id = $1
+      WHERE ($1::int IS NULL OR s.centre_id = $1::int)
         -- 👇 Overlap Logic: Leave starts before Period Ends, AND ends after Period Starts
         AND l.from_date <= $3::date 
         AND l.to_date >= $2::date
@@ -1141,7 +1141,7 @@ const fetchCompletedServicesAnalytics = async (client, centreId, dates) => {
       JOIN staff st ON se.staff_id = st.id
       LEFT JOIN services srv ON se.category_id = srv.id
       LEFT JOIN subcategories sub ON se.subcategory_id = sub.id
-      WHERE st.centre_id = $1 
+      WHERE ($1::int IS NULL OR st.centre_id = $1::int) 
         -- 👇 Look ONLY for terminal operational statuses!
         AND LOWER(strak.status) IN ('completed', 'paid', 'delivered')
         AND se.created_at::date >= $2 
@@ -1200,7 +1200,7 @@ const fetchStaffWiseServicesAnalytics = async (client, centreId, dates, selected
       JOIN staff st ON se.staff_id = st.id
       LEFT JOIN services srv ON se.category_id = srv.id
       LEFT JOIN subcategories sub ON se.subcategory_id = sub.id
-      WHERE st.centre_id = $1 
+      WHERE ($1::int IS NULL OR st.centre_id = $1::int) 
         AND se.created_at::date >= $2 
         AND se.created_at::date <= $3
         AND se.status = 'completed'
@@ -1245,7 +1245,7 @@ const fetchServiceTimeAnalytics = async (client, centreId, dates) => {
       JOIN staff st ON se.staff_id = st.id
       LEFT JOIN services srv ON se.category_id = srv.id
       LEFT JOIN subcategories sub ON se.subcategory_id = sub.id
-      WHERE st.centre_id = $1 
+      WHERE ($1::int IS NULL OR st.centre_id = $1::int) 
         -- Only calculate time for services that actually finished!
         AND LOWER(strak.status) IN ('completed', 'paid', 'delivered')
         AND se.created_at::date >= $2 
@@ -1285,13 +1285,13 @@ const fetchCustomerSummaryAnalytics = async (client, centreId, dates) => {
             SELECT 1 FROM service_entries se2 
             JOIN staff st2 ON se2.staff_id = st2.id
             WHERE se2.phone = se.phone 
-              AND st2.centre_id = $1 
+              AND ($1::int IS NULL OR st2.centre_id = $1::int) 
               AND se2.created_at::date < $2
           ) as is_returning
           
         FROM service_entries se
         JOIN staff st ON se.staff_id = st.id
-        WHERE st.centre_id = $1 
+        WHERE ($1::int IS NULL OR st.centre_id = $1::int) 
           AND se.created_at::date >= $2 
           AND se.created_at::date <= $3
           AND se.phone IS NOT NULL AND se.phone != '' -- We need a phone to identify them
@@ -1335,7 +1335,7 @@ const fetchNewCustomersAnalytics = async (client, centreId, dates) => {
         FROM service_entries se
         JOIN staff st ON se.staff_id = st.id
         WHERE se.phone IS NOT NULL AND TRIM(se.phone) != ''
-          AND st.centre_id = $1
+          AND ($1::int IS NULL OR st.centre_id = $1::int)
           AND se.created_at::date <= $3
         GROUP BY RIGHT(REGEXP_REPLACE(se.phone, '[^0-9]', '', 'g'), 10)
       )
@@ -1390,7 +1390,7 @@ const fetchCustomerActivityAnalytics = async (client, centreId, dates) => {
       LEFT JOIN subcategories sub ON se.subcategory_id = sub.id
       -- 👇 Map to the customers table to check if they have a portal account
       LEFT JOIN customers c ON RIGHT(REGEXP_REPLACE(c.primary_phone, '[^0-9]', '', 'g'), 10) = RIGHT(REGEXP_REPLACE(se.phone, '[^0-9]', '', 'g'), 10)
-      WHERE st.centre_id = $1 
+      WHERE ($1::int IS NULL OR st.centre_id = $1::int) 
         AND se.created_at::date >= $2 
         AND se.created_at::date <= $3
       ORDER BY se.created_at DESC
@@ -1444,7 +1444,7 @@ const fetchCustomerFeedbackAnalytics = async (client, centreId, dates) => {
       LEFT JOIN services srv ON se.category_id = srv.id
       LEFT JOIN subcategories sub ON se.subcategory_id = sub.id
       LEFT JOIN services direct_srv ON sr.service_id = direct_srv.id
-      WHERE sr.centre_id = $1 
+      WHERE ($1::int IS NULL OR sr.centre_id = $1::int) 
         AND sr.is_submitted = true
         AND sr.submitted_at::date >= $2 
         AND sr.submitted_at::date <= $3
@@ -1479,7 +1479,7 @@ const fetchTeamFinancialAnalytics = async (client, centreId, dates) => {
         FROM teams t
         JOIN team_members tm ON t.id = tm.team_id
         JOIN service_entries se ON tm.staff_id = se.staff_id
-        WHERE t.centre_id = $1
+        WHERE ($1::int IS NULL OR t.centre_id = $1::int)
           AND tm.is_active = true
           AND se.created_at::date >= $2
           AND se.created_at::date <= $3
@@ -1491,7 +1491,7 @@ const fetchTeamFinancialAnalytics = async (client, centreId, dates) => {
           team_id,
           COALESCE(SUM(amount), 0) AS total_expenses
         FROM expenses
-        WHERE centre_id = $1
+        WHERE ($1::int IS NULL OR centre_id = $1::int)
           -- 👇 THE FIX: Using your exact schema column 'expense_date'
           AND expense_date >= $2
           AND expense_date <= $3
@@ -1511,7 +1511,7 @@ const fetchTeamFinancialAnalytics = async (client, centreId, dates) => {
       FROM teams t
       LEFT JOIN team_service_stats tss ON t.id = tss.team_id
       LEFT JOIN team_expense_stats tes ON t.id = tes.team_id
-      WHERE t.centre_id = $1
+      WHERE ($1::int IS NULL OR t.centre_id = $1::int)
         AND (tss.total_services > 0 OR tes.total_expenses > 0)
       ORDER BY net_team_profit DESC
     `, [centreId, dates.fromDate, dates.toDate]);
@@ -1551,7 +1551,7 @@ const fetchTeamPerformanceAnalytics = async (client, centreId, dates) => {
         JOIN team_members tm ON t.id = tm.team_id
         JOIN service_entries se ON tm.staff_id = se.staff_id
         JOIN service_tracking strak ON se.id = strak.service_entry_id
-        WHERE t.centre_id = $1
+        WHERE ($1::int IS NULL OR t.centre_id = $1::int)
           AND se.created_at::date >= $2
           AND se.created_at::date <= $3
           AND LOWER(strak.status) IN ('completed', 'paid', 'delivered')
@@ -1565,7 +1565,7 @@ const fetchTeamPerformanceAnalytics = async (client, centreId, dates) => {
         FROM teams t
         JOIN team_members tm ON t.id = tm.team_id
         JOIN service_reviews sr ON tm.staff_id = sr.staff_id
-        WHERE t.centre_id = $1
+        WHERE ($1::int IS NULL OR t.centre_id = $1::int)
           AND sr.submitted_at::date >= $2
           AND sr.submitted_at::date <= $3
         GROUP BY t.id
@@ -1581,7 +1581,7 @@ const fetchTeamPerformanceAnalytics = async (client, centreId, dates) => {
       LEFT JOIN team_capacity tc ON t.id = tc.team_id
       LEFT JOIN team_services ts ON t.id = ts.team_id
       LEFT JOIN team_ratings tr ON t.id = tr.team_id
-      WHERE t.centre_id = $1
+      WHERE ($1::int IS NULL OR t.centre_id = $1::int)
         -- Only show teams that exist and have members or activity
         AND (tc.active_members > 0 OR ts.total_services > 0)
       ORDER BY ts.total_services DESC
@@ -1619,7 +1619,7 @@ const fetchTeamContributionAnalytics = async (client, centreId, dates) => {
         AND se.created_at::date >= $2 
         AND se.created_at::date <= $3 
         AND se.status = 'completed'
-      WHERE t.centre_id = $1
+      WHERE ($1::int IS NULL OR t.centre_id = $1::int)
         AND tm.is_active = true
       GROUP BY t.id, t.name, st.id, st.name, st.role
       -- Sort alphabetically by team, then rank staff by how much profit they made!
@@ -1920,7 +1920,7 @@ const fetchSalaryAdvanceAnalytics = async (client, centreId, dates) => {
         e.status
       FROM expenses e
       JOIN staff st ON e.staff_id = st.id
-      WHERE e.centre_id = $1 
+      WHERE ($1::int IS NULL OR e.centre_id = $1::int) 
         AND (e.category_id = 2 OR e.category = 'Salary Advance')
         AND e.expense_date >= $2 
         AND e.expense_date <= $3
@@ -1962,7 +1962,7 @@ const fetchRepeatCustomersAnalytics = async (client, centreId, dates) => {
         FROM service_entries se
         JOIN staff st ON se.staff_id = st.id
         WHERE se.phone IS NOT NULL AND TRIM(se.phone) != ''
-          AND st.centre_id = $1
+          AND ($1::int IS NULL OR st.centre_id = $1::int)
           AND se.created_at::date <= $3
       ),
       -- Step 2: Find anyone who visited during the selected date range
