@@ -1242,7 +1242,7 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
 
           {/* ===== ANNOUNCEMENT ===== */}
           <p className="-mt-4 rounded-2xl bg-stone-100 px-5 py-3 text-sm text-stone-700">
-            ✨ New: your Supervisor can now fix wrong charges and payments for you. 🐛 More bug fixes for smoother work. Stay sharp, team! ⚡
+            🏅 New in Performance: weekly &amp; monthly reports with badges. See where you rank and what to win next! 🎨 Pick your own colour theme in My Profile. 💬 Messenger now has team-only notes, a Done button and drag-and-drop files. Keep shining, team! 🚀
           </p>
 
           {/* ===== BIRTHDAY: MY OWN ===== */}
