@@ -13,7 +13,7 @@ const ROWS = [
 export default function AlertSettingsCard() {
   const s = useAlertSettings();
   return (
-    <div className="mt-6 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-md">
+    <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-md">
       <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4">
         <h2 className="flex items-center gap-2 text-lg font-semibold text-gray-800">
           <FiBell /> Alerts

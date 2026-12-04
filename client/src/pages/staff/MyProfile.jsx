@@ -2,7 +2,7 @@
 import { useState, useEffect, useRef } from "react";
 import axios from "axios";
 import { toast } from "react-toastify";
-import { FiUser, FiMail, FiPhone, FiCalendar, FiBriefcase, FiLock, FiEdit2, FiSave, FiX, FiPlus } from "react-icons/fi";
+import { FiUser, FiMail, FiPhone, FiPhoneCall, FiUsers, FiCalendar, FiBriefcase, FiLock, FiEdit2, FiSave, FiX, FiPlus } from "react-icons/fi";
 import ChangePasswordModal from "../../components/ChangePasswordModal"; // we'll create this
 import AlertSettingsCard from "../../components/AlertSettingsCard";
 import ColourThemeCard from "../../components/ColourThemeCard";
@@ -175,7 +175,7 @@ const MyProfile = () => {
   }
 
   return (
-    <div className="max-w-4xl mx-auto p-6">
+    <div className="p-6">
       {/* Header */}
       <div className="flex justify-between items-center mb-6">
         <h1 className="text-2xl font-bold text-gray-800">My Profile</h1>
@@ -212,10 +212,11 @@ const MyProfile = () => {
         </div>
       </div>
 
+      <div className="flex flex-col gap-6 xl:flex-row xl:items-start">
       {/* Profile Card */}
-      <div className="bg-white rounded-2xl shadow-md border border-gray-200 overflow-hidden">
+      <div className="min-w-0 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-md xl:flex-[2]">
         {/* Photo and Basic Info */}
-        <div className="p-6 bg-gradient-to-r from-blue-50 to-white border-b">
+        <div className="p-6 bg-navy-50 border-b">
           <div className="flex flex-col md:flex-row items-center gap-6">
             <div className="relative">
               {photoPreview ? (
@@ -230,7 +231,7 @@ const MyProfile = () => {
                   <button
                     type="button"
                     onClick={triggerFileInput}
-                    className="absolute bottom-0 right-0 bg-blue-600 text-white rounded-full p-2 shadow-md"
+                    className="absolute bottom-0 right-0 bg-navy-700 text-white rounded-full p-2 shadow-md"
                   >
                     <FiPlus />
                   </button>
@@ -258,7 +259,7 @@ const MyProfile = () => {
               )}
               <p className="text-gray-600">@{profile.username}</p>
               <div className="mt-2 flex flex-wrap gap-2 justify-center md:justify-start">
-                <span className="px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-sm">{profile.role}</span>
+                <span className="px-3 py-1 bg-white text-navy-700 border border-gray-200 rounded-full text-sm font-semibold capitalize">{profile.role}</span>
                 <span className={`px-3 py-1 rounded-full text-sm ${
                   profile.status === "Active" ? "bg-green-100 text-green-800" : "bg-yellow-100 text-yellow-800"
                 }`}>
@@ -270,13 +271,12 @@ const MyProfile = () => {
         </div>
 
         {/* Details Grid */}
-        <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="space-y-4">
+        <div className="p-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
             <div className="flex items-start gap-3">
               <FiMail className="text-gray-400 mt-1" />
               <div>
                 <p className="text-sm text-gray-500">Email</p>
-                <p className="font-medium">{profile.email}</p>
+                <p className="font-medium break-all">{profile.email}</p>
               </div>
             </div>
             <div className="flex items-start gap-3">
@@ -303,8 +303,6 @@ const MyProfile = () => {
                 <p className="font-medium">{profile.department || "Not assigned"}</p>
               </div>
             </div>
-          </div>
-          <div className="space-y-4">
             <div className="flex items-start gap-3">
               <FiCalendar className="text-gray-400 mt-1" />
               <div>
@@ -313,7 +311,7 @@ const MyProfile = () => {
               </div>
             </div>
             <div className="flex items-start gap-3">
-              <div className="w-5 h-5 flex items-center justify-center text-gray-400">📞</div>
+              <FiPhoneCall className="text-gray-400 mt-1" />
               <div>
                 <p className="text-sm text-gray-500">Emergency Contact</p>
                 {isEditing ? (
@@ -331,7 +329,7 @@ const MyProfile = () => {
               </div>
             </div>
             <div className="flex items-start gap-3">
-              <div className="w-5 h-5 flex items-center justify-center text-gray-400">👤</div>
+              <FiUsers className="text-gray-400 mt-1" />
               <div>
                 <p className="text-sm text-gray-500">Emergency Relationship</p>
                 {isEditing ? (
@@ -348,13 +346,12 @@ const MyProfile = () => {
                 )}
               </div>
             </div>
-          </div>
         </div>
 
         {/* Read-only fields (cannot be edited by staff) */}
         <div className="p-6 bg-gray-50 border-t">
           <h3 className="font-semibold text-gray-700 mb-3">System Information</h3>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 text-sm">
             <div>
               <p className="text-gray-500">Employee ID</p>
               <p>{profile.employeeId || "N/A"}</p>
@@ -375,9 +372,11 @@ const MyProfile = () => {
         </div>
       </div>
 
-      <ColourThemeCard />
-
-      <AlertSettingsCard />
+      <div className="flex min-w-0 flex-col gap-6 xl:flex-1 xl:min-w-[340px]">
+        <ColourThemeCard />
+        <AlertSettingsCard />
+      </div>
+      </div>
 
       {/* Change Password Modal */}
       {showPasswordModal && (
