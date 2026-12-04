@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import DocumentTypes from "./DocumentTypes";
 import {
   FiPlus, FiSearch, FiX, FiEdit2, FiTrash2, FiChevronDown, FiExternalLink, FiFileText,
   FiClock, FiCreditCard, FiZap, FiGitBranch, FiLayers, FiCheckCircle, FiLoader, FiAlertCircle,
@@ -174,6 +175,8 @@ const ServiceManagementSuperAdmin = () => {
   const [newServiceRequiresWallet, setNewServiceRequiresWallet] = useState(false);
   const [newServiceRequiresWorkflow, setNewServiceRequiresWorkflow] = useState(true);
   const [newServiceExpiryRule, setNewServiceExpiryRule] = useState({ type: "none" });
+  const [searchParams, setSearchParams] = useSearchParams();
+  const section = searchParams.get("tab") === "documents" ? "documents" : "services";
 
   // edit service
   const [editServiceDocuments, setEditServiceDocuments] = useState([]);
@@ -475,6 +478,46 @@ const ServiceManagementSuperAdmin = () => {
 
   const showList = !loading && !loadError;
 
+  // Document types live here as a second tab (?tab=documents), next to the services that ask for them
+  const sectionTabs = (
+    <div className="flex gap-1 border-b border-slate-200" role="tablist" aria-label="Service Management sections">
+      {[
+        { key: "services", label: "Services", icon: FiLayers },
+        { key: "documents", label: "Document types", icon: FiFileText },
+      ].map(({ key, label, icon: Icon }) => (
+        <button
+          key={key}
+          type="button"
+          role="tab"
+          aria-selected={section === key}
+          onClick={() => setSearchParams(key === "services" ? {} : { tab: key }, { replace: true })}
+          className={`-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium ${
+            section === key
+              ? "border-navy-700 text-navy-800"
+              : "border-transparent text-slate-500 hover:text-slate-800"
+          }`}
+        >
+          <Icon className="h-4 w-4" /> {label}
+        </button>
+      ))}
+    </div>
+  );
+
+  if (section === "documents") {
+    return (
+      <div className="min-h-screen bg-slate-50 p-4 sm:p-6">
+        <div className="w-full space-y-5">
+          <div className="flex items-center gap-2">
+            <h1 className="text-xl font-semibold text-slate-900">Service Management</h1>
+            <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-navy-700">Superadmin</span>
+          </div>
+          {sectionTabs}
+          <DocumentTypes embedded />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-slate-50 p-4 sm:p-6">
       <div className="w-full space-y-5">
@@ -500,6 +543,8 @@ const ServiceManagementSuperAdmin = () => {
           </button>
           </div>
         </div>
+
+        {sectionTabs}
 
         {/* KPI tiles */}
         {showList && (
