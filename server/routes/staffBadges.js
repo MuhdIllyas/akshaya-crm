@@ -3,7 +3,7 @@
 //   GET /api/staffbadges/catalogue          every badge (name, kind, rule)
 //   GET /api/staffbadges/report             one person's report for a finished week / month
 //   GET /api/staffbadges/names              latest crowns per staff, for badges beside names
-//   GET /api/staffbadges/staff/:id          one person's recent badges (staff card)
+//   GET /api/staffbadges/staff/:id          one person's latest week's and month's badges (staff card)
 //   GET /api/staffbadges/collection         how often one person earned each badge
 
 import express from 'express';
@@ -259,16 +259,30 @@ router.get('/staff/:id', async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Bad staff id' });
   try {
-    const [recent, totals] = await Promise.all([
+    // Every badge from the person's latest month and latest week with badges
+    // (a week starting 23 Nov must not push November's monthly crowns out).
+    const [latest, totals] = await Promise.all([
       pool.query(`
-        SELECT badge_key AS key, kind, period_type, period_start::text AS period_start, detail
-          FROM staff_badge_awards WHERE staff_id = $1
-         ORDER BY period_start DESC, CASE kind WHEN 'crown' THEN 0 ELSE 1 END, id
-         LIMIT 6`, [id]),
+        WITH last AS (
+          SELECT period_type, MAX(period_start) AS period_start
+            FROM staff_badge_awards WHERE staff_id = $1 GROUP BY period_type
+        )
+        SELECT a.badge_key AS key, a.kind, a.period_type, a.period_start::text AS period_start, a.detail
+          FROM staff_badge_awards a
+          JOIN last l ON l.period_type = a.period_type AND l.period_start = a.period_start
+         WHERE a.staff_id = $1
+         ORDER BY CASE a.period_type WHEN 'month' THEN 0 ELSE 1 END,
+                  CASE a.kind WHEN 'crown' THEN 0 ELSE 1 END, a.id`, [id]),
       pool.query(`SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE kind = 'crown')::int AS crowns
                     FROM staff_badge_awards WHERE staff_id = $1`, [id]),
     ]);
-    res.json({ recent: recent.rows.map(({ period_type: periodType, period_start: periodStart, ...r }) => ({ ...r, periodType, periodStart })), ...totals.rows[0] });
+    const groups = [];
+    for (const r of latest.rows) {
+      let g = groups.find((x) => x.periodType === r.period_type);
+      if (!g) { g = { periodType: r.period_type, periodStart: r.period_start, badges: [] }; groups.push(g); }
+      g.badges.push({ key: r.key, kind: r.kind, detail: r.detail });
+    }
+    res.json({ groups, ...totals.rows[0] });
   } catch (err) {
     console.error('[staffbadges] staff badges failed:', err);
     res.status(500).json({ error: 'Failed to load badges' });

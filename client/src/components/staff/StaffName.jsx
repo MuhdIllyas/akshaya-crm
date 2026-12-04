@@ -169,7 +169,7 @@ const StaffCard = ({ anchor, id, name, online, isSelf, context, profilePath, onC
 
   useEffect(() => {
     let alive = true;
-    fetchStaffBadges(id).then((r) => alive && setEarned(r)).catch(() => alive && setEarned({ recent: [], total: 0 }));
+    fetchStaffBadges(id).then((r) => alive && setEarned(r)).catch(() => alive && setEarned({ groups: [], total: 0 }));
     return () => { alive = false; };
   }, [id]);
 
@@ -224,12 +224,14 @@ const StaffCard = ({ anchor, id, name, online, isSelf, context, profilePath, onC
     onClose();
   };
 
-  const recent = (earned?.recent || []).slice(0, 4);
+  // Latest month first, then latest week; each with every badge from it.
+  const groups = earned?.groups || [];
+  const shownCount = groups.reduce((n, g) => n + g.badges.length, 0);
   const badgeName = (key) => catalogue?.get(key)?.name || key;
-  const latestCrown = recent.find((b) => b.kind === "crown");
   const congratulate = () => {
-    const b = latestCrown || recent[0];
-    const when = b.periodType === "month" ? `for ${periodShort("month", b.periodStart)}` : "last week";
+    const all = groups.flatMap((g) => g.badges.map((b) => ({ ...b, periodType: g.periodType, periodStart: g.periodStart })));
+    const b = all.find((x) => x.kind === "crown") || all[0];
+    const when = b.periodType === "month" ? `for ${periodShort("month", b.periodStart)}` : `for the ${periodShort("week", b.periodStart)}`;
     openStaffChat({ id, name, photo }, { draft: `Congratulations on ${badgeName(b.key)} ${when}! Well done.` });
     onClose();
   };
@@ -257,25 +259,28 @@ const StaffCard = ({ anchor, id, name, online, isSelf, context, profilePath, onC
         </button>
       </div>
 
-      {recent.length > 0 && (
+      {groups.length > 0 && (
         <div className="mt-3 border-t border-slate-100 pt-2.5">
-          <div className="mb-1.5 flex items-baseline justify-between text-xs">
-            <span className="font-semibold text-slate-700">Earned recently</span>
-            {earned.total > recent.length && <span className="text-slate-400">{earned.total} badges in all</span>}
+          <div className="mb-1 flex items-baseline justify-between text-xs">
+            <span className="font-semibold text-slate-700">Latest badges</span>
+            {earned.total > shownCount && <span className="text-slate-400">{earned.total} in all</span>}
           </div>
-          <ul className="space-y-1.5">
-            {recent.map((b) => (
-              <li key={`${b.periodType}-${b.periodStart}-${b.key}`} className="flex items-center gap-2.5">
-                <BadgeIcon badgeKey={b.key} kind={b.kind} periodType={b.periodType} size="sm" decorative />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-xs font-semibold text-slate-800">{badgeName(b.key)}</span>
-                  <span className="block truncate text-[11px] text-slate-500">
-                    {b.kind === "crown" ? (b.periodType === "month" ? "Monthly crown" : "Crown") : "Milestone"} · {periodShort(b.periodType, b.periodStart)}
-                  </span>
-                </span>
-              </li>
-            ))}
-          </ul>
+          {groups.map((g) => (
+            <div key={g.periodType} className="mt-1.5">
+              <p className="text-[11px] text-slate-500">
+                {g.periodType === "month" ? periodShort("month", g.periodStart) : cap(periodShort("week", g.periodStart))}
+                {" · "}{g.badges.length} badge{g.badges.length === 1 ? "" : "s"}
+              </p>
+              <ul className="mt-1 flex flex-wrap gap-1.5" aria-label={`Badges, ${periodShort(g.periodType, g.periodStart)}`}>
+                {g.badges.map((b) => (
+                  <li key={b.key}>
+                    <BadgeIcon badgeKey={b.key} kind={b.kind} periodType={g.periodType} size="sm"
+                      name={`${badgeName(b.key)}: ${b.detail}`} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
         </div>
       )}
 
@@ -292,7 +297,7 @@ const StaffCard = ({ anchor, id, name, online, isSelf, context, profilePath, onC
               >
                 <FiMessageCircle className="h-4 w-4" /> Message
               </button>
-              {recent.length > 0 && (
+              {shownCount > 0 && (
                 <button
                   type="button"
                   onClick={congratulate}
