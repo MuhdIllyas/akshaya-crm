@@ -65,8 +65,10 @@ export default function YearRecapSettings() {
     setPreviewing(true);
     try {
       const data = await previewRecap(staffId);
-      // show what is typed now, even before saving
-      setShown({ ...data, message: { text: text.trim() || data.message?.text, signature: signature.trim() } });
+      // Show what is typed now, even before saving — unless (superadmin) that person's
+      // centre has its own message, which is what they will really see.
+      const ownCentreMessage = isSuper && data.message?.source === 'centre';
+      setShown(ownCentreMessage ? data : { ...data, message: { text: text.trim() || data.message?.text, signature: signature.trim() } });
     } catch (err) {
       toast.error(err?.response?.data?.error || 'Could not build the preview');
     } finally {
