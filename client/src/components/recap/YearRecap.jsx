@@ -15,7 +15,7 @@ const firstName = (name) => String(name || '').trim().split(/\s+/)[0] || 'there'
 const plural = (n, one, many = `${one}s`) => `${n0(n)} ${Number(n) === 1 ? one : many}`;
 
 const CSS = `
-.yr-root{position:fixed;inset:0;z-index:1000;background:#0b1b3a;color:#f4f6fb;font-family:Inter,system-ui,-apple-system,'Segoe UI',sans-serif;display:flex;flex-direction:column;overflow:hidden}
+.yr-root{position:fixed;inset:0;z-index:2147483000;background:#0b1b3a;color:#f4f6fb;font-family:Inter,system-ui,-apple-system,'Segoe UI',sans-serif;display:flex;flex-direction:column;overflow:hidden}
 .yr-root *{box-sizing:border-box}
 .yr-glow{position:absolute;inset:-20%;background:radial-gradient(circle at 80% 15%,rgba(245,181,68,.16),transparent 45%),radial-gradient(circle at 10% 90%,rgba(63,90,145,.45),transparent 50%);pointer-events:none}
 .yr-top{position:relative;z-index:2;padding:16px clamp(16px,3vw,32px) 0}
@@ -72,14 +72,14 @@ const CSS = `
 .yr-switch span.on{background:#f5b544;color:#0b1b3a}
 .yr-cta{min-height:52px;padding:0 28px;border-radius:26px;border:0;background:#f5b544;color:#0b1b3a;font:700 18px Inter,system-ui,sans-serif;cursor:pointer}
 .yr-cta:hover{background:#ffd27a}
-.yr-preview{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);z-index:2;padding:6px 14px;border-radius:999px;background:rgba(245,181,68,.18);color:#ffd27a;font-size:13px;font-weight:600;white-space:nowrap}
+.yr-preview{position:absolute;left:50%;bottom:84px;transform:translateX(-50%);z-index:2;padding:6px 14px;border-radius:999px;background:rgba(245,181,68,.18);color:#ffd27a;font-size:13px;font-weight:600;white-space:nowrap}
 .yr-in{animation:yr-rise .7s cubic-bezier(.2,.7,.2,1) both}
 .yr-d1{animation-delay:.25s}.yr-d2{animation-delay:.5s}.yr-d3{animation-delay:.8s}.yr-d4{animation-delay:1.1s}
 @keyframes yr-rise{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
 @keyframes yr-fill{from{width:0}to{width:100%}}
 @keyframes yr-grow{from{transform:scaleY(0)}to{transform:scaleY(1)}}
 @media (prefers-reduced-motion: reduce){.yr-in,.yr-chart i{animation:none}}
-@media (max-width:640px){.yr-preview{bottom:84px}}
+
 `;
 
 const Medal = () => (
