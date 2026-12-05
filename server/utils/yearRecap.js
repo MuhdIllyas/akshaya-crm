@@ -95,7 +95,8 @@ export const computeRecap = async (staffId, year) => {
        FROM staff s LEFT JOIN centres c ON c.id = s.centre_id WHERE s.id = $1`, [staffId])).rows[0];
   if (!staffRow) return null;
 
-  const [totals, months, top, returning, collected, attendance, fullWeeks, badges, reviews, quote, tasks] = await Promise.all([
+  const [totals, months, top, returning, collected, attendance, fullWeeks, badges, reviews, quote, tasks,
+    first, milestones, days, variety, varietyEnds, hours, reminders] = await Promise.all([
     pool.query(`
       SELECT COUNT(*) AS services,
              COUNT(DISTINCT ${CUSTOMER_KEY}) AS customers,
@@ -161,6 +162,55 @@ export const computeRecap = async (staffId, year) => {
        WHERE assigned_to = $1 AND status = 'completed'
          AND COALESCE(closed_at, completed_at, updated_at) >= $2::date
          AND COALESCE(closed_at, completed_at, updated_at) < $3::date`, P),
+    // where the year began: their first service
+    pool.query(`
+      SELECT se.created_at::date::text AS d, COALESCE(s.name, 'service') AS name
+        FROM service_entries se LEFT JOIN services s ON s.id = se.category_id
+       WHERE se.staff_id = $1 AND ${ENTRY_OK}
+         AND se.created_at >= $2::date AND se.created_at < $3::date
+       ORDER BY se.created_at, se.id LIMIT 1`, P),
+    // the 100th, 500th, 1,000th… service of the year
+    pool.query(`
+      SELECT n, d, name FROM (
+        SELECT ROW_NUMBER() OVER (ORDER BY se.created_at, se.id) AS n,
+               se.created_at::date::text AS d, COALESCE(s.name, 'service') AS name
+          FROM service_entries se LEFT JOIN services s ON s.id = se.category_id
+         WHERE se.staff_id = $1 AND ${ENTRY_OK}
+           AND se.created_at >= $2::date AND se.created_at < $3::date) x
+       WHERE n IN (100, 500, 1000, 2000, 3000, 5000) ORDER BY n`, P),
+    // every day they worked, with how many services (biggest day, weekday, streak)
+    pool.query(`
+      SELECT se.created_at::date::text AS d, EXTRACT(ISODOW FROM se.created_at)::int AS dow, COUNT(*) AS n
+        FROM service_entries se
+       WHERE se.staff_id = $1 AND ${ENTRY_OK}
+         AND se.created_at >= $2::date AND se.created_at < $3::date
+       GROUP BY 1, 2 ORDER BY 1`, P),
+    pool.query(`
+      SELECT COUNT(DISTINCT se.category_id) AS services,
+             COUNT(DISTINCT (se.category_id, se.subcategory_id)) AS kinds
+        FROM service_entries se
+       WHERE se.staff_id = $1 AND ${ENTRY_OK} AND se.category_id IS NOT NULL
+         AND se.created_at >= $2::date AND se.created_at < $3::date`, P),
+    // their most-done and least-done service, for "from X to Y"
+    pool.query(`
+      SELECT s.name, COUNT(*) AS n
+        FROM service_entries se JOIN services s ON s.id = se.category_id
+       WHERE se.staff_id = $1 AND ${ENTRY_OK}
+         AND se.created_at >= $2::date AND se.created_at < $3::date
+       GROUP BY 1 ORDER BY 2 DESC, 1`, P),
+    pool.query(`
+      SELECT EXTRACT(HOUR FROM se.created_at)::int AS h, COUNT(*) AS n
+        FROM service_entries se
+       WHERE se.staff_id = $1 AND ${ENTRY_OK}
+         AND se.created_at >= $2::date AND se.created_at < $3::date
+       GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 1`, P),
+    // customers who'll be reminded before a document expires, because they saved the date
+    pool.query(`
+      SELECT COUNT(DISTINCT ${CUSTOMER_KEY}) AS n
+        FROM service_entries se
+       WHERE se.staff_id = $1 AND ${ENTRY_OK}
+         AND se.created_at >= $2::date AND se.created_at < $3::date
+         AND se.expiry_date >= $3::date AND se.is_expiry_dismissed IS NOT TRUE`, P),
   ]);
 
   const t = totals.rows[0] || {};
@@ -181,6 +231,27 @@ export const computeRecap = async (staffId, year) => {
   const badgeList = badges
     .map((b) => ({ key: b.badge_key, name: BADGE_BY_KEY.get(b.badge_key)?.name || b.badge_key, kind: b.kind, count: num(b.n) }))
     .sort((a, b) => (a.kind === b.kind ? b.count - a.count : a.kind === 'crown' ? -1 : 1));
+
+  // Days with work: the biggest one, the favourite weekday, and the longest run of
+  // working days in a row (a Sunday off doesn't break it).
+  const dayRows = days.rows.map((d) => ({ d: d.d, dow: num(d.dow), n: num(d.n) }));
+  const biggest = dayRows.reduce((b, d) => (!b || d.n > b.n ? d : b), null);
+  const byDow = Array(8).fill(0);
+  dayRows.forEach((d) => { byDow[d.dow] += d.n; });
+  const favDow = byDow.reduce((b, v, i) => (v > byDow[b] ? i : b), 1);
+  let streak = 0;
+  let run = 0;
+  let prev = null;
+  for (const d of dayRows) {
+    const cur = new Date(`${d.d}T00:00:00Z`);
+    let gap = prev ? Math.round((cur - prev) / 86400000) : null;
+    if (gap === 2 && new Date(prev.getTime() + 86400000).getUTCDay() === 0) gap = 1; // skipped a Sunday
+    run = gap === 1 ? run + 1 : 1;
+    streak = Math.max(streak, run);
+    prev = cur;
+  }
+  const ends = varietyEnds.rows;
+  const v = variety.rows[0] || {};
 
   const data = {
     year,
@@ -213,6 +284,22 @@ export const computeRecap = async (staffId, year) => {
       quote: quote[0] ? { text: String(quote[0].review_text).trim(), month: quote[0].m } : null,
     },
     tasks_done: num(tasks[0]?.n),
+    first: first.rows[0] ? { date: first.rows[0].d, service: String(first.rows[0].name).trim() } : null,
+    milestones: milestones.rows.map((m) => ({ n: num(m.n), date: m.d, service: String(m.name).trim() })),
+    biggest_day: biggest && biggest.n >= 2 ? { date: biggest.d, services: biggest.n } : null,
+    variety: {
+      services: num(v.services),
+      kinds: num(v.kinds),
+      from: ends[0] ? String(ends[0].name).trim() : null,
+      to: ends.length > 1 ? String(ends[ends.length - 1].name).trim() : null,
+    },
+    rhythm: {
+      weekday: services ? favDow : null, // ISO: 1 = Monday
+      weekday_services: services ? byDow[favDow] : 0,
+      hour: hours.rows[0] ? num(hours.rows[0].h) : null,
+      streak,
+    },
+    reminders: num(reminders.rows[0]?.n),
     centre: null,
   };
   if (String(staffRow.role).toLowerCase() === 'supervisor' && staffRow.centre_id) {
