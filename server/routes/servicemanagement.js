@@ -1901,6 +1901,12 @@ router.post('/entry', authenticateToken, async (req, res) => {
       if (!payment.status || !['received', 'pending', 'not_received'].includes(payment.status)) errors.push(`Payment ${index + 1}: invalid status`);
     }
 
+    // Received money can't be more than the bill (the form checks this too).
+    if (Array.isArray(payments) && !isNaN(calculatedTotal)) {
+      const received = payments.filter((p) => p.status === 'received').reduce((s, p) => s + (Number(p.amount) || 0), 0);
+      if (received > calculatedTotal + 0.009) errors.push(`Payments received (₹${received}) are more than the total charge (₹${calculatedTotal})`);
+    }
+
     if (errors.length > 0) {
       return res.status(400).json({ error: 'Validation failed', details: errors });
     }
@@ -2672,6 +2678,15 @@ router.put('/entry/:id', authenticateToken, async (req, res) => {
     const totalPaid = parseFloat(paymentsRes.rows[0].total_paid || 0);
     const actualTotalCharges = parseFloat(updatedEntry.total_charges || 0);
 
+    // The bill can't drop below what the customer has already paid: the extra
+    // would sit in the wallets with no service behind it. Correct the payment first.
+    if (totalPaid > actualTotalCharges + 0.009) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({
+        error: `₹${totalPaid} has already been received for this service, so the total can't be less than ₹${totalPaid}. Correct the payment first, then change the charges.`,
+      });
+    }
+
     // Auto-correct the status based on actual math, overriding what the frontend sent
     let calculatedStatus = updatedEntry.status;
 
@@ -3338,8 +3353,35 @@ router.put('/transactions/:id/correct', authenticateToken, async (req, res) => {
     const finalAmount = new_amount !== undefined ? parseFloat(new_amount) : parseFloat(original.amount);
     const finalWalletId = new_wallet_id !== undefined ? parseInt(new_wallet_id) : original.wallet_id;
 
-    if (isNaN(finalAmount) || finalAmount < 0) { 
+    if (isNaN(finalAmount) || finalAmount < 0) {
       throw new Error('Invalid amount. Must be 0 or greater.');
+    }
+
+    // A customer's payment can't be corrected to more than is left of the bill
+    // once their other payments are counted (otherwise the wallets hold money
+    // with no service behind it).
+    if (original.category === 'Service Payment' && original.type === 'credit' && original.reference_id && original.reference_payment_id) {
+      const billRes = await client.query(
+        `SELECT se.total_charges,
+                COALESCE((SELECT SUM(p.amount) FROM payments p
+                           WHERE p.service_entry_id = se.id AND p.status = 'received'
+                             AND COALESCE(p.is_reversal, FALSE) = FALSE
+                             AND p.id IS DISTINCT FROM $2
+                             AND NOT EXISTS (SELECT 1 FROM wallet_transactions x
+                                              WHERE x.reference_payment_id = p.id AND COALESCE(x.is_reversal, FALSE) = TRUE)), 0) AS other_paid
+           FROM service_entries se WHERE se.id = $1`,
+        [original.reference_id, original.reference_payment_id]
+      );
+      if (billRes.rows[0]) {
+        const bill = Number(billRes.rows[0].total_charges) || 0;
+        const otherPaid = Number(billRes.rows[0].other_paid) || 0;
+        const maxAllowed = Math.max(0, Math.round((bill - otherPaid) * 100) / 100);
+        if (finalAmount > maxAllowed + 0.009) {
+          throw new Error(otherPaid > 0
+            ? `The bill is ₹${bill} and ₹${otherPaid} is already paid in other payments, so this payment can be at most ₹${maxAllowed}.`
+            : `The bill is ₹${bill}, so this payment can be at most ₹${maxAllowed}.`);
+        }
+      }
     }
 
     // 🔥 LOCK NEW WALLET IF CHANGED

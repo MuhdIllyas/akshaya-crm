@@ -152,6 +152,16 @@ class ErrorBoundary extends React.Component {
   }
 }
 
+
+/* More received than the bill (an over-collection or a correction that went too far):
+   shown as "Overpaid", never as a negative amount due. */
+const DueAmount = ({ due, prefix = "", className = "" }) =>
+  due < 0 ? (
+    <span className={`font-semibold tabular-nums text-amber-700 ${className}`} title="More was received than the bill">Overpaid {formatCurrency(-due)}</span>
+  ) : (
+    <span className={`tabular-nums ${due > 0 ? "text-rose-600" : "text-emerald-600"} ${className}`}>{prefix}{formatCurrency(due)}</span>
+  );
+
 const StatusChip = ({ payment }) => {
   let cfg;
   if (payment.due <= 0) cfg = { name: "Cleared", chip: "bg-emerald-50 text-emerald-700 ring-emerald-200", dot: "bg-emerald-500" };
@@ -271,7 +281,7 @@ const PendingPaymentDetailModal = ({ payment, onClose, onRecord }) => {
               <Row label="Total amount"><span className="tabular-nums">{formatCurrency(payment.total)}</span></Row>
               <Row label="Amount paid"><span className="tabular-nums text-emerald-600">{formatCurrency(payment.paid)}</span></Row>
               <div className="mt-1 border-t border-slate-200 pt-1">
-                <Row label="Balance due"><span className="text-base font-bold tabular-nums text-rose-600">{formatCurrency(payment.due)}</span></Row>
+                <Row label={payment.due < 0 ? "Overpaid" : "Balance due"}><DueAmount due={payment.due} className="text-base font-bold" /></Row>
               </div>
               {payment.total > 0 && (
                 <div className="mt-3">
@@ -542,11 +552,14 @@ const PendingPayments = () => {
   useEffect(() => { setShown(PAGE_SIZE); }, [searchQuery, filter, fromDate, toDate, pendingPayments]);
 
   const stats = useMemo(() => {
-    const totalDue = filteredPayments.reduce((s, p) => s + p.due, 0);
+    const totalDue = filteredPayments.reduce((s, p) => s + Math.max(0, p.due), 0);
+    const overpaid = filteredPayments.filter((p) => p.due < 0);
     const totalReceivables = filteredPayments.reduce((s, p) => s + p.total, 0);
     const paidTotal = filteredPayments.reduce((s, p) => s + p.paid, 0);
     return {
       totalDue,
+      overpaidTotal: overpaid.reduce((s, p) => s - p.due, 0),
+      overpaidCount: overpaid.length,
       totalReceivables,
       paidTotal,
       overdueCount: filteredPayments.filter((p) => p.due > 0 && isOverdue(p.createdAt)).length,
@@ -621,7 +634,7 @@ const PendingPayments = () => {
 
   const tiles = [
     { label: "Total receivables", value: formatCurrency(stats.totalReceivables), sub: `${filteredPayments.length} ${filteredPayments.length === 1 ? "service" : "services"}`, icon: FiBarChart2, tone: "bg-violet-50 text-violet-600" },
-    { label: "Pending amount", value: formatCurrency(stats.totalDue), sub: "Balance to collect", icon: FiDollarSign, tone: "bg-rose-50 text-rose-600" },
+    { label: "Pending amount", value: formatCurrency(stats.totalDue), sub: stats.overpaidCount ? `${formatCurrency(stats.overpaidTotal)} overpaid on ${stats.overpaidCount} ${stats.overpaidCount === 1 ? "service" : "services"}` : "Balance to collect", icon: FiDollarSign, tone: "bg-rose-50 text-rose-600" },
     { label: "Unpaid services", value: stats.unpaidCount, sub: `${stats.partialCount} partially paid`, icon: FiAlertCircle, tone: "bg-amber-50 text-amber-600", onClick: () => setFilter("pending") },
     { label: "Overdue", value: stats.overdueCount, sub: `Older than ${OVERDUE_DAYS} days`, icon: FiClock, tone: "bg-red-50 text-red-600", onClick: () => setFilter("overdue") },
     { label: "Collection rate", value: `${stats.collectionRate}%`, sub: `${formatCurrency(stats.paidTotal)} collected`, icon: FiPercent, tone: "bg-emerald-50 text-emerald-600", bar: true },
@@ -632,9 +645,11 @@ const PendingPayments = () => {
   /* ---- render helpers (functions, not components, so they never remount) ---- */
   const renderActions = (p) => (
     <div className="flex items-center gap-1">
+      {/* Cleared history is read-only: only "view" there */}
       <button type="button" onClick={() => setDetailPayment(p)} title="View details" aria-label={`View ${p.customer.name}`} className="rounded-lg p-2 text-navy-700 hover:bg-slate-100">
         <FiEye className="h-4 w-4" />
       </button>
+      {mode !== "history" && (<>
       <button
         type="button" onClick={() => handleSendReminder(p)} disabled={sendingWhatsappId === p.id || p.due <= 0}
         title="Send WhatsApp reminder" aria-label={`Send WhatsApp reminder to ${p.customer.name}`}
@@ -648,6 +663,7 @@ const PendingPayments = () => {
       >
         <FiCreditCard className="h-3.5 w-3.5" /> Receive
       </button>
+      </>)}
     </div>
   );
 
@@ -830,7 +846,7 @@ const PendingPayments = () => {
                         <div className="mt-3">
                           <div className="mb-1 flex justify-between text-xs text-slate-500">
                             <span>Paid <span className="font-medium tabular-nums text-emerald-600">{formatCurrency(p.paid)}</span> of <span className="tabular-nums">{formatCurrency(p.total)}</span></span>
-                            <span className="font-semibold tabular-nums text-rose-600">Due {formatCurrency(p.due)}</span>
+                            <DueAmount due={p.due} prefix="Due " className="font-semibold" />
                           </div>
                           <PaidBar paid={p.paid} total={p.total} />
                         </div>
@@ -884,7 +900,7 @@ const PendingPayments = () => {
                               <p className={`font-medium tabular-nums ${p.paid > 0 ? "text-emerald-600" : "text-slate-400"}`}>{formatCurrency(p.paid)}</p>
                               <div className="mt-1"><PaidBar paid={p.paid} total={p.total} /></div>
                             </td>
-                            <td className={`px-4 py-3 text-right font-bold tabular-nums ${p.due > 0 ? "text-rose-600" : "text-emerald-600"}`}>{formatCurrency(p.due)}</td>
+                            <td className="px-4 py-3 text-right font-bold"><DueAmount due={p.due} /></td>
                             <td className="whitespace-nowrap px-4 py-3">
                               <p className="text-slate-700">{formatDate(p.createdAt)}</p>
                               <p className="mt-0.5"><StatusChip payment={p} /></p>
