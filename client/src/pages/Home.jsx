@@ -6,7 +6,9 @@ import {
   FiMessageCircle, FiUsers, FiBriefcase, FiDollarSign, FiPieChart, 
   FiCalendar, FiShield, FiTrendingUp, FiStar, FiArrowRight, FiCheckCircle,
   FiLayers, FiActivity, FiCreditCard, FiBookOpen, FiSmartphone, FiHash, FiTarget,
-  FiMapPin, FiPhone, FiMail, FiRefreshCw, FiUser, FiFileText, FiClock, FiSettings
+  FiMapPin, FiPhone, FiMail, FiRefreshCw, FiUser, FiFileText, FiClock, FiSettings,
+  FiSearch, FiPrinter, FiMonitor, FiInbox, FiEdit3, FiAward, FiCpu, FiFolder,
+  FiChevronDown, FiPhoneCall, FiDatabase, FiLink, FiUserCheck, FiBell, FiCheckSquare
 } from 'react-icons/fi';
 import { FaWhatsapp } from 'react-icons/fa';
 
@@ -55,29 +57,174 @@ const Navbar = () => {
 
           <div className="hidden md:flex items-center space-x-8">
             <a href="#features" className={`text-sm font-semibold hover:text-teal-500 transition-colors ${scrolled ? 'text-gray-700' : 'text-gray-200'}`}>Features</a>
-            <a href="#workflow" className={`text-sm font-semibold hover:text-teal-500 transition-colors ${scrolled ? 'text-gray-700' : 'text-gray-200'}`}>Workflow</a>
-            <a href="#finances" className={`text-sm font-semibold hover:text-teal-500 transition-colors ${scrolled ? 'text-gray-700' : 'text-gray-200'}`}>Finances</a>
-            <a href="#multi-centre" className={`text-sm font-semibold hover:text-teal-500 transition-colors ${scrolled ? 'text-gray-700' : 'text-gray-200'}`}>Multi-Centre</a>
+            <a href="#citizens" className={`text-sm font-semibold hover:text-teal-500 transition-colors ${scrolled ? 'text-gray-700' : 'text-gray-200'}`}>For Citizens</a>
+            <a href="#track" className={`text-sm font-semibold hover:text-teal-500 transition-colors ${scrolled ? 'text-gray-700' : 'text-gray-200'}`}>Track</a>
             <Link to="/contact" className={`text-sm font-semibold hover:text-teal-500 transition-colors ${scrolled ? 'text-gray-700' : 'text-gray-200'}`}>Contact Us</Link>
           </div>
 
           <div className="flex items-center space-x-4">
-            <button 
-              onClick={() => navigate('/login')} 
+            <button
+              onClick={() => navigate('/login')}
               className={`hidden sm:block text-sm font-bold transition-colors ${scrolled ? 'text-navy-900 hover:text-teal-600' : 'text-white hover:text-teal-300'}`}
             >
               Sign In
             </button>
-            <button 
-              onClick={() => navigate('/login')} 
+            <button
+              onClick={() => navigate('/customer/register')}
               className="px-5 py-2.5 bg-teal-500 hover:bg-teal-400 text-navy-900 font-bold rounded-xl shadow-lg transition-all transform hover:-translate-y-0.5 text-sm"
             >
-              Book Service
+              Book a Service
             </button>
           </div>
         </div>
       </div>
     </nav>
+  );
+};
+
+// ---------------------------------------------------------------------
+// Quick tools for walk-in visitors: track, DocuFinder, print
+// ---------------------------------------------------------------------
+const QuickTools = () => {
+  const navigate = useNavigate();
+  const [trackingNo, setTrackingNo] = useState('');
+
+  const track = (e) => {
+    e.preventDefault();
+    const id = trackingNo.trim();
+    if (id) navigate(`/track/${encodeURIComponent(id)}`);
+  };
+
+  return (
+    <section id="track" className="relative z-20 -mt-16 pb-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="bg-white rounded-2xl shadow-xl border border-gray-100 p-6">
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-10 h-10 bg-teal-50 text-teal-600 rounded-xl flex items-center justify-center"><FiSearch className="h-5 w-5" /></div>
+              <h3 className="font-bold text-gray-900">Track your application</h3>
+            </div>
+            <form onSubmit={track} className="flex gap-2">
+              <input
+                value={trackingNo}
+                onChange={(e) => setTrackingNo(e.target.value)}
+                placeholder="Application number"
+                aria-label="Application number"
+                className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+              />
+              <button type="submit" className="px-4 py-2 bg-navy-900 hover:bg-navy-800 text-white text-sm font-bold rounded-lg">Track</button>
+            </form>
+            <p className="text-xs text-gray-500 mt-2">The number is on your receipt and in your WhatsApp updates.</p>
+          </div>
+
+          <Link to="/aadhaar-docufinder" className="bg-white rounded-2xl shadow-xl border border-gray-100 p-6 hover:border-teal-300 transition-colors group">
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-10 h-10 bg-blue-50 text-blue-600 rounded-xl flex items-center justify-center"><FiFileText className="h-5 w-5" /></div>
+              <h3 className="font-bold text-gray-900">Aadhaar DocuFinder</h3>
+            </div>
+            <p className="text-sm text-gray-600">Find out which documents you need to change your name, date of birth or address in Aadhaar.</p>
+            <span className="inline-flex items-center text-sm font-bold text-teal-600 mt-3">Check documents <FiArrowRight className="ml-1 group-hover:translate-x-1 transition-transform" /></span>
+          </Link>
+
+          <div className="bg-white rounded-2xl shadow-xl border border-gray-100 p-6">
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-10 h-10 bg-amber-50 text-amber-600 rounded-xl flex items-center justify-center"><FiPrinter className="h-5 w-5" /></div>
+              <h3 className="font-bold text-gray-900">Print from your phone</h3>
+            </div>
+            <p className="text-sm text-gray-600">At the centre, scan the QR code at the counter, choose your file and pages, and collect your print.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+};
+
+// ---------------------------------------------------------------------
+// Small presentational helpers
+// ---------------------------------------------------------------------
+const SectionHeading = ({ title, sub, dark = false }) => (
+  <div className="text-center mb-14">
+    <h2 className={`text-3xl md:text-4xl font-bold mb-4 ${dark ? 'text-white' : 'text-navy-900'}`}>{title}</h2>
+    {sub && <p className={`text-lg max-w-2xl mx-auto ${dark ? 'text-navy-200' : 'text-gray-600'}`}>{sub}</p>}
+  </div>
+);
+
+const FeatureCard = ({ icon: Icon, tint, title, text }) => (
+  <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 hover:shadow-xl transition-shadow">
+    <div className={`w-12 h-12 rounded-xl flex items-center justify-center mb-5 ${tint}`}>
+      <Icon className="h-6 w-6" />
+    </div>
+    <h3 className="text-lg font-bold text-gray-900 mb-2">{title}</h3>
+    <p className="text-gray-600 text-sm leading-relaxed">{text}</p>
+  </div>
+);
+
+const CITIZEN_STEPS = [
+  { icon: FaWhatsapp, title: 'Sign up with WhatsApp', text: 'Register in a minute with a one-time code sent to your WhatsApp.' },
+  { icon: FiCalendar, title: 'Book a service online', text: 'Choose the service, see the documents it needs, and book without queuing.' },
+  { icon: FiFolder, title: 'Keep your documents', text: 'Upload documents once in My Documents and reuse them for later applications.' },
+  { icon: FiBell, title: 'Get updates on WhatsApp', text: 'Every status change reaches you on WhatsApp. Follow it all in My Services.' },
+  { icon: FiMessageCircle, title: 'Chat with the centre', text: 'Ask questions or send a missing document straight to the staff handling your work.' },
+  { icon: FiStar, title: 'Rate the service', text: 'When the work is done, tell the centre how it went in a short review.' },
+];
+
+const FEATURES = [
+  { icon: FiMessageCircle, tint: 'bg-teal-50 text-teal-600', title: 'WhatsApp Business', text: 'Meta-linked WhatsApp for customer conversations, automated updates, and payment reminders via templates.' },
+  { icon: FiUsers, tint: 'bg-blue-50 text-blue-600', title: 'Customer Profiles', text: 'Every customer\'s services, payments, documents and reviews in one profile.' },
+  { icon: FiLayers, tint: 'bg-purple-50 text-purple-600', title: 'Service Operations', text: 'Service catalogue, entries, staff allocation and a full log of every application.' },
+  { icon: FiHash, tint: 'bg-indigo-50 text-indigo-600', title: 'Token & Queue', text: 'Generate daily tokens, manage the queue, assign staff and send live queue alerts.' },
+  { icon: FiUserCheck, tint: 'bg-rose-50 text-rose-600', title: 'Leads', text: 'Note down people who will come back later, with what they need, and follow them up.' },
+  { icon: FiInbox, tint: 'bg-sky-50 text-sky-600', title: 'Messenger', text: 'One inbox for customer chats, with internal notes only staff can see and a Done tray.' },
+  { icon: FiMonitor, tint: 'bg-slate-100 text-slate-700', title: 'Live Screens', text: 'Watch staff computers\' screens live from the admin panel, full screen when needed.' },
+  { icon: FiEdit3, tint: 'bg-yellow-50 text-yellow-600', title: 'Notes', text: 'Shared notes with colours, search and @mentions to tag a colleague.' },
+  { icon: FiSmartphone, tint: 'bg-orange-50 text-orange-600', title: 'Companion App', text: 'Staff phone app: attendance, push alerts, and a call popup showing who is calling.' },
+  { icon: FiTarget, tint: 'bg-pink-50 text-pink-600', title: 'Campaigns', text: 'Run service drives, track conversions and broadcast WhatsApp updates.' },
+  { icon: FiStar, tint: 'bg-amber-50 text-amber-600', title: 'Reviews & Feedback', text: 'Collect feedback after every service to measure satisfaction and staff ratings.' },
+  { icon: FiCalendar, tint: 'bg-green-50 text-green-600', title: 'Calendar & Tasks', text: 'Appointments, government deadlines, task reminders and team coordination.' },
+];
+
+const SMART_TOOLS = [
+  { icon: FiCpu, title: 'Knowledge Hub & Akshaya Assistant', text: 'Every service\'s procedure, fees and documents in one place. Ask the assistant, e.g. "How to correct Aadhaar DOB?"' },
+  { icon: FiFileText, title: 'PDF form filler', text: 'Fill government PDF forms in a side panel next to the customer\'s details, then print. It learns each form as you use it.' },
+  { icon: FiClock, title: 'Expiry reminders', text: 'Set how long each service stays valid. Licences and certificates due for renewal show up for review, so customers come back on time.' },
+  { icon: FiCheckSquare, title: 'Service checklists', text: 'Print the list of documents a service needs and hand it to the customer before they leave.' },
+];
+
+const ROLES = [
+  { icon: FiShield, title: 'Owner', text: 'Runs every centre: totals, staff, wallets, services and settings across the network.' },
+  { icon: FiBriefcase, title: 'Centre admin', text: 'Runs one centre: staff, attendance, expenses, accounts and daily reports.' },
+  { icon: FiUserCheck, title: 'Supervisor', text: 'Does staff work and also keeps one centre\'s accounts under the admin.' },
+  { icon: FiUser, title: 'Staff', text: 'Tokens, service entries, payments, messenger and their own performance.' },
+  { icon: FiSmartphone, title: 'Customer', text: 'Books services, follows their status, keeps documents and chats with the centre.' },
+];
+
+const FAQS = [
+  { q: 'Is our centre\'s data kept separate?', a: 'Yes. Each organisation\'s data is stored in its own database, separate from every other organisation.' },
+  { q: 'Does it work on a phone?', a: 'Yes. The whole app works in a phone browser, and staff also have the companion app for attendance, alerts and calls.' },
+  { q: 'How do customers get updates?', a: 'On WhatsApp, automatically, whenever their application moves. They can also check My Services or the tracking page.' },
+  { q: 'Can we run more than one centre?', a: 'Yes. One owner account sees all centres, each with its own admin, staff and accounts.' },
+  { q: 'How do we start?', a: 'Contact us. We set up your organisation, centres and services, and give you your own portal link.' },
+];
+
+const Faq = () => {
+  const [open, setOpen] = useState(0);
+  return (
+    <div className="max-w-3xl mx-auto divide-y divide-gray-200 border-y border-gray-200">
+      {FAQS.map((f, i) => (
+        <div key={f.q}>
+          <button
+            type="button"
+            onClick={() => setOpen(open === i ? -1 : i)}
+            aria-expanded={open === i}
+            className="w-full flex items-center justify-between py-5 text-left"
+          >
+            <span className="font-bold text-gray-900">{f.q}</span>
+            <FiChevronDown className={`h-5 w-5 text-gray-400 shrink-0 ml-4 transition-transform ${open === i ? 'rotate-180' : ''}`} />
+          </button>
+          {open === i && <p className="pb-5 text-gray-600">{f.a}</p>}
+        </div>
+      ))}
+    </div>
   );
 };
 
@@ -90,7 +237,7 @@ const CinematicHero = () => {
   const stages = [
     { id: 0, title: "Omnichannel Booking", icon: FiUsers },
     { id: 1, title: "Smart Queueing", icon: FiLayers },
-    { id: 2, title: "Processing & WA", icon: FiBriefcase },
+    { id: 2, title: "Processing & WhatsApp", icon: FiBriefcase },
     { id: 3, title: "Status Updates", icon: FiRefreshCw },
     { id: 4, title: "Payments & Wallets", icon: FiCreditCard },
     { id: 5, title: "Service Completed", icon: FiCheckCircle },
@@ -367,11 +514,11 @@ const Home = () => {
               </motion.p>
               
               <motion.div variants={fadeUp} className="flex flex-col sm:flex-row gap-4 justify-center lg:justify-start">
-                <button onClick={() => navigate('/login')} className="px-8 py-4 bg-teal-500 hover:bg-teal-400 text-navy-900 font-bold rounded-xl shadow-[0_0_20px_rgba(20,184,166,0.4)] transition-all flex items-center justify-center group text-lg">
-                  Book Service <FiArrowRight className="ml-2 group-hover:translate-x-1 transition-transform" />
+                <button onClick={() => navigate('/customer/register')} className="px-8 py-4 bg-teal-500 hover:bg-teal-400 text-navy-900 font-bold rounded-xl shadow-[0_0_20px_rgba(20,184,166,0.4)] transition-all flex items-center justify-center group text-lg">
+                  Book a Service <FiArrowRight className="ml-2 group-hover:translate-x-1 transition-transform" />
                 </button>
                 <button onClick={() => navigate('/login')} className="px-8 py-4 bg-white/5 hover:bg-white/10 text-white font-bold rounded-xl border border-white/10 transition-all flex items-center justify-center text-lg backdrop-blur-md">
-                  Sign In
+                  Staff Sign In
                 </button>
               </motion.div>
             </motion.div>
@@ -390,6 +537,7 @@ const Home = () => {
                       <FiActivity className="text-teal-400 h-4 w-4" />
                     </div>
                     <span className="text-white font-bold text-sm">Akshaya Sahayi Workspace</span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-navy-300 bg-white/10 px-2 py-0.5 rounded">Sample</span>
                   </div>
                   <div className="flex gap-1.5">
                     <div className="w-3 h-3 rounded-full bg-red-500/80"></div>
@@ -456,6 +604,9 @@ const Home = () => {
         </div>
       </section>
 
+      {/* QUICK TOOLS FOR VISITORS */}
+      <QuickTools />
+
       {/* 2. THE CINEMATIC JOURNEY SECTION */}
       <section id="workflow" className="py-24 bg-navy-800 relative overflow-hidden border-t border-white/5">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 w-full">
@@ -476,78 +627,66 @@ const Home = () => {
         </div>
       </section>
 
+      {/* FOR CITIZENS */}
+      <section id="citizens" className="py-24 bg-white border-t border-gray-200">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <SectionHeading
+            title="For Citizens: Your Centre, Online."
+            sub="Book services, follow their progress and talk to the centre without standing in a queue."
+          />
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mb-12">
+            {CITIZEN_STEPS.map(({ icon: Icon, title, text }) => (
+              <div key={title} className="flex gap-4">
+                <div className="w-12 h-12 bg-teal-50 text-teal-600 rounded-xl flex items-center justify-center shrink-0">
+                  <Icon className="h-6 w-6" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-gray-900">{title}</h3>
+                  <p className="text-sm text-gray-600 mt-1">{text}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="flex justify-center">
+            <button onClick={() => navigate('/customer/register')} className="px-8 py-4 bg-teal-500 hover:bg-teal-400 text-navy-900 font-bold rounded-xl shadow-lg transition-all flex items-center group">
+              Book a Service <FiArrowRight className="ml-2 group-hover:translate-x-1 transition-transform" />
+            </button>
+          </div>
+        </div>
+      </section>
+
       {/* 3. CORE FEATURES GRID */}
       <section id="features" className="py-24 bg-gray-50 border-t border-gray-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center mb-16">
-            <h2 className="text-3xl md:text-4xl font-bold text-navy-900 mb-4">Tools for Every Part of Your Centre.</h2>
-            <p className="text-lg text-gray-600 max-w-2xl mx-auto">From managing the front-desk queue to reconciling the backend accounts.</p>
-          </div>
-
+          <SectionHeading
+            title="Tools for Every Part of Your Centre."
+            sub="From managing the front-desk queue to reconciling the backend accounts."
+          />
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 hover:shadow-xl transition-shadow group">
-              <div className="w-12 h-12 bg-teal-50 text-teal-600 rounded-xl flex items-center justify-center mb-5 group-hover:bg-teal-500 group-hover:text-white transition-colors">
-                <FiMessageCircle className="h-6 w-6" />
-              </div>
-              <h3 className="text-lg font-bold text-gray-900 mb-2">WhatsApp Business</h3>
-              <p className="text-gray-600 text-sm leading-relaxed">Meta-linked WhatsApp for customer conversations, automated updates, and payment reminders via templates.</p>
-            </div>
+            {FEATURES.map((f) => <FeatureCard key={f.title} {...f} />)}
+          </div>
+        </div>
+      </section>
 
-            <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 hover:shadow-xl transition-shadow group">
-              <div className="w-12 h-12 bg-blue-50 text-blue-600 rounded-xl flex items-center justify-center mb-5 group-hover:bg-blue-600 group-hover:text-white transition-colors">
-                <FiUsers className="h-6 w-6" />
+      {/* SMART TOOLS AT THE COUNTER */}
+      <section id="smart-tools" className="py-24 bg-white border-t border-gray-200">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <SectionHeading
+            title="Smart Tools at the Counter."
+            sub="Less time looking things up and filling forms by hand, more customers served."
+          />
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {SMART_TOOLS.map(({ icon: Icon, title, text }) => (
+              <div key={title} className="flex gap-5 bg-gray-50 rounded-2xl p-6 border border-gray-100">
+                <div className="w-14 h-14 bg-navy-900 text-teal-400 rounded-2xl flex items-center justify-center shrink-0">
+                  <Icon className="h-7 w-7" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold text-gray-900">{title}</h3>
+                  <p className="text-sm text-gray-600 mt-1 leading-relaxed">{text}</p>
+                </div>
               </div>
-              <h3 className="text-lg font-bold text-gray-900 mb-2">Customer Management</h3>
-              <p className="text-gray-600 text-sm leading-relaxed">Self-registration via WhatsApp OTP, online service booking, payment history, and reviews stored centrally.</p>
-            </div>
-
-            <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 hover:shadow-xl transition-shadow group">
-              <div className="w-12 h-12 bg-purple-50 text-purple-600 rounded-xl flex items-center justify-center mb-5 group-hover:bg-purple-600 group-hover:text-white transition-colors">
-                <FiLayers className="h-6 w-6" />
-              </div>
-              <h3 className="text-lg font-bold text-gray-900 mb-2">Service Operations</h3>
-              <p className="text-gray-600 text-sm leading-relaxed">Manage complete service catalogues, customer entries, staff allocations, and track workflows.</p>
-            </div>
-
-            <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 hover:shadow-xl transition-shadow group">
-              <div className="w-12 h-12 bg-orange-50 text-orange-600 rounded-xl flex items-center justify-center mb-5 group-hover:bg-orange-500 group-hover:text-white transition-colors">
-                <FiSmartphone className="h-6 w-6" />
-              </div>
-              <h3 className="text-lg font-bold text-gray-900 mb-2">Companion App</h3>
-              <p className="text-gray-600 text-sm leading-relaxed">Staff mobile app for GPS attendance, push notifications, instant customer lookup, and daily tasks.</p>
-            </div>
-            
-            <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 hover:shadow-xl transition-shadow group">
-              <div className="w-12 h-12 bg-indigo-50 text-indigo-600 rounded-xl flex items-center justify-center mb-5 group-hover:bg-indigo-600 group-hover:text-white transition-colors">
-                <FiHash className="h-6 w-6" />
-              </div>
-              <h3 className="text-lg font-bold text-gray-900 mb-2">Token & Queue</h3>
-              <p className="text-gray-600 text-sm leading-relaxed">Generate daily tokens, manage queue status, assign staff dynamically, and send live queue alerts.</p>
-            </div>
-
-            <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 hover:shadow-xl transition-shadow group">
-              <div className="w-12 h-12 bg-rose-50 text-rose-600 rounded-xl flex items-center justify-center mb-5 group-hover:bg-rose-600 group-hover:text-white transition-colors">
-                <FiTarget className="h-6 w-6" />
-              </div>
-              <h3 className="text-lg font-bold text-gray-900 mb-2">Campaigns</h3>
-              <p className="text-gray-600 text-sm leading-relaxed">Create targeted service drives, track conversions, and broadcast WhatsApp updates effortlessly.</p>
-            </div>
-
-            <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 hover:shadow-xl transition-shadow group">
-              <div className="w-12 h-12 bg-amber-50 text-amber-600 rounded-xl flex items-center justify-center mb-5 group-hover:bg-amber-500 group-hover:text-white transition-colors">
-                <FiStar className="h-6 w-6" />
-              </div>
-              <h3 className="text-lg font-bold text-gray-900 mb-2">Reviews & Feedback</h3>
-              <p className="text-gray-600 text-sm leading-relaxed">Collect post-service feedback automatically to measure citizen satisfaction and staff ratings.</p>
-            </div>
-
-            <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 hover:shadow-xl transition-shadow group">
-              <div className="w-12 h-12 bg-green-50 text-green-600 rounded-xl flex items-center justify-center mb-5 group-hover:bg-green-600 group-hover:text-white transition-colors">
-                <FiCalendar className="h-6 w-6" />
-              </div>
-              <h3 className="text-lg font-bold text-gray-900 mb-2">Calendar & Tasks</h3>
-              <p className="text-gray-600 text-sm leading-relaxed">Schedule appointments, track government deadlines, set task reminders, and coordinate work.</p>
-            </div>
+            ))}
           </div>
         </div>
       </section>
@@ -559,9 +698,6 @@ const Home = () => {
             <motion.div initial="hidden" whileInView="visible" viewport={{ once: true }} variants={staggerContainer} className="lg:w-1/3">
               <motion.h2 variants={fadeUp} className="text-3xl md:text-4xl font-bold mb-4">Know Where Your Money Is.</motion.h2>
               <motion.p variants={fadeUp} className="text-navy-200 text-lg mb-8">Manage your centre's finances with real-time wallets, transactions, expenses, ledgers, and strict accounting controls.</motion.p>
-              <motion.button variants={fadeUp} className="text-teal-400 font-bold flex items-center hover:text-teal-300 transition-colors">
-                Explore Finance Features <FiArrowRight className="ml-2" />
-              </motion.button>
             </motion.div>
 
             <div className="lg:w-2/3 grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -584,6 +720,16 @@ const Home = () => {
                 <FiPieChart className="text-teal-400 h-8 w-8 mb-4" />
                 <h3 className="font-bold text-lg mb-2">Profit Analytics</h3>
                 <p className="text-navy-300 text-sm">Instantly visualize Gross Revenue vs Service Charges vs Expenses to calculate true Net Profit and perform deep financial analytics.</p>
+              </motion.div>
+              <motion.div initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: 0.4 }} className="bg-navy-800 border border-navy-700 p-6 rounded-2xl">
+                <FiSmartphone className="text-sky-400 h-8 w-8 mb-4" />
+                <h3 className="font-bold text-lg mb-2">UPI Payment Matching</h3>
+                <p className="text-navy-300 text-sm">The companion phone catches UPI payments from bank SMS and GPay, Paytm or PhonePe alerts and links them to service entries, so unverified entries stand out.</p>
+              </motion.div>
+              <motion.div initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: 0.5 }} className="bg-navy-800 border border-navy-700 p-6 rounded-2xl">
+                <FiClock className="text-rose-400 h-8 w-8 mb-4" />
+                <h3 className="font-bold text-lg mb-2">Pending Payments</h3>
+                <p className="text-navy-300 text-sm">Every unpaid or part-paid service in one list, with WhatsApp reminders to collect what is due.</p>
               </motion.div>
             </div>
           </div>
@@ -654,8 +800,48 @@ const Home = () => {
                     <p className="text-sm text-gray-600 mt-1">Create multiple teams, assign staff, measure exact team revenue, track team expenses, and analyze overall team profit.</p>
                   </div>
                 </motion.div>
+
+                <motion.div variants={fadeUp} className="flex gap-4">
+                  <div className="w-12 h-12 bg-amber-50 text-amber-600 rounded-xl flex items-center justify-center shrink-0">
+                    <FiAward className="h-6 w-6" />
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-gray-900">Weekly Reports &amp; Badges</h4>
+                    <p className="text-sm text-gray-600 mt-1">Each staff member gets a weekly and monthly report, and earns badges for good work, from 25 to collect.</p>
+                  </div>
+                </motion.div>
+
+                <motion.div variants={fadeUp} className="flex gap-4">
+                  <div className="w-12 h-12 bg-purple-50 text-purple-600 rounded-xl flex items-center justify-center shrink-0">
+                    <FiActivity className="h-6 w-6" />
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-gray-900">Year Recap &amp; Staff Status</h4>
+                    <p className="text-sm text-gray-600 mt-1">Every past year stays one click away, and staff get a recap slideshow of their year. Staff on leave or who have left can't sign in, but their work stays in payroll. Everyone can pick their own colour theme.</p>
+                  </div>
+                </motion.div>
               </div>
             </motion.div>
+          </div>
+        </div>
+      </section>
+
+      {/* WHO USES IT */}
+      <section id="roles" className="py-24 bg-navy-900">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <SectionHeading
+            dark
+            title="One App, the Right View for Everyone."
+            sub="Each person signs in and sees only what their role needs."
+          />
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+            {ROLES.map(({ icon: Icon, title, text }) => (
+              <div key={title} className="bg-navy-800 border border-navy-700 rounded-2xl p-6">
+                <Icon className="text-teal-400 h-7 w-7 mb-4" />
+                <h3 className="font-bold text-white mb-2">{title}</h3>
+                <p className="text-sm text-navy-300 leading-relaxed">{text}</p>
+              </div>
+            ))}
           </div>
         </div>
       </section>
@@ -671,8 +857,8 @@ const Home = () => {
           <div className="flex justify-center mb-12">
             <div className="flex flex-col items-center w-full max-w-4xl">
               <div className="bg-navy-900 text-white font-bold px-8 py-3 rounded-xl shadow-lg z-10 flex flex-col items-center">
-                <span>SUPERADMIN</span>
-                <span className="text-[10px] font-normal text-navy-300 mt-0.5 uppercase tracking-wide">Network Control</span>
+                <span>OWNER</span>
+                <span className="text-[10px] font-normal text-navy-300 mt-0.5 uppercase tracking-wide">All Centres</span>
               </div>
               
               <div className="w-full flex justify-center mt-[-2px]">
@@ -693,6 +879,8 @@ const Home = () => {
                   <div className="w-px h-6 bg-gray-300"></div>
                   <div className="bg-white border border-gray-200 text-gray-700 font-semibold px-4 py-1.5 rounded text-xs mb-2">Centre Admin</div>
                   <div className="w-px h-4 bg-gray-300"></div>
+                  <div className="bg-white border border-dashed border-gray-300 text-gray-600 font-medium px-4 py-1 rounded text-xs mb-2">Supervisor</div>
+                  <div className="w-px h-4 bg-gray-300"></div>
                   <div className="bg-gray-100 text-gray-600 px-4 py-1 rounded text-xs">Centre Staff</div>
                 </div>
                 
@@ -703,6 +891,8 @@ const Home = () => {
                   </div>
                   <div className="w-px h-6 bg-gray-300"></div>
                   <div className="bg-white border border-gray-200 text-gray-700 font-semibold px-4 py-1.5 rounded text-xs mb-2">Centre Admin</div>
+                  <div className="w-px h-4 bg-gray-300"></div>
+                  <div className="bg-white border border-dashed border-gray-300 text-gray-600 font-medium px-4 py-1 rounded text-xs mb-2">Supervisor</div>
                   <div className="w-px h-4 bg-gray-300"></div>
                   <div className="bg-gray-100 text-gray-600 px-4 py-1 rounded text-xs">Centre Staff</div>
                 </div>
@@ -715,11 +905,38 @@ const Home = () => {
                   <div className="w-px h-6 bg-gray-300"></div>
                   <div className="bg-white border border-gray-200 text-gray-700 font-semibold px-4 py-1.5 rounded text-xs mb-2">Centre Admin</div>
                   <div className="w-px h-4 bg-gray-300"></div>
+                  <div className="bg-white border border-dashed border-gray-300 text-gray-600 font-medium px-4 py-1 rounded text-xs mb-2">Supervisor</div>
+                  <div className="w-px h-4 bg-gray-300"></div>
                   <div className="bg-gray-100 text-gray-600 px-4 py-1 rounded text-xs">Centre Staff</div>
                 </div>
               </div>
             </div>
           </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl mx-auto text-left">
+            <div className="flex gap-4 bg-white rounded-2xl p-6 border border-gray-200">
+              <div className="w-12 h-12 bg-navy-900 text-teal-400 rounded-xl flex items-center justify-center shrink-0"><FiDatabase className="h-6 w-6" /></div>
+              <div>
+                <h3 className="font-bold text-gray-900">Your data, kept apart</h3>
+                <p className="text-sm text-gray-600 mt-1">Each organisation's data lives in its own database, never mixed with another organisation's.</p>
+              </div>
+            </div>
+            <div className="flex gap-4 bg-white rounded-2xl p-6 border border-gray-200">
+              <div className="w-12 h-12 bg-navy-900 text-teal-400 rounded-xl flex items-center justify-center shrink-0"><FiLink className="h-6 w-6" /></div>
+              <div>
+                <h3 className="font-bold text-gray-900">Your own portal link</h3>
+                <p className="text-sm text-gray-600 mt-1">Staff and customers sign in at your organisation's own address, like <span className="font-mono text-gray-800">/portal/your-centre</span>.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* FAQ */}
+      <section id="faq" className="py-24 bg-white border-b border-gray-200">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <SectionHeading title="Questions We Often Hear." />
+          <Faq />
         </div>
       </section>
 
@@ -732,23 +949,17 @@ const Home = () => {
             Bring your customers, service bookings, staff, WhatsApp notifications, and finances together into one intelligent platform.
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <button 
-              onClick={() => navigate('/login')} 
+            <button
+              onClick={() => navigate('/customer/register')}
               className="px-8 py-4 bg-navy-900 hover:bg-navy-800 text-white font-bold rounded-xl shadow-lg transition-all transform hover:-translate-y-0.5"
             >
-              Sign In to Sahayi
+              Book a Service
             </button>
-            <button 
-              onClick={() => navigate('/login')} 
-              className="px-8 py-4 bg-white/20 hover:bg-white/30 text-navy-900 font-bold rounded-xl border border-navy-900/10 transition-all"
-            >
-              Book Service Online
-            </button>
-            <Link 
-              to="/contact" 
+            <Link
+              to="/contact"
               className="px-8 py-4 bg-white hover:bg-gray-50 text-teal-600 font-bold rounded-xl shadow-md transition-all transform hover:-translate-y-0.5"
             >
-              Contact Sales
+              Contact Us
             </Link>
           </div>
         </div>
@@ -773,20 +984,20 @@ const Home = () => {
             <div>
               <h4 className="text-white font-bold mb-4 uppercase tracking-wider text-sm">Product</h4>
               <ul className="space-y-3 text-sm">
-                <li><button onClick={() => navigate('/login')} className="hover:text-teal-400 transition-colors">Service Booking Portal</button></li>
-                <li><a href="#features" className="hover:text-teal-400 transition-colors">WhatsApp Integration</a></li>
-                <li><a href="#features" className="hover:text-teal-400 transition-colors">Token Management</a></li>
+                <li><a href="#features" className="hover:text-teal-400 transition-colors">Features</a></li>
+                <li><a href="#smart-tools" className="hover:text-teal-400 transition-colors">Smart Tools</a></li>
                 <li><a href="#finances" className="hover:text-teal-400 transition-colors">Accounting &amp; Wallets</a></li>
+                <li><a href="#faq" className="hover:text-teal-400 transition-colors">FAQ</a></li>
               </ul>
             </div>
 
             <div>
-              <h4 className="text-white font-bold mb-4 uppercase tracking-wider text-sm">Company</h4>
+              <h4 className="text-white font-bold mb-4 uppercase tracking-wider text-sm">For Citizens</h4>
               <ul className="space-y-3 text-sm">
-                <li><a href="#" className="hover:text-teal-400 transition-colors">About Us</a></li>
-                <li><Link to="/contact" className="hover:text-teal-400 transition-colors">Contact Support</Link></li>
-                <li><a href="#" className="hover:text-teal-400 transition-colors">Privacy Policy</a></li>
-                <li><a href="#" className="hover:text-teal-400 transition-colors">Terms of Service</a></li>
+                <li><Link to="/customer/register" className="hover:text-teal-400 transition-colors">Book a Service</Link></li>
+                <li><a href="#track" className="hover:text-teal-400 transition-colors">Track Your Application</a></li>
+                <li><Link to="/aadhaar-docufinder" className="hover:text-teal-400 transition-colors">Aadhaar DocuFinder</Link></li>
+                <li><Link to="/contact" className="hover:text-teal-400 transition-colors">Contact Us</Link></li>
               </ul>
             </div>
           </div>
