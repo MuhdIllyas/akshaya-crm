@@ -2,16 +2,16 @@
 // after 31 December. Once closed it's marked seen; My Profile can replay it.
 import React, { useEffect, useState } from 'react';
 import YearRecap from './YearRecap';
+import { recapWindowOpen } from './recapClock';
 import { getMyRecap, getPendingRecap, markRecapSeen } from '../../services/yearRecapService';
 
-// January and February only, so the rest of the year makes no extra request.
-const inWindow = () => Number(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }).slice(5, 7)) <= 2;
 
 export default function YearRecapGate() {
   const [shown, setShown] = useState(null); // { recap, message }
 
   useEffect(() => {
-    if (!inWindow()) return undefined;
+    // January and February only, so the rest of the year makes no extra request.
+    if (!recapWindowOpen()) return undefined;
     let alive = true;
     getPendingRecap()
       .then(async ({ year }) => {

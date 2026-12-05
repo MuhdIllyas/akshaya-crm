@@ -8,6 +8,7 @@ import axios from 'axios';
 import { toast } from 'react-toastify';
 import { FiPlayCircle, FiSave } from 'react-icons/fi';
 import YearRecap from './YearRecap';
+import { recapWindowOpen, recapYear } from './recapClock';
 import { isActiveStaff } from '../../utils/staffStatus';
 import { getRecapMessage, previewRecap, saveRecapMessage } from '../../services/yearRecapService';
 
@@ -17,13 +18,10 @@ const SOURCE_NOTE = {
   'built-in': 'Using the built-in message. Write your own here to replace it.',
 };
 
-// In January and February the preview is last year's recap, the one staff are watching then.
-const istToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-const previewIsLastYear = () => Number(istToday().slice(5, 7)) <= 2;
-
 export default function YearRecapSettings() {
-  const lastYear = previewIsLastYear();
-  const previewYear = Number(istToday().slice(0, 4)) - (lastYear ? 1 : 0);
+  // In January and February the preview is last year's recap, the one staff are watching then.
+  const lastYear = recapWindowOpen();
+  const previewYear = recapYear() - (lastYear ? 1 : 0);
   const isSuper = localStorage.getItem('role') === 'superadmin';
   const [text, setText] = useState('');
   const [signature, setSignature] = useState('');

@@ -11,8 +11,9 @@
 import express from 'express';
 import pool from '../db.js';
 import { authMiddleware } from './staff.js';
-import { currentYearIST } from '../utils/dates.js';
-import { computeRecap, getFrozenRecap, messageFor, recapWindowOpen, saveMessage } from '../utils/yearRecap.js';
+import {
+  computeRecap, getFrozenRecap, isStaleTest, messageFor, recapWindowOpen, recapYearNow, saveMessage,
+} from '../utils/yearRecap.js';
 
 const router = express.Router();
 const STAFF = authMiddleware(['staff', 'supervisor']);
@@ -21,7 +22,7 @@ const isSuper = (req) => String(req.user?.role || '').toLowerCase() === 'superad
 
 const yearParam = (v) => {
   const y = Number.parseInt(v, 10);
-  return Number.isInteger(y) && y >= 2000 && y < currentYearIST() ? y : null;
+  return Number.isInteger(y) && y >= 2000 && y < recapYearNow() ? y : null;
 };
 
 const fail = (res, label, err) => {
@@ -32,7 +33,7 @@ const fail = (res, label, err) => {
 router.get('/pending', STAFF, async (req, res) => {
   try {
     if (!recapWindowOpen()) return res.json({ year: null });
-    const year = currentYearIST() - 1;
+    const year = recapYearNow() - 1;
     const recap = await getFrozenRecap(Number(req.user.id), year);
     res.json({ year: recap && !recap.seen_at ? year : null });
   } catch (err) { fail(res, 'pending', err); }
@@ -44,7 +45,7 @@ router.get('/years', STAFF, async (req, res) => {
       SELECT DISTINCT y FROM (
         SELECT EXTRACT(YEAR FROM created_at)::int AS y FROM service_entries WHERE staff_id = $1
         UNION SELECT EXTRACT(YEAR FROM date)::int FROM attendance WHERE staff_id = $1
-      ) x WHERE y < $2 ORDER BY y DESC`, [req.user.id, currentYearIST()]);
+      ) x WHERE y < $2 ORDER BY y DESC`, [req.user.id, recapYearNow()]);
     res.json({ years: rows.map((r) => r.y) });
   } catch (err) { fail(res, 'years', err); }
 });
@@ -84,12 +85,12 @@ router.get('/preview', ADMIN, async (req, res) => {
     // the saved copy if they've opened it, else worked out now (and not saved).
     // The rest of the year: this year so far.
     const lastYear = recapWindowOpen();
-    const year = currentYearIST() - (lastYear ? 1 : 0);
+    const year = recapYearNow() - (lastYear ? 1 : 0);
     let data = null;
     if (lastYear) {
       const saved = await pool.query(
         `SELECT data FROM staff_year_recaps WHERE staff_id = $1 AND year = $2`, [staffId, year]);
-      if (saved.rows[0]) data = saved.rows[0].data?.empty ? null : saved.rows[0].data;
+      if (saved.rows[0] && !isStaleTest(saved.rows[0].data)) data = saved.rows[0].data?.empty ? null : saved.rows[0].data;
       else data = (await computeRecap(staffId, year))?.data || null;
     } else {
       data = (await computeRecap(staffId, year))?.data || null;

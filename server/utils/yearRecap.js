@@ -223,11 +223,27 @@ export const computeRecap = async (staffId, year) => {
 
 /** A finished year's recap, worked out and frozen the first time it's asked for.
  *  Returns { data, seen_at } or null (nothing that year). */
+/* Testing only (staging): RECAP_TEST_DATE=2027-01-01 in the server's .env makes the recap
+   act as if today were that date. Recaps saved meanwhile are marked as tests and thrown
+   away once the setting is removed, so the real January works them out again. */
+const testDate = () => {
+  const v = String(process.env.RECAP_TEST_DATE || '').trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null;
+};
+export const recapTestMode = () => Boolean(testDate());
+export const recapYearNow = () => (testDate() ? Number(testDate().slice(0, 4)) : currentYearIST());
+/** A saved recap left from testing, now that testing is over. */
+export const isStaleTest = (data) => Boolean(data?.test) && !recapTestMode();
+
 export const getFrozenRecap = async (staffId, year) => {
-  if (year >= currentYearIST()) return null;
+  if (year >= recapYearNow()) return null;
   const read = async () => (await pool.query(
     `SELECT data, seen_at FROM staff_year_recaps WHERE staff_id = $1 AND year = $2`, [staffId, year])).rows[0];
-  const saved = await read();
+  let saved = await read();
+  if (saved && isStaleTest(saved.data)) {
+    await pool.query(`DELETE FROM staff_year_recaps WHERE staff_id = $1 AND year = $2`, [staffId, year]);
+    saved = null;
+  }
   if (saved) return saved.data?.empty ? null : saved;
   // December's badges are normally given at 12:40 am on 1 January. Someone signing in
   // before that would freeze a recap without them, so give them now (safe to repeat).
@@ -237,13 +253,14 @@ export const getFrozenRecap = async (staffId, year) => {
   await pool.query(
     `INSERT INTO staff_year_recaps (staff_id, year, centre_id, data) VALUES ($1, $2, $3, $4)
      ON CONFLICT (staff_id, year) DO NOTHING`,
-    [staffId, year, result?.centreId ?? null, JSON.stringify(result ? result.data : { empty: true })]);
+    [staffId, year, result?.centreId ?? null,
+      JSON.stringify({ ...(result ? result.data : { empty: true }), ...(recapTestMode() ? { test: true } : {}) })]);
   const row = await read();
   return row && !row.data?.empty ? row : null;
 };
 
 /** The recap pops up from 1 January to the end of February, until seen. */
-export const recapWindowOpen = () => istParts().month <= 2;
+export const recapWindowOpen = () => (testDate() ? Number(testDate().slice(5, 7)) : istParts().month) <= 2;
 
 /* ---------------- the centre's thank-you message ---------------- */
 
