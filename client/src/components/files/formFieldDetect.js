@@ -306,7 +306,7 @@ export const detectFields = (pagesText, pageWidths = [], measure = browserMeasur
         // A piece that is nothing but dots: the whole piece is the blank.
         if (t.leaderOnly) {
           if (t.w >= MIN_LEADER_WIDTH && (/[^\s-]/.test(t.str) || /-{6,}/.test(t.str))) {
-            add({ ...boxFor(page, t.x + 1.5, t.x + t.w, t, 'text'), label: label(textLeftOf(line, i), textRightOf(line, i), blankBeforeText(line, i)), lineStart: i === 0 });
+            add({ ...boxFor(page, t.x + 1.5, t.x + t.w, t, 'text'), label: label(textLeftOf(line, i), textRightOf(line, i), blankBeforeText(line, i)), lineStart: !malayalam && !cleanLabel(textLeftOf(line, i)) });
           }
           return;
         }
@@ -336,7 +336,7 @@ export const detectFields = (pagesText, pageWidths = [], measure = browserMeasur
           const beforeTaken = prevEnd > 0 || blankBeforeText(line, i);
           prevEnd = end;
           if (x1 - x0 < MIN_LEADER_WIDTH) return;
-          add({ ...boxFor(page, x0 + 1.5, x1, t, 'text'), label: label(before, after, beforeTaken), lineStart: i === 0 && !t.str.slice(0, run.index).trim() });
+          add({ ...boxFor(page, x0 + 1.5, x1, t, 'text'), label: label(before, after, beforeTaken), lineStart: !malayalam && !t.str.slice(0, run.index).trim() && !cleanLabel(textLeftOf(line, i)) });
         });
 
         // [ ] tick boxes, labelled by the text before them (or after, for "[ ] Yes")
@@ -365,8 +365,10 @@ export const detectFields = (pagesText, pageWidths = [], measure = browserMeasur
     }
   });
 
-  // Follow-on lines of a multi-line blank (Address): an unlabelled blank that starts its line,
-  // right under a labelled one in the same column, takes its label with "(line 2)", "(line 3)", …
+  // Follow-on lines of a multi-line blank (Address): an unlabelled blank with no label text just
+  // left of it (it starts its line or its column), right under a labelled one in the same column,
+  // takes its label with "(line 2)", "(line 3)", … English forms only: Malayalam PDFs often report
+  // their text positions too loosely to tell.
   const ordered = [...fields].sort(readingOrder);
   for (const f of ordered) {
     if (f.label || f.kind !== 'text' || !f.lineStart) continue;
