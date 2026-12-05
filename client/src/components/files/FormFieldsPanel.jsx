@@ -44,7 +44,7 @@ const FormFieldsPanel = ({
     const v = values[f.id] || '';
     return (
       <div key={f.id} className={`px-3 py-1.5 rounded-lg ${active ? 'bg-sky-50 ring-1 ring-sky-300' : ''}`}>
-        <label htmlFor={`tfin-${f.id}`} className="block text-[11px] font-medium text-slate-500 mb-0.5 truncate" title={f.label}>
+        <label htmlFor={`tfin-${f.id}`} className="block text-[11px] font-medium text-slate-500 mb-0.5 truncate" title={labelOf(f)}>
           {labelOf(f)}
         </label>
         <input id={`tfin-${f.id}`} type="text" value={v} spellCheck={false}

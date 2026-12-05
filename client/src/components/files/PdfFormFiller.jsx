@@ -13,6 +13,7 @@ import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { PDFDocument, PDFTextField, PDFCheckBox, StandardFonts, rgb, degrees } from 'pdf-lib';
 import {
   FiX, FiType, FiCheck, FiMousePointer, FiPrinter, FiDownload, FiZoomIn, FiZoomOut, FiTrash2, FiMove, FiCalendar, FiList,
+  FiBold, FiItalic, FiUnderline,
 } from 'react-icons/fi';
 import FormFieldsPanel from './FormFieldsPanel';
 import { readPageText, detectFields, guessLabel, fieldNumbers, fieldTitle, FIELD_BASELINE } from './formFieldDetect';
@@ -50,10 +51,24 @@ const todayText = () => {
   return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
 };
 
+// Text formatting of a field or free text: { bold, italic, underline, strike }
+const fontSpec = (fmt) => `${fmt?.italic ? 'italic ' : ''}${fmt?.bold ? 'bold ' : ''}`;
+const fmtCss = (fmt) => ({
+  fontWeight: fmt?.bold ? 700 : 400,
+  fontStyle: fmt?.italic ? 'italic' : 'normal',
+  textDecorationLine: [fmt?.underline && 'underline', fmt?.strike && 'line-through'].filter(Boolean).join(' ') || 'none',
+});
+const FORMATS = [
+  { key: 'bold', label: 'Bold', icon: FiBold },
+  { key: 'italic', label: 'Italic', icon: FiItalic },
+  { key: 'underline', label: 'Underline', icon: FiUnderline },
+  { key: 'strike', label: 'Strikethrough', icon: null },
+];
+
 let measureCtx = null;
-const measureWidth = (text, px, family = FONT_CSS) => {
+const measureWidth = (text, px, family = FONT_CSS, fmt) => {
   if (!measureCtx) measureCtx = document.createElement('canvas').getContext('2d');
-  measureCtx.font = `${px}px ${family}`;
+  measureCtx.font = `${fontSpec(fmt)}${px}px ${family}`;
   return measureCtx.measureText(text).width;
 };
 
@@ -65,10 +80,10 @@ const newId = () => `i${nextId++}`;
 // (to MIN_FIELD_SIZE).
 const MIN_FIELD_SIZE = 6;
 const READABLE_FIELD_SIZE = 8;
-const fieldFontSize = (f, value, pageWidth) => {
+const fieldFontSize = (f, value, pageWidth, fmt) => {
   const text = String(value || '');
   if (!text) return f.size;
-  const w100 = measureWidth(text, 100, fontCssFor(text));
+  const w100 = measureWidth(text, 100, fontCssFor(text), fmt);
   if (!w100) return f.size;
   const inBox = ((f.w - 2) * 100) / w100;
   if (inBox >= Math.min(f.size, READABLE_FIELD_SIZE)) return Math.min(f.size, inBox);
@@ -77,7 +92,7 @@ const fieldFontSize = (f, value, pageWidth) => {
 };
 const hasValue = (f, v) => (f.kind === 'tick' ? v === true : String(v || '').trim() !== '');
 // Size of a field's text: what staff set with A−/A+, otherwise fitted to the box.
-const fieldSize = (f, value, pageWidth, style) => style?.size || fieldFontSize(f, value, pageWidth);
+const fieldSize = (f, value, pageWidth, style) => style?.size || fieldFontSize(f, value, pageWidth, style);
 
 // Ink colours. Everything uses the chosen ink unless a field or text was given its own colour.
 const INKS = [
@@ -145,7 +160,7 @@ const PdfPage = ({ index, info, proxy, scale, tool, items, fieldValues, selected
             const top = f.h * FIELD_BASELINE * scale - fs * baselineFor(text);
             content = (
               <span className="absolute pointer-events-none"
-                style={{ left: scale, top, fontSize: fs, lineHeight: LINE_HEIGHT, fontFamily: fontCssFor(text), whiteSpace: 'pre', color }}>
+                style={{ left: scale, top, fontSize: fs, lineHeight: LINE_HEIGHT, fontFamily: fontCssFor(text), whiteSpace: 'pre', color, ...fmtCss(st) }}>
                 {text}
               </span>
             );
@@ -233,7 +248,7 @@ const PdfPage = ({ index, info, proxy, scale, tool, items, fieldValues, selected
           const px = it.size * scale;
           const lines = (it.text || '').split('\n');
           const family = fontCssFor(it.text);
-          const width = Math.max(px * 2, ...lines.map(l => measureWidth(l, px, family))) + 6;
+          const width = Math.max(px * 2, ...lines.map(l => measureWidth(l, px, family, it))) + 6;
           const height = lines.length * px * LINE_HEIGHT;
           return (
             <div key={it.id} className="absolute" style={{ left: it.x * scale, top: it.y * scale }}
@@ -264,7 +279,7 @@ const PdfPage = ({ index, info, proxy, scale, tool, items, fieldValues, selected
                 rows={1}
                 className={`block m-0 p-0 border-0 bg-transparent resize-none overflow-hidden ${
                   selected ? 'outline-1 outline-dashed outline-navy-500 bg-sky-50/40' : 'outline-none hover:outline-1 hover:outline-dashed hover:outline-slate-300'}`}
-                style={{ width, height, fontSize: px, lineHeight: LINE_HEIGHT, fontFamily: family, whiteSpace: 'pre', color: inkOf(it.color || ink).css }}
+                style={{ width, height, fontSize: px, lineHeight: LINE_HEIGHT, fontFamily: family, whiteSpace: 'pre', color: inkOf(it.color || ink).css, ...fmtCss(it) }}
               />
             </div>
           );
@@ -681,6 +696,9 @@ const PdfFormFiller = ({ file, fillValues = [], onClose }) => {
   const buildPdf = async () => {
     const doc = await PDFDocument.load(bytesRef.current, { ignoreEncryption: true });
     const helvetica = await doc.embedFont(StandardFonts.Helvetica);
+    const helveticaBold = await doc.embedFont(StandardFonts.HelveticaBold);
+    const helveticaOblique = await doc.embedFont(StandardFonts.HelveticaOblique);
+    const helveticaBoldOblique = await doc.embedFont(StandardFonts.HelveticaBoldOblique);
     // The Malayalam font is only embedded (subset, a few KB) when some text needs it.
     let malayalam = null;
     const anyMalayalam = items.some(i => hasMalayalam(i.text))
@@ -690,7 +708,13 @@ const PdfFormFiller = ({ file, fillValues = [], onClose }) => {
       const { embedMalayalamFont } = await import('./malayalamPdfFont');
       malayalam = await embedMalayalamFont(doc);
     }
-    const fontFor = (text) => (hasMalayalam(text) ? malayalam : helvetica);
+    // Latin text has real bold/italic Helvetica; the Malayalam font has one weight, so its bold and
+    // italic are drawn by drawLine (a second, slightly shifted pass; a slant).
+    const fontFor = (text, fmt) => {
+      if (hasMalayalam(text)) return malayalam;
+      if (fmt?.bold) return fmt?.italic ? helveticaBoldOblique : helveticaBold;
+      return fmt?.italic ? helveticaOblique : helvetica;
+    };
     const unsupported = new Set();
     const canWrite = (text) => {
       if (hasMalayalam(text)) {
@@ -735,13 +759,27 @@ const PdfFormFiller = ({ file, fillValues = [], onClose }) => {
     // One line of text from (x, baselineY): fontkit shapes a whole string as one script (taken from
     // its first letter), so "Village: ജില്ല" would lose its Malayalam conjuncts. Draw Malayalam and
     // other text as separate runs.
-    const drawLine = (page, vp, text, x, baselineY, size, font, rotate, color) => {
+    const drawLine = (page, vp, text, x, baselineY, size, font, rotate, color, fmt) => {
+      const isMalayalamFont = font === malayalam;
+      const slant = isMalayalamFont && fmt?.italic ? { ySkew: degrees(12) } : {}; // pdf-lib's ySkew leans letters sideways
       let runX = x;
-      for (const run of font === helvetica ? [text] : splitMalayalamRuns(text)) {
+      for (const run of isMalayalamFont ? splitMalayalamRuns(text) : [text]) {
         const [px, py] = vp.convertToPdfPoint(runX, baselineY);
-        page.drawText(run, { x: px, y: py, size, font, color, rotate });
+        page.drawText(run, { x: px, y: py, size, font, color, rotate, ...slant });
+        if (isMalayalamFont && fmt?.bold) {
+          const [bx, by] = vp.convertToPdfPoint(runX + size * 0.04, baselineY);
+          page.drawText(run, { x: bx, y: by, size, font, color, rotate, ...slant });
+        }
         runX += font.widthOfTextAtSize(run, size);
       }
+      // Underline just below the baseline; strikethrough through the middle of the letters
+      const rule = (dy) => {
+        const [sx, sy] = vp.convertToPdfPoint(x, baselineY + dy);
+        const [ex, ey] = vp.convertToPdfPoint(runX, baselineY + dy);
+        page.drawLine({ start: { x: sx, y: sy }, end: { x: ex, y: ey }, thickness: Math.max(0.5, size * 0.06), color });
+      };
+      if (fmt?.underline) rule(size * 0.12);
+      if (fmt?.strike) rule(-size * 0.28);
     };
 
     // Template fields: what staff typed in the side panel
@@ -759,7 +797,7 @@ const PdfFormFiller = ({ file, fillValues = [], onClose }) => {
       }
       const text = String(v).trim();
       if (!canWrite(text)) continue;
-      drawLine(page, vp, text, fx + 1, fy + f.h * FIELD_BASELINE, fieldSize(f, text, vp.width, st), fontFor(text), degrees(vp.rotation || 0), colorOf(st.color));
+      drawLine(page, vp, text, fx + 1, fy + f.h * FIELD_BASELINE, fieldSize(f, text, vp.width, st), fontFor(text, st), degrees(vp.rotation || 0), colorOf(st.color), st);
     }
 
     // Added text and ticks
@@ -773,11 +811,11 @@ const PdfFormFiller = ({ file, fillValues = [], onClose }) => {
         continue;
       }
       // One font for the whole box, the same one the box uses on screen
-      const font = fontFor(it.text);
+      const font = fontFor(it.text, it);
       const baseline = baselineFor(it.text);
       (it.text || '').split('\n').forEach((line, i) => {
         if (!line.trim() || !canWrite(line)) return;
-        drawLine(page, vp, line, it.x, it.y + it.size * (baseline + LINE_HEIGHT * i), it.size, font, rotate, colorOf(it.color));
+        drawLine(page, vp, line, it.x, it.y + it.size * (baseline + LINE_HEIGHT * i), it.size, font, rotate, colorOf(it.color), it);
       });
     }
 
@@ -847,6 +885,15 @@ const PdfFormFiller = ({ file, fillValues = [], onClose }) => {
   };
 
   // A colour applies to the selected text or field; with nothing selected it becomes the ink for everything.
+  // Bold / italic / underline / strikethrough for the selected free text or field being filled
+  const formatTarget = selectedItem?.type === 'text' ? selectedItem
+    : activeField?.kind === 'text' ? activeStyle : null;
+  const toggleFormat = (key) => {
+    if (selectedItem?.type === 'text') changeItem(selectedItem.id, { [key]: !selectedItem[key] });
+    else if (activeField?.kind === 'text') setFieldStyle(activeField.id, { [key]: !activeStyle[key] });
+    setDirty(true);
+  };
+
   const chooseInk = (id) => {
     if (selectedItem) changeItem(selectedItem.id, { color: id });
     else if (activeField) setFieldStyle(activeField.id, { color: id });
@@ -925,6 +972,20 @@ const PdfFormFiller = ({ file, fillValues = [], onClose }) => {
                     onClick={() => chooseInk(c.id)}
                     className={`h-5 w-5 rounded-full border-2 transition-transform ${currentInk === c.id ? 'border-slate-700 scale-110' : 'border-white ring-1 ring-slate-300 hover:scale-110'}`}
                     style={{ background: c.css }} />
+                ))}
+                <span className="w-px h-6 bg-slate-200 mx-1" />
+              </div>
+            )}
+            {formatTarget && (
+              <div className="flex items-center gap-0.5 mr-1" role="group" aria-label="Text format">
+                {FORMATS.map(({ key, label, icon: Icon }) => (
+                  <button key={key} type="button" title={label} aria-label={label} aria-pressed={!!formatTarget[key]}
+                    onMouseDown={e => e.preventDefault()} /* keep typing in the field */
+                    onClick={() => toggleFormat(key)}
+                    className={`h-7 w-7 flex items-center justify-center rounded border text-xs ${formatTarget[key]
+                      ? 'bg-navy-700 text-white border-navy-700' : 'border-slate-200 text-slate-700 hover:bg-slate-50'}`}>
+                    {Icon ? <Icon className="h-3.5 w-3.5" /> : <span className="font-bold line-through">S</span>}
+                  </button>
                 ))}
                 <span className="w-px h-6 bg-slate-200 mx-1" />
               </div>
