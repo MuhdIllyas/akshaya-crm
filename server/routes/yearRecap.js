@@ -3,7 +3,8 @@
 //   GET  /api/yearrecap/years          (staff, supervisor) → { years: [2026, …] } finished years they can replay
 //   GET  /api/yearrecap/mine/:year     (staff, supervisor) → { recap, message }
 //   POST /api/yearrecap/mine/:year/seen
-//   GET  /api/yearrecap/preview?staffId= (admin, superadmin) → this year so far, worked out live, never saved
+//   GET  /api/yearrecap/preview?staffId= (admin, superadmin) → Jan–Feb: last year's recap (saved copy if any);
+//                                        otherwise this year so far. Never saves.
 //   GET  /api/yearrecap/message        (admin, superadmin; superadmin: ?centre_id, none = organization-wide)
 //   PUT  /api/yearrecap/message        { text, signature [, centre_id] }
 
@@ -79,9 +80,24 @@ router.get('/preview', ADMIN, async (req, res) => {
     if (!isSuper(req) && Number(rows[0].centre_id) !== Number(req.user.centre_id)) {
       return res.status(403).json({ error: 'Only staff in your centre' });
     }
-    const result = await computeRecap(staffId, currentYearIST());
-    if (!result) return res.status(404).json({ error: 'No services or attendance for them this year yet' });
-    res.json({ recap: result.data, message: await messageFor(rows[0].centre_id), preview: true });
+    // In January and February staff are watching last year's recap, so show that one:
+    // the saved copy if they've opened it, else worked out now (and not saved).
+    // The rest of the year: this year so far.
+    const lastYear = recapWindowOpen();
+    const year = currentYearIST() - (lastYear ? 1 : 0);
+    let data = null;
+    if (lastYear) {
+      const saved = await pool.query(
+        `SELECT data FROM staff_year_recaps WHERE staff_id = $1 AND year = $2`, [staffId, year]);
+      if (saved.rows[0]) data = saved.rows[0].data?.empty ? null : saved.rows[0].data;
+      else data = (await computeRecap(staffId, year))?.data || null;
+    } else {
+      data = (await computeRecap(staffId, year))?.data || null;
+    }
+    if (!data) {
+      return res.status(404).json({ error: lastYear ? `No services or attendance for them in ${year}` : 'No services or attendance for them this year yet' });
+    }
+    res.json({ recap: data, message: await messageFor(rows[0].centre_id), preview: true, year, finished: lastYear });
   } catch (err) { fail(res, 'preview', err); }
 });
 

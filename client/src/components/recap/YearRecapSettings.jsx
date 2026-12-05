@@ -17,7 +17,13 @@ const SOURCE_NOTE = {
   'built-in': 'Using the built-in message. Write your own here to replace it.',
 };
 
+// In January and February the preview is last year's recap, the one staff are watching then.
+const istToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+const previewIsLastYear = () => Number(istToday().slice(5, 7)) <= 2;
+
 export default function YearRecapSettings() {
+  const lastYear = previewIsLastYear();
+  const previewYear = Number(istToday().slice(0, 4)) - (lastYear ? 1 : 0);
   const isSuper = localStorage.getItem('role') === 'superadmin';
   const [text, setText] = useState('');
   const [signature, setSignature] = useState('');
@@ -123,7 +129,11 @@ export default function YearRecapSettings() {
 
       <section className="rounded-2xl border border-slate-200 p-5">
         <h3 className="font-semibold text-slate-900">Preview</h3>
-        <p className="mt-1 text-sm text-slate-500">See a staff member’s recap with this year’s figures so far. The real one, in January, uses the whole year.</p>
+        <p className="mt-1 text-sm text-slate-500">
+          {lastYear
+            ? `See the ${previewYear} recap a staff member is shown now, with the same figures they see.`
+            : 'See a staff member’s recap with this year’s figures so far. The real one, in January, uses the whole year.'}
+        </p>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <label className="sr-only" htmlFor="recap-staff">Staff member</label>
           <select

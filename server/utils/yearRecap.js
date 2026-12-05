@@ -11,7 +11,7 @@
 
 import pool from '../db.js';
 import { currentYearIST, istParts, yearBounds } from './dates.js';
-import { BADGE_BY_KEY } from './staffBadges.js';
+import { BADGE_BY_KEY, computePeriod } from './staffBadges.js';
 import { getSetting, setSetting } from './orgSettings.js';
 import { STAFF_ROLES_SQL } from './roles.js';
 
@@ -229,6 +229,10 @@ export const getFrozenRecap = async (staffId, year) => {
     `SELECT data, seen_at FROM staff_year_recaps WHERE staff_id = $1 AND year = $2`, [staffId, year])).rows[0];
   const saved = await read();
   if (saved) return saved.data?.empty ? null : saved;
+  // December's badges are normally given at 12:40 am on 1 January. Someone signing in
+  // before that would freeze a recap without them, so give them now (safe to repeat).
+  await computePeriod('month', `${year}-12-01`)
+    .catch((err) => console.error('year recap: December badges:', err.message));
   const result = await computeRecap(staffId, year);
   await pool.query(
     `INSERT INTO staff_year_recaps (staff_id, year, centre_id, data) VALUES ($1, $2, $3, $4)
