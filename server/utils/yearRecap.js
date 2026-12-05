@@ -144,7 +144,7 @@ export const computeRecap = async (staffId, year) => {
        WHERE staff_id = $1 AND period_start >= $2::date AND period_start < $3::date
        GROUP BY 1, 2 ORDER BY 3 DESC, 1`, P),
     optional(`
-      SELECT COUNT(*) AS n, AVG(staff_rating) AS avg
+      SELECT COUNT(*) AS n, AVG(staff_rating) AS avg, COUNT(*) FILTER (WHERE staff_rating >= 4) AS good
         FROM service_reviews
        WHERE staff_id = $1 AND is_submitted = TRUE AND staff_rating IS NOT NULL
          AND created_at >= $2::date AND created_at < $3::date`, P),
@@ -208,6 +208,7 @@ export const computeRecap = async (staffId, year) => {
     },
     reviews: {
       count: num(r.n),
+      good: num(r.good),
       rating: r.avg == null ? null : Math.round(Number(r.avg) * 10) / 10,
       quote: quote[0] ? { text: String(quote[0].review_text).trim(), month: quote[0].m } : null,
     },

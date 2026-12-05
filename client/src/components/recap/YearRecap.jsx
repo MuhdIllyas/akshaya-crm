@@ -185,7 +185,7 @@ const buildSlides = (r, message, { preview, onFinish }) => {
         <div className="yr-in yr-kicker">Showing up, all year</div>
         <div className="yr-grid">
           <div className="yr-in yr-d1 yr-card"><b>{n0(a.present_days)}</b><span>{a.present_days === 1 ? 'day' : 'days'} at the centre</span></div>
-          {a.on_time_pct != null && a.on_time_pct >= 50 && (
+          {a.on_time_pct != null && a.on_time_pct >= 80 && (
             <div className="yr-in yr-d2 yr-card"><b>{a.on_time_pct}%</b><span>of days on time</span></div>
           )}
           {a.full_weeks > 0 && (
@@ -216,14 +216,28 @@ const buildSlides = (r, message, { preview, onFinish }) => {
     ));
   }
 
+  // Only good news here: the average shows when it's 4★ or more; otherwise
+  // the count of 4★ and 5★ reviews (if any) and a kind comment.
   const rv = r.reviews || {};
-  if (rv.count > 0 && rv.rating != null) {
+  const showAvg = rv.count > 0 && rv.rating != null && rv.rating >= 4;
+  const good = rv.good ?? 0;
+  if (showAvg || good > 0) {
     add('reviews', () => (
       <div className="yr-row" style={{ alignItems: 'center' }}>
         <div className="yr-col" style={{ gap: 10 }}>
-          <div className="yr-in yr-kicker">Customers rated you</div>
-          <div className="yr-in yr-d1 yr-huge">{rv.rating.toFixed(1)}</div>
-          <div className="yr-in yr-d2 yr-kicker">from {plural(rv.count, 'review')}</div>
+          {showAvg ? (
+            <>
+              <div className="yr-in yr-kicker">Customers rated you</div>
+              <div className="yr-in yr-d1 yr-huge">{rv.rating.toFixed(1)}</div>
+              <div className="yr-in yr-d2 yr-kicker">from {plural(rv.count, 'review')}</div>
+            </>
+          ) : (
+            <>
+              <div className="yr-in yr-kicker">Happy customers</div>
+              <div className="yr-in yr-d1 yr-huge">{n0(good)}</div>
+              <div className="yr-in yr-d2 yr-kicker">{good === 1 ? 'customer' : 'customers'} gave you 4 or 5 stars</div>
+            </>
+          )}
         </div>
         {rv.quote && (
           <blockquote className="yr-in yr-d3 yr-quote">
@@ -246,7 +260,7 @@ const buildSlides = (r, message, { preview, onFinish }) => {
           {c.collected > 0 && <div className="yr-in yr-d2 yr-card"><b className={inr(c.collected).length > 7 ? 'sm' : ''}>{inr(c.collected)}</b><span>collected</span></div>}
           {c.team > 0 && <div className="yr-in yr-d2 yr-card"><b>{n0(c.team)}</b><span>people on the team</span></div>}
         </div>
-        {c.reviews > 0 && c.rating != null && (
+        {c.reviews > 0 && c.rating != null && c.rating >= 4 && (
           <div className="yr-in yr-d3 yr-kicker">Customers gave the centre {c.rating.toFixed(1)} stars across {plural(c.reviews, 'review')}.</div>
         )}
       </div>
