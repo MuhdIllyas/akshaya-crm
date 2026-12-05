@@ -12,6 +12,7 @@ import { aadhaarColumns, hashAadhaar, digitsOnly, linkEntryToCustomerByAadhaar }
 import { staffCustomerCentre, isCustomerAtCentre, bookingInCentreSql } from '../utils/customerCentres.js';
 import { triggerNotification } from '../utils/communication/notificationEngine.js';
 import { isStaffLike } from "../utils/roles.js";
+import { parseYear, yearBounds, currentYearIST } from "../utils/dates.js";
 
 const router = express.Router();
 
@@ -844,7 +845,7 @@ const TIME_RANGE_SQL = {
 function buildTrackingFilters(query, user) {
   const {
     centre_id, status, priority, start_date, end_date, timeRange,
-    staff, search, aadhaar, expiry, date, service, subcategory, reviewed,
+    staff, search, aadhaar, expiry, date, service, subcategory, reviewed, year,
   } = query;
 
   const conditions = [];
@@ -868,6 +869,20 @@ function buildTrackingFilters(query, user) {
   if (start_date) add(`se.created_at >= ?`, start_date);
   if (end_date) add(`se.created_at <= ?`, end_date);
   if (TIME_RANGE_SQL[timeRange]) conditions.push(TIME_RANGE_SQL[timeRange]);
+
+  // Year archive (utils/dates.js): the current year also keeps unfinished services from
+  // earlier years, so nothing open disappears on 1 January; a past year is just that year.
+  const scopeYear = parseYear(year);
+  if (scopeYear) {
+    const { start, end } = yearBounds(scopeYear);
+    values.push(start, end);
+    const s0 = `$${values.length - 1}::timestamp`, s1 = `$${values.length}::timestamp`;
+    conditions.push(
+      scopeYear === currentYearIST()
+        ? `(se.created_at < ${s1} AND (se.created_at >= ${s0} OR st.status NOT IN ('completed', 'paid')))`
+        : `(se.created_at >= ${s0} AND se.created_at < ${s1})`
+    );
+  }
 
   if (service && service !== 'all') {
     if (!isNaN(service)) add(`s.id = ?`, parseInt(service, 10));
@@ -1009,6 +1024,24 @@ router.get('/entries', authenticateToken, async (req, res) => {
     res.status(500).json({ error: 'Failed to fetch entries: ' + err.message });
   } finally {
     client.release();
+  }
+});
+
+/**
+ * GET /api/servicetracking/years - The years the year switcher offers: from the first
+ * service entry's year to the current year (newest first).
+ */
+router.get('/years', authenticateToken, async (req, res) => {
+  try {
+    const { rows } = await pool.query(`SELECT EXTRACT(YEAR FROM MIN(created_at))::int AS first FROM service_entries`);
+    const current = currentYearIST();
+    const first = Math.min(rows[0]?.first || current, current);
+    const years = [];
+    for (let y = current; y >= first; y--) years.push(y);
+    res.json({ current, years });
+  } catch (err) {
+    console.error('servicetracking.js: Error fetching years:', err);
+    res.status(500).json({ error: 'Failed to fetch years' });
   }
 });
 

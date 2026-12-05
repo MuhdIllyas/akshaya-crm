@@ -382,6 +382,9 @@ export const getTrackingEntryById = async (id) => {
   }
 };
 
+// Year archive: { current, years } — from the first service entry's year to this year
+export const getTrackingYears = async () => (await trackingApi.get('/years')).data;
+
 export const getTrackingStats = async (params = {}) => {
   const response = await trackingApi.get('/stats', { params });
   return response.data;

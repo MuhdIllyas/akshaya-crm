@@ -20,6 +20,8 @@ import {
   getWallets,
 } from "@/services/walletService";
 import StaffName from '@/components/staff/StaffName';
+import YearSwitcher, { ArchiveBanner } from '@/components/YearSwitcher';
+import useArchiveYear from '@/hooks/useArchiveYear';
 
 // Old transfers were saved as "Transfer from wallet 91 to wallet 82".
 // Show "Transfer from HDFC Bank (#91) to Cash (#82)" instead — display only, the database is untouched.
@@ -129,6 +131,9 @@ const WalletActivity = () => {
   const [error, setError] = useState(null);
 
   const [period, setPeriod] = useState("month");
+  // Year archive: the latest 100 transactions of the chosen year; an old year is shown whole
+  const { apiYear, isPastYear } = useArchiveYear();
+  useEffect(() => { setPeriod(isPastYear ? "all" : "month"); }, [isPastYear]);
   const [customRange, setCustomRange] = useState({ start: subDays(new Date(), 30), end: new Date() });
   const [typeFilter, setTypeFilter] = useState("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
@@ -156,7 +161,7 @@ const WalletActivity = () => {
     try {
       const [walletRes, txRes, staffRes, todayRes, allWalletsRes] = await Promise.all([
         getWalletById(walletId),
-        getWalletTransactions(walletId, 100, 0),
+        getWalletTransactions(walletId, 100, 0, apiYear),
         getStaff().catch(() => []),
         getWalletTodayBalance(walletId).catch(() => null),
         getWallets().catch(() => null), // only used to show wallet names in old transfer descriptions
@@ -198,7 +203,7 @@ const WalletActivity = () => {
       if (err.response?.status === 401) return navigate("/login");
       setError(err.response?.status === 404 ? "Wallet not found" : `Failed to load: ${err.message}`);
     }
-  }, [walletId, navigate]);
+  }, [walletId, navigate, apiYear]);
 
   useEffect(() => {
     (async () => {
@@ -695,10 +700,14 @@ const WalletActivity = () => {
         )}
 
         {/* Transactions */}
+        <div className="mb-4 empty:hidden"><ArchiveBanner /></div>
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+          <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
             <h3 className="text-lg font-semibold text-slate-900">Transactions</h3>
-            <p className="text-sm text-slate-500">{filtered.length} result{filtered.length === 1 ? "" : "s"}</p>
+            <div className="flex items-center gap-3">
+              <p className="text-sm text-slate-500">{filtered.length} result{filtered.length === 1 ? "" : "s"}</p>
+              <YearSwitcher />
+            </div>
           </div>
           <div className="overflow-x-auto">
             <table className="min-w-full divide-y divide-slate-100">

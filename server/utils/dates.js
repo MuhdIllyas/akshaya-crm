@@ -41,3 +41,38 @@ export const istParts = (date = new Date()) => {
 
 /** Midnight IST of a date, as a timestamptz-safe string */
 export const istMidnight = (ymd) => `${ymd}T00:00:00+05:30`;
+/* ---------- Year archive ----------
+   Year-based pages (Track Service first) take ?year=YYYY. The current year shows its own
+   records plus unfinished ones from earlier years, which carry forward until they are done;
+   a past year shows only its own records; "all" or no year means no limit.
+   created_at columns hold naive IST times, so plain 'YYYY-01-01' bounds are IST bounds. */
+
+export const currentYearIST = () => istParts().year;
+
+/** A year the pages may ask for, or null for "no year limit" (missing, "all", junk, future). */
+export const parseYear = (v) => {
+  if (v === undefined || v === null || v === "" || v === "all") return null;
+  const y = Number.parseInt(v, 10);
+  if (!Number.isInteger(y) || y < 2000 || y > currentYearIST()) return null;
+  return y;
+};
+
+/** [start, end) of a calendar year as "YYYY-MM-DD" strings. */
+export const yearBounds = (y) => ({ start: `${y}-01-01`, end: `${y + 1}-01-01` });
+
+/**
+ * SQL for "this row belongs to ?year" — " AND (...)" plus its two values, or nothing when no
+ * year is asked for. `column` is a date or naive-IST timestamp column. `openSql` marks rows
+ * that are still open (e.g. "e.status = 'pending'"): in the current year those carry forward
+ * from earlier years. Placeholders start at $nextIndex.
+ */
+export const yearScopeSql = (column, year, nextIndex, openSql = null) => {
+  const y = parseYear(year);
+  if (!y) return { sql: "", values: [] };
+  const { start, end } = yearBounds(y);
+  const a = `$${nextIndex}`, b = `$${nextIndex + 1}`;
+  const sql = openSql && y === currentYearIST()
+    ? `(${column} < ${b} AND (${column} >= ${a} OR ${openSql}))`
+    : `(${column} >= ${a} AND ${column} < ${b})`;
+  return { sql: ` AND ${sql}`, values: [start, end] };
+};

@@ -11,7 +11,7 @@ import notificationService from '../utils/notificationService.js';
 import { BOOKING_MODES, getBookingMode } from '../utils/orgSettings.js';
 import { linkCustomerToCentre } from '../utils/customerCentres.js';
 import { aadhaarColumns } from '../utils/aadhaar.js';
-import { todayIST, istParts } from '../utils/dates.js';
+import { todayIST, istParts, parseYear, yearBounds, yearScopeSql } from '../utils/dates.js';
 import { lockServiceTask, completeServiceTask, afterServiceTaskCompleted } from '../services/serviceTaskLink.js';
 import { scheduleUpiMatch } from "../services/upiMatcher.js";
 import { isStaffLike, staffLimitsApply, ENTRY_MANAGERS } from "../utils/roles.js";
@@ -3749,8 +3749,12 @@ router.get('/tokens', authenticateToken, async (req, res) => {
       queryParams.push(String(userId));
     }
 
+    // Year archive: that year's tokens; the current year also keeps older ones still open
+    const yr = yearScopeSql('t.created_at', req.query.year, queryParams.length + 1, "t.status NOT IN ('completed', 'cancelled')");
+    if (yr.sql) { conditions.push(yr.sql.slice(' AND '.length)); queryParams.push(...yr.values); }
+
     conditions.push(`(
-      t.type = 'normal' 
+      t.type = 'normal'
       OR (
         t.type = 'campaign' 
         AND CURRENT_DATE BETWEEN cmp.start_date AND cmp.end_date
@@ -5588,6 +5592,14 @@ router.get("/pending-payments/history", authenticateToken, async (req, res) => {
     if (to) {
       conditions.push(`se.created_at::date <= $${idx++}`);
       values.push(to);
+    }
+
+    // Year archive: cleared payments of the chosen year (utils/dates.js)
+    const scopeYear = parseYear(req.query.year);
+    if (scopeYear) {
+      const { start, end } = yearBounds(scopeYear);
+      conditions.push(`se.created_at >= $${idx++}::timestamp AND se.created_at < $${idx++}::timestamp`);
+      values.push(start, end);
     }
 
     const whereClause = conditions.length

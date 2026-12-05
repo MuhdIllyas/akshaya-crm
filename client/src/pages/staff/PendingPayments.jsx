@@ -10,6 +10,8 @@ import {
   getPendingPayments, receiveServicePayment, getWallets, getPendingPaymentsHistory,
 } from "@/services/serviceService";
 import CustomerPhone from "@/components/contact/CustomerPhone";
+import YearSwitcher from "@/components/YearSwitcher";
+import useArchiveYear from "@/hooks/useArchiveYear";
 
 /* ---------- Helpers ---------- */
 const IST = "Asia/Kolkata";
@@ -463,12 +465,16 @@ const PendingPayments = () => {
   const reqRef = useRef(0);
 
   const mode = filter === "history" ? "history" : "pending";
+  // Year archive: unpaid dues always show, whatever year they are from; only the cleared
+  // history is split by year
+  const { apiYear, isPastYear } = useArchiveYear();
+  const historyYear = mode === "history" ? apiYear : null;
 
   const fetchPayments = async (silent = false) => {
     const id = ++reqRef.current;
     if (silent) setRefreshing(true); else setLoading(true);
     try {
-      const response = mode === "history" ? await getPendingPaymentsHistory() : await getPendingPayments();
+      const response = mode === "history" ? await getPendingPaymentsHistory({ year: apiYear }) : await getPendingPayments();
       if (id !== reqRef.current) return;
       setPendingPayments(normalizePayments(toList(response)));
       setLoadError(false);
@@ -483,7 +489,10 @@ const PendingPayments = () => {
   };
 
   // reload only when switching between the pending list and the cleared history
-  useEffect(() => { setPendingPayments([]); fetchPayments(false); }, [mode]);
+  useEffect(() => { setPendingPayments([]); fetchPayments(false); }, [mode, historyYear]);
+
+  // "Today" / "This month" mean nothing in an old year, so its whole history shows
+  useEffect(() => { if (mode === "history" && isPastYear) applyPreset("all"); }, [mode, isPastYear]);
 
   // wallets for the receive-payment dropdown, refreshed each time the modal opens
   useEffect(() => {
@@ -773,7 +782,10 @@ const PendingPayments = () => {
 
           {mode === "history" && (
             <div className="mb-4 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-700">
-              Showing payments that were pending and have since been cleared. This list is read-only.
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span>Showing payments that were pending and have since been cleared. This list is read-only.</span>
+                <YearSwitcher />
+              </div>
             </div>
           )}
 

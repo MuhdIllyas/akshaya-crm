@@ -21,6 +21,8 @@ const staffNameProps = (service) => ({
 });
 import { getTrackingEntries, updateTrackingStatus, notifyCustomer, getTrackingStats, getStaff, getCategories } from '/src/services/serviceService';
 import CustomerPhone from "@/components/contact/CustomerPhone";
+import YearSwitcher, { ArchiveBanner } from '@/components/YearSwitcher';
+import useArchiveYear from '@/hooks/useArchiveYear';
 
 // ==========================================
 // HELPERS (all dates in IST)
@@ -818,6 +820,9 @@ const ServiceLogs = () => {
   const [customStartDate, setCustomStartDate] = useState(initial.customStart);
   const [customEndDate, setCustomEndDate] = useState(initial.customEnd);
   const [reviewedFilter, setReviewedFilter] = useState(initial.reviewed || 'all');
+  // Year archive: in a past year "today" / "last 30 days" mean nothing, so a past year is shown whole
+  const { apiYear, isPastYear } = useArchiveYear();
+  const effectiveRange = isPastYear ? 'all' : dateRange;
 
   const [staffList, setStaffList] = useState([]);
   const [categoriesList, setCategoriesList] = useState([]);
@@ -898,10 +903,11 @@ const ServiceLogs = () => {
     });
 
   const buildParams = (page, limit) => {
-    const { start, end } = dateBounds(dateRange, customStartDate, customEndDate);
+    const { start, end } = dateBounds(effectiveRange, customStartDate, customEndDate);
     return {
       page,
       limit,
+      year: apiYear,
       start_date: start,
       end_date: end,
       service: serviceTypeFilter === 'all' ? undefined : serviceTypeFilter,
@@ -936,7 +942,7 @@ const ServiceLogs = () => {
   }, [searchTerm]);
 
   useEffect(() => { setSubcategoryFilter('all'); }, [serviceTypeFilter]);
-  useEffect(() => { setCurrentPage(1); }, [debouncedSearch, statusFilter, priorityFilter, staffFilter, serviceTypeFilter, subcategoryFilter, dateRange, customStartDate, customEndDate, reviewedFilter]);
+  useEffect(() => { setCurrentPage(1); }, [debouncedSearch, statusFilter, priorityFilter, staffFilter, serviceTypeFilter, subcategoryFilter, dateRange, customStartDate, customEndDate, reviewedFilter, apiYear]);
 
   const availableSubcategories = useMemo(() => {
     if (serviceTypeFilter === 'all') return [];
@@ -1008,7 +1014,7 @@ const ServiceLogs = () => {
   useEffect(() => {
     loadData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentPage, debouncedSearch, statusFilter, priorityFilter, staffFilter, serviceTypeFilter, subcategoryFilter, dateRange, customStartDate, customEndDate, reviewedFilter]);
+  }, [currentPage, debouncedSearch, statusFilter, priorityFilter, staffFilter, serviceTypeFilter, subcategoryFilter, dateRange, customStartDate, customEndDate, reviewedFilter, apiYear]);
 
   // chart-data covers every record matching the filters; fall back to the current page if it is unavailable
   const useChart = chartData.length > 0;
@@ -1169,16 +1175,21 @@ const ServiceLogs = () => {
             )}
           </AnimatePresence>
 
+          <div className="mb-4 empty:hidden"><ArchiveBanner carryOver /></div>
+
           {/* Filters */}
           <div className="mb-4 rounded-2xl border border-slate-200 bg-white p-4">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12">
-              <div className="relative sm:col-span-2 lg:col-span-4">
+              <div className={`relative sm:col-span-2 ${isPastYear ? 'lg:col-span-5' : 'lg:col-span-3'}`}>
                 <FiSearch className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 <input type="text" placeholder="Search customer, phone, app no…" className={`${inputCls} pl-9`} value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} aria-label="Search services" />
               </div>
-              <select className={`${inputCls} lg:col-span-2`} value={dateRange} onChange={(e) => setDateRange(e.target.value)} aria-label="Date range">
-                {DATE_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-              </select>
+              <YearSwitcher className="lg:col-span-2 [&>select]:w-full" />
+              {!isPastYear && (
+                <select className={`${inputCls} lg:col-span-2`} value={dateRange} onChange={(e) => setDateRange(e.target.value)} aria-label="Date range">
+                  {DATE_OPTIONS.map(([v, l]) => <option key={v} value={v}>{v === 'all' && apiYear !== 'all' ? 'Whole year' : l}</option>)}
+                </select>
+              )}
               <select className={`${inputCls} lg:col-span-2`} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Status">
                 <option value="all">All status</option>
                 {Object.keys(statusConfig).map((s) => <option key={s} value={s}>{s}</option>)}
@@ -1187,7 +1198,7 @@ const ServiceLogs = () => {
                 <option value="all">All staff</option>
                 {staffOptions.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
-              <div className="flex items-center gap-2 lg:col-span-2 lg:justify-end">
+              <div className="flex items-center gap-2 lg:col-span-1 lg:justify-end">
                 <button
                   type="button" onClick={() => setShowMore((v) => !v)} aria-expanded={showMore} title="More filters"
                   className={`relative rounded-lg border p-2 transition-colors ${showMore ? 'border-navy-700 bg-navy-700 text-white' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}
@@ -1274,7 +1285,7 @@ const ServiceLogs = () => {
                 <FiSearch className="mx-auto mb-3 h-9 w-9 text-slate-300" />
                 <h3 className="text-sm font-semibold text-slate-800">No services found</h3>
                 <p className="mt-1 text-sm text-slate-500">Try a different search or widen the date range.</p>
-                {dateRange === 'today' && (
+                {effectiveRange === 'today' && (
                   <button type="button" onClick={() => setDateRange('this_week')} className="mt-4 text-sm font-medium text-navy-700 hover:text-navy-800">Show the last 7 days</button>
                 )}
               </div>

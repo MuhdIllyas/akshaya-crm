@@ -3,7 +3,7 @@ import jwt from 'jsonwebtoken';
 import { getTodayBalance, getDailyBalances } from "../controllers/walletDailyBalanceController.js";
 import { logActivity } from "../utils/activityLogger.js";
 import { UPI_SOURCES } from "../utils/upiCredit.js";
-import { todayIST } from "../utils/dates.js";
+import { todayIST, parseYear, yearBounds } from "../utils/dates.js";
 
 const router = express.Router();
 
@@ -786,6 +786,9 @@ router.get('/wallets/:walletId', walletAccess, async (req, res) => {
 router.get("/transactions/:walletId", walletAccess, async (req, res) => {
   const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 100);
   const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
+  // Year archive: ?year=YYYY limits to that calendar year in IST (created_at is timestamptz here)
+  const scopeYear = parseYear(req.query.year);
+  const bounds = scopeYear ? yearBounds(scopeYear) : { start: null, end: null };
 
   try {
     const result = await req.db.query(`
@@ -805,9 +808,11 @@ router.get("/transactions/:walletId", walletAccess, async (req, res) => {
       JOIN wallets w ON wt.wallet_id = w.id
       LEFT JOIN staff s ON wt.staff_id = s.id
       WHERE wt.wallet_id = $1
+        AND ($4::timestamp IS NULL OR wt.created_at >= ($4::timestamp AT TIME ZONE 'Asia/Kolkata'))
+        AND ($5::timestamp IS NULL OR wt.created_at <  ($5::timestamp AT TIME ZONE 'Asia/Kolkata'))
       ORDER BY wt.created_at DESC
       LIMIT $2 OFFSET $3
-    `, [req.wallet.id, limit, offset]);
+    `, [req.wallet.id, limit, offset, bounds.start, bounds.end]);
 
     res.json(result.rows);
   } catch (err) {

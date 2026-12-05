@@ -148,7 +148,7 @@ export const getWalletById = async (walletId) => {
 };
 
 // Get transactions for a specific wallet (for WalletActivity) - OPTIMIZED with pagination
-export const getWalletTransactions = async (walletId, limit = 100, offset = 0) => {
+export const getWalletTransactions = async (walletId, limit = 100, offset = 0, year = undefined) => {
   if (!walletId) {
     console.error("getWalletTransactions: No walletId provided");
     throw new Error("Wallet ID is required");
@@ -160,7 +160,7 @@ export const getWalletTransactions = async (walletId, limit = 100, offset = 0) =
   }
   try {
     const response = await axios.get(
-      `${API_URL}/api/wallet/transactions/${walletId}?limit=${limit}&offset=${offset}`,
+      `${API_URL}/api/wallet/transactions/${walletId}?limit=${limit}&offset=${offset}${year ? `&year=${year}` : ""}`,
       {
         headers: {
           Authorization: `Bearer ${token}`,

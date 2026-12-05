@@ -386,7 +386,7 @@ const AdminExpenseManagement = () => {
     setLoadError(false);
     try {
       const [expRes, walletRes, teamRes] = await Promise.allSettled([
-        api(`/api/expense?${buildQueryString()}`),
+        api(`/api/expense?${buildQueryString({ year: selectedYear })}`),
         isSuperAdmin && selectedCentreId ? getWalletsByCentre(selectedCentreId) : getWalletsForCentre(),
         // scope=centre: a supervisor sees every team of the centre, like the admin
         api(`/api/teams?scope=centre${selectedCentreId ? `&centre_id=${selectedCentreId}` : ""}`),
@@ -412,7 +412,7 @@ const AdminExpenseManagement = () => {
   useEffect(() => {
     loadAllData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedCentreId]);
+  }, [selectedCentreId, selectedYear]); // Year archive: only the picked year is loaded
 
   // ---- Open a specific expense from a notification ----
   useEffect(() => {

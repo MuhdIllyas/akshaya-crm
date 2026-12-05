@@ -36,6 +36,8 @@ import { useParams, useNavigate } from 'react-router-dom';
 import NotesPanel from '/src/components/notes/NotesPanel';
 import ApplicationNumberField, { AppNoDisplay, cleanAppNo } from '/src/components/tracking/ApplicationNumberField';
 import CustomerPhone from "@/components/contact/CustomerPhone";
+import YearSwitcher, { ArchiveBanner } from '/src/components/YearSwitcher';
+import useArchiveYear from '/src/hooks/useArchiveYear';
 
 // Numbers typed with spaces ("2003 7006 3049") should still match the stored number
 const normalizeSearch = (term) => {
@@ -213,6 +215,9 @@ const TrackServicePage = () => {
 
   // Default to this month to prevent huge initial loading times
   const [timeRange, setTimeRange] = useState('month'); 
+  // Year archive: a past year has no "last 30 days", so the period is the whole year there
+  const { year: archiveYear, apiYear, isPastYear, isCurrentYear } = useArchiveYear();
+  const effectiveTimeRange = isPastYear ? 'all' : timeRange;
 
   // Auto-reset subcategory when service changes
   useEffect(() => {
@@ -350,7 +355,7 @@ const TrackServicePage = () => {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [debouncedSearch, debouncedAadhaar, statusFilter, staffFilter, expiryFilter, timeRange, dateFilter, serviceFilter, subcategoryFilter]);
+  }, [debouncedSearch, debouncedAadhaar, statusFilter, staffFilter, expiryFilter, timeRange, dateFilter, serviceFilter, subcategoryFilter, apiYear]);
 
   useEffect(() => {
     if (selectedService && detailPanelRef.current) {
@@ -594,7 +599,8 @@ const TrackServicePage = () => {
   const fetchStats = async () => {
     const apiStatus = reverseStatusMap[statusFilter] || statusFilter;
     const data = await getTrackingStats({ 
-        timeRange: timeRange === 'all' ? undefined : timeRange, 
+        timeRange: effectiveTimeRange === 'all' ? undefined : effectiveTimeRange,
+        year: apiYear,
         date: dateFilter || undefined,
         service: serviceFilter === 'all' ? undefined : serviceFilter,
         subcategory: subcategoryFilter === 'all' ? undefined : subcategoryFilter,
@@ -755,7 +761,8 @@ const TrackServicePage = () => {
       const params = {
         page: currentPage,
         limit: limit,
-        timeRange: timeRange === 'all' ? undefined : timeRange,
+        timeRange: effectiveTimeRange === 'all' ? undefined : effectiveTimeRange,
+        year: apiYear,
         date: dateFilter || undefined,
         service: serviceFilter === 'all' ? undefined : serviceFilter,
         categoryId: serviceFilter === 'all' ? undefined : serviceFilter, 
@@ -857,7 +864,8 @@ const TrackServicePage = () => {
     timeRange,
     dateFilter,
     serviceFilter,
-    subcategoryFilter
+    subcategoryFilter,
+    apiYear
   ]);
 
   const handleUpdateStatus = async (serviceId, newStatus) => {
@@ -1673,7 +1681,8 @@ const TrackServicePage = () => {
     const params = {
       page: 1,
       limit: totalRecords > 0 ? totalRecords : 10000, 
-      timeRange: timeRange === 'all' ? undefined : timeRange,
+      timeRange: effectiveTimeRange === 'all' ? undefined : effectiveTimeRange,
+      year: apiYear,
       date: dateFilter || undefined,
       service: serviceFilter === 'all' ? undefined : serviceFilter,
       categoryId: serviceFilter === 'all' ? undefined : serviceFilter,
@@ -1942,7 +1951,10 @@ const TrackServicePage = () => {
   ];
 
   // Rolling periods, matching the backend (based on last activity)
-  const TIME_RANGE_LABELS = { week: 'Last 7 days', month: 'Last 30 days', year: 'Last 12 months', all: 'All time' };
+  const TIME_RANGE_LABELS = {
+    week: 'Last 7 days', month: 'Last 30 days', year: 'Last 12 months',
+    all: archiveYear === 'all' ? 'All time' : isCurrentYear ? `This year (${archiveYear})` : `All of ${archiveYear}`,
+  };
 
   const activeFilterChips = [
     statusFilter !== 'all' && { key: 'status', label: `Status: ${statusFilter}`, clear: () => setStatusFilter('all') },
@@ -1989,9 +2001,13 @@ const TrackServicePage = () => {
           />
         </div>
 
-        <select className={selectCls} value={timeRange} onChange={(e) => setTimeRange(e.target.value)} title="Period">
-          {Object.entries(TIME_RANGE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-        </select>
+        <YearSwitcher />
+
+        {!isPastYear && (
+          <select className={selectCls} value={timeRange} onChange={(e) => setTimeRange(e.target.value)} title="Period">
+            {Object.entries(TIME_RANGE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+        )}
 
         <select className={selectCls} value={serviceFilter} onChange={(e) => setServiceFilter(e.target.value)}>
           <option value="all">All services</option>
@@ -2331,7 +2347,7 @@ const TrackServicePage = () => {
       <section className="bg-white rounded-xl border border-gray-200 p-4" aria-label="Applications by status">
         <div className="flex flex-wrap items-end justify-between gap-3 mb-3">
           <div>
-            <p className="text-sm text-gray-500">{TIME_RANGE_LABELS[timeRange]}</p>
+            <p className="text-sm text-gray-500">{TIME_RANGE_LABELS[effectiveTimeRange]}</p>
             <p className="text-3xl font-bold text-navy-800 leading-tight tabular-nums">
               {total} <span className="text-base font-medium text-gray-500">applications</span>
             </p>
@@ -2694,6 +2710,7 @@ const TrackServicePage = () => {
           {renderMetrics()}
 
           {renderToolbar()}
+          <ArchiveBanner carryOver />
 
           {viewMode === 'queue' ? renderQueue() : viewMode === 'grid' ? renderTable() : renderKanbanBoard()}
         </div>
