@@ -76,11 +76,22 @@ const fieldFontSize = (f, value, pageWidth) => {
   return Math.max(MIN_FIELD_SIZE, Math.min(f.size, READABLE_FIELD_SIZE, toMargin));
 };
 const hasValue = (f, v) => (f.kind === 'tick' ? v === true : String(v || '').trim() !== '');
+// Size of a field's text: what staff set with A−/A+, otherwise fitted to the box.
+const fieldSize = (f, value, pageWidth, style) => style?.size || fieldFontSize(f, value, pageWidth);
+
+// Ink colours. Everything uses the chosen ink unless a field or text was given its own colour.
+const INKS = [
+  { id: 'black', label: 'Black', css: '#000000', rgb: [0, 0, 0] },
+  { id: 'blue', label: 'Blue', css: '#1d4ed8', rgb: [0.114, 0.306, 0.847] },
+  { id: 'red', label: 'Red', css: '#dc2626', rgb: [0.863, 0.149, 0.149] },
+  { id: 'green', label: 'Green', css: '#15803d', rgb: [0.082, 0.502, 0.239] },
+];
+const inkOf = (id) => INKS.find(i => i.id === id) || INKS[0];
 const TICK_POINTS = '0.15,0.55 0.4,0.8 0.85,0.2';
 
 // ---------- One rendered page: canvas + overlay ----------
 const PdfPage = ({ index, info, proxy, scale, tool, items, fieldValues, selectedId, onPlace, onSelect, onItemChange, onFieldChange, onDragStart, registerInput,
-  tFields, tValues, editMode, activeFieldId, onFieldPointerDown }) => {
+  tFields, tValues, tStyle, ink, editMode, activeFieldId, onFieldPointerDown }) => {
   const canvasRef = useRef(null);
   const w = info.width * scale;
   const h = info.height * scale;
@@ -114,24 +125,27 @@ const PdfPage = ({ index, info, proxy, scale, tool, items, fieldValues, selected
         {/* Template fields: what staff typed in the side panel, on its spot */}
         {tFields.map(f => {
           const v = tValues[f.id];
+          const st = (!editMode && tStyle[f.id]) || {};
           const active = f.id === activeFieldId;
-          const box = { left: f.x * scale, top: f.y * scale, width: f.w * scale, height: f.h * scale };
+          // When filling, staff may nudge a value off its spot (st.dx/dy); the template stays put.
+          const box = { left: (f.x + (st.dx || 0)) * scale, top: (f.y + (st.dy || 0)) * scale, width: f.w * scale, height: f.h * scale };
           const filled = hasValue(f, v);
+          const color = inkOf(st.color || ink).css;
           let content = null;
           if (filled && f.kind === 'tick') {
             const s = Math.min(f.w, f.h) * scale;
             content = (
               <svg viewBox="0 0 1 1" width={s} height={s} className="absolute" style={{ left: (box.width - s) / 2, top: (box.height - s) / 2 }}>
-                <polyline points={TICK_POINTS} fill="none" stroke="#000" strokeWidth="0.12" strokeLinecap="round" strokeLinejoin="round" />
+                <polyline points={TICK_POINTS} fill="none" stroke={color} strokeWidth="0.12" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             );
           } else if (filled) {
             const text = String(v);
-            const fs = fieldFontSize(f, text, info.width) * scale;
+            const fs = fieldSize(f, text, info.width, st) * scale;
             const top = f.h * FIELD_BASELINE * scale - fs * baselineFor(text);
             content = (
-              <span className="absolute text-black pointer-events-none"
-                style={{ left: scale, top, fontSize: fs, lineHeight: LINE_HEIGHT, fontFamily: fontCssFor(text), whiteSpace: 'pre' }}>
+              <span className="absolute pointer-events-none"
+                style={{ left: scale, top, fontSize: fs, lineHeight: LINE_HEIGHT, fontFamily: fontCssFor(text), whiteSpace: 'pre', color }}>
                 {text}
               </span>
             );
@@ -141,9 +155,27 @@ const PdfPage = ({ index, info, proxy, scale, tool, items, fieldValues, selected
               onPointerDown={e => { e.stopPropagation(); e.preventDefault(); onFieldPointerDown(e, f, 'move', scale); }}
               className={`group absolute rounded-[2px] ${editMode
                 ? `border ${active ? 'border-navy-600 bg-sky-200/40' : 'border-sky-500/70 bg-sky-100/30'} cursor-move`
-                : `cursor-pointer ${active ? 'ring-2 ring-sky-400 bg-sky-100/40' : filled ? 'hover:bg-sky-50/40' : 'border border-dashed border-sky-300/80 bg-sky-50/20 hover:bg-sky-100/40'}`}`}
+                : active
+                  // The field being filled: a strong highlight so staff can see where it goes on the form
+                  ? 'z-10 cursor-pointer ring-2 ring-amber-500 bg-amber-200/50 shadow-[0_0_0_5px_rgba(245,158,11,0.25)]'
+                  : `cursor-pointer ${filled ? 'hover:bg-sky-50/40' : 'border border-dashed border-sky-300/80 bg-sky-50/20 hover:bg-sky-100/40'}`}`}
               style={{ ...box, touchAction: 'none' }}>
               {content}
+              {!editMode && active && (
+                <>
+                  <span className="absolute left-0 -top-5 z-10 max-w-[240px] truncate px-1.5 rounded bg-amber-500 text-white text-[10px] leading-4 font-semibold pointer-events-none shadow">
+                    {f.label || 'This field'}
+                  </span>
+                  {filled && (
+                    <span onPointerDown={e => { e.stopPropagation(); e.preventDefault(); onFieldPointerDown(e, f, 'nudge', scale); }}
+                      title="Drag to move this text a little"
+                      className="absolute -right-6 top-1/2 -translate-y-1/2 h-5 w-5 flex items-center justify-center rounded bg-amber-500 text-white cursor-move shadow"
+                      style={{ touchAction: 'none' }}>
+                      <FiMove className="h-3 w-3" />
+                    </span>
+                  )}
+                </>
+              )}
               {editMode && (
                 <>
                   <span className={`absolute left-0 -top-4 z-10 max-w-[220px] truncate px-1 rounded-sm bg-navy-700 text-white text-[10px] leading-4 pointer-events-none ${active ? '' : 'hidden group-hover:block'}`}>
@@ -193,7 +225,7 @@ const PdfPage = ({ index, info, proxy, scale, tool, items, fieldValues, selected
                 className={`absolute cursor-move rounded-sm ${selected ? 'ring-1 ring-navy-500 ring-offset-1' : ''}`}
                 style={{ left: it.x * scale, top: it.y * scale, width: s, height: s, touchAction: 'none' }}>
                 <svg viewBox="0 0 1 1" width={s} height={s}>
-                  <polyline points={TICK_POINTS} fill="none" stroke="#000" strokeWidth="0.12" strokeLinecap="round" strokeLinejoin="round" />
+                  <polyline points={TICK_POINTS} fill="none" stroke={inkOf(it.color || ink).css} strokeWidth="0.12" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </div>
             );
@@ -230,9 +262,9 @@ const PdfPage = ({ index, info, proxy, scale, tool, items, fieldValues, selected
                 onFocus={e => { onSelect(it.id); registerInput({ el: e.target, item: it.id }); }}
                 spellCheck={false}
                 rows={1}
-                className={`block m-0 p-0 border-0 bg-transparent resize-none overflow-hidden text-black ${
+                className={`block m-0 p-0 border-0 bg-transparent resize-none overflow-hidden ${
                   selected ? 'outline-1 outline-dashed outline-navy-500 bg-sky-50/40' : 'outline-none hover:outline-1 hover:outline-dashed hover:outline-slate-300'}`}
-                style={{ width, height, fontSize: px, lineHeight: LINE_HEIGHT, fontFamily: family, whiteSpace: 'pre' }}
+                style={{ width, height, fontSize: px, lineHeight: LINE_HEIGHT, fontFamily: family, whiteSpace: 'pre', color: inkOf(it.color || ink).css }}
               />
             </div>
           );
@@ -261,6 +293,8 @@ const PdfFormFiller = ({ file, fillValues = [], onClose }) => {
   // Template fields (spots to fill, typed in the side panel) and their values for this fill
   const [tFields, setTFields] = useState([]);
   const [tValues, setTValues] = useState({});
+  const [tStyle, setTStyle] = useState({});        // per field, this fill only: { dx, dy, size, color }
+  const [ink, setInk] = useState('black');         // colour of everything without its own colour
   const [tInfo, setTInfo] = useState({ exists: false, canEdit: false });
   const [activeFieldId, setActiveFieldId] = useState(null);
   const [editMode, setEditMode] = useState(false);
@@ -404,6 +438,7 @@ const PdfFormFiller = ({ file, fillValues = [], onClose }) => {
 
   const select = (id) => {
     setSelectedId(id);
+    if (id) setActiveFieldId(null);
     setItems(list => pruneEmpty(list, id));
   };
 
@@ -494,15 +529,32 @@ const PdfFormFiller = ({ file, fillValues = [], onClose }) => {
   };
 
   // Focusing a field in the panel shows its spot on the form.
+  const setFieldStyle = (id, patch) => setTStyle(st => ({ ...st, [id]: { ...st[id], ...patch } }));
+
   const focusField = (id) => {
     setActiveFieldId(id);
-    document.getElementById(`tf-${id}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+    setSelectedId(null);
+    document.getElementById(`tf-${id}`)?.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'smooth' });
   };
 
   // A field box on the form: when filling, jump to its input (or toggle a tick box);
   // when editing the template, drag it (mode 'move') or its corner (mode 'resize').
   const onFieldPointerDown = (e, f, mode, s) => {
     setActiveFieldId(f.id);
+    setSelectedId(null);
+    if (!editMode && mode === 'nudge') {
+      // Move the filled-in value a little for this fill (e.g. off a printed word)
+      const st0 = tStyle[f.id] || {};
+      const start = { x: e.clientX, y: e.clientY, dx: st0.dx || 0, dy: st0.dy || 0 };
+      const move = (ev) => setFieldStyle(f.id, { dx: start.dx + (ev.clientX - start.x) / s, dy: start.dy + (ev.clientY - start.y) / s });
+      const up = () => {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+      return;
+    }
     if (!editMode) {
       if (f.kind === 'tick') { setFieldValue(f.id, tValues[f.id] !== true); return; }
       setPanelOpen(true);
@@ -669,20 +721,21 @@ const PdfFormFiller = ({ file, fillValues = [], onClose }) => {
     }
 
     const pdfPages = doc.getPages();
-    const drawTick = (page, vp, x0, y0, s) => {
+    const colorOf = (id) => rgb(...inkOf(id || ink).rgb);
+    const drawTick = (page, vp, x0, y0, s, color) => {
       const pt = (fx, fy) => { const [x, y] = vp.convertToPdfPoint(x0 + fx * s, y0 + fy * s); return { x, y }; };
-      const opts = { thickness: s * 0.12, color: rgb(0, 0, 0) };
+      const opts = { thickness: s * 0.12, color };
       page.drawLine({ start: pt(0.15, 0.55), end: pt(0.4, 0.8), ...opts });
       page.drawLine({ start: pt(0.4, 0.8), end: pt(0.85, 0.2), ...opts });
     };
     // One line of text from (x, baselineY): fontkit shapes a whole string as one script (taken from
     // its first letter), so "Village: ജില്ല" would lose its Malayalam conjuncts. Draw Malayalam and
     // other text as separate runs.
-    const drawLine = (page, vp, text, x, baselineY, size, font, rotate) => {
+    const drawLine = (page, vp, text, x, baselineY, size, font, rotate, color) => {
       let runX = x;
       for (const run of font === helvetica ? [text] : splitMalayalamRuns(text)) {
         const [px, py] = vp.convertToPdfPoint(runX, baselineY);
-        page.drawText(run, { x: px, y: py, size, font, color: rgb(0, 0, 0), rotate });
+        page.drawText(run, { x: px, y: py, size, font, color, rotate });
         runX += font.widthOfTextAtSize(run, size);
       }
     };
@@ -693,14 +746,16 @@ const PdfFormFiller = ({ file, fillValues = [], onClose }) => {
       const page = pdfPages[f.page];
       const vp = viewportsRef.current[f.page];
       if (!hasValue(f, v) || !page || !vp) continue;
+      const st = tStyle[f.id] || {};
+      const fx = f.x + (st.dx || 0), fy = f.y + (st.dy || 0);
       if (f.kind === 'tick') {
         const s = Math.min(f.w, f.h);
-        drawTick(page, vp, f.x + (f.w - s) / 2, f.y + (f.h - s) / 2, s);
+        drawTick(page, vp, fx + (f.w - s) / 2, fy + (f.h - s) / 2, s, colorOf(st.color));
         continue;
       }
       const text = String(v).trim();
       if (!canWrite(text)) continue;
-      drawLine(page, vp, text, f.x + 1, f.y + f.h * FIELD_BASELINE, fieldFontSize(f, text, vp.width), fontFor(text), degrees(vp.rotation || 0));
+      drawLine(page, vp, text, fx + 1, fy + f.h * FIELD_BASELINE, fieldSize(f, text, vp.width, st), fontFor(text), degrees(vp.rotation || 0), colorOf(st.color));
     }
 
     // Added text and ticks
@@ -710,7 +765,7 @@ const PdfFormFiller = ({ file, fillValues = [], onClose }) => {
       if (!page || !vp) continue;
       const rotate = degrees(vp.rotation || 0);
       if (it.type === 'tick') {
-        drawTick(page, vp, it.x, it.y, it.size);
+        drawTick(page, vp, it.x, it.y, it.size, colorOf(it.color));
         continue;
       }
       // One font for the whole box, the same one the box uses on screen
@@ -718,7 +773,7 @@ const PdfFormFiller = ({ file, fillValues = [], onClose }) => {
       const baseline = baselineFor(it.text);
       (it.text || '').split('\n').forEach((line, i) => {
         if (!line.trim() || !canWrite(line)) return;
-        drawLine(page, vp, line, it.x, it.y + it.size * (baseline + LINE_HEIGHT * i), it.size, font, rotate);
+        drawLine(page, vp, line, it.x, it.y + it.size * (baseline + LINE_HEIGHT * i), it.size, font, rotate, colorOf(it.color));
       });
     }
 
@@ -771,6 +826,28 @@ const PdfFormFiller = ({ file, fillValues = [], onClose }) => {
   };
 
   const selectedItem = items.find(i => i.id === selectedId);
+  // The template field being filled (size and colour apply to it when no free text is selected)
+  const activeField = !editMode && !selectedItem ? tFields.find(f => f.id === activeFieldId) : null;
+  const activeStyle = activeField ? (tStyle[activeField.id] || {}) : {};
+  const activeFieldSize = activeField && activeField.kind === 'text'
+    ? Math.round(fieldSize(activeField, tValues[activeField.id], pages[activeField.page]?.width, activeStyle) * 2) / 2
+    : null;
+  const currentInk = selectedItem ? (selectedItem.color || ink) : activeField ? (activeStyle.color || ink) : ink;
+
+  const resizeTarget = (delta) => {
+    if (selectedItem) { resizeSelected(delta); return; }
+    if (activeFieldSize != null) {
+      setFieldStyle(activeField.id, { size: Math.max(MIN_SIZE, Math.min(MAX_SIZE, activeFieldSize + delta)) });
+      setDirty(true);
+    }
+  };
+
+  // A colour applies to the selected text or field; with nothing selected it becomes the ink for everything.
+  const chooseInk = (id) => {
+    if (selectedItem) changeItem(selectedItem.id, { color: id });
+    else if (activeField) setFieldStyle(activeField.id, { color: id });
+    else setInk(id);
+  };
 
   const toolBtn = (id, Icon, label) => (
     <button type="button" onClick={() => { setTool(id); setArmedText(null); }}
@@ -835,12 +912,33 @@ const PdfFormFiller = ({ file, fillValues = [], onClose }) => {
             ))}
           </div>
           <div className="flex items-center gap-1 ml-auto">
-            {selectedItem && (
+            {!editMode && (
+              <div className="flex items-center gap-1 mr-1" role="group"
+                title={selectedItem || activeField ? 'Colour of the selected text' : 'Ink colour for everything'}>
+                {INKS.map(c => (
+                  <button key={c.id} type="button" aria-label={`${c.label} ink`} title={c.label}
+                    onMouseDown={e => e.preventDefault()} /* keep typing in the field */
+                    onClick={() => chooseInk(c.id)}
+                    className={`h-5 w-5 rounded-full border-2 transition-transform ${currentInk === c.id ? 'border-slate-700 scale-110' : 'border-white ring-1 ring-slate-300 hover:scale-110'}`}
+                    style={{ background: c.css }} />
+                ))}
+                <span className="w-px h-6 bg-slate-200 mx-1" />
+              </div>
+            )}
+            {(selectedItem || activeFieldSize != null) && (
               <>
-                <button type="button" onClick={() => resizeSelected(-1)} title="Smaller" className="px-2 py-1 rounded border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50">A−</button>
-                <span className="text-[11px] text-slate-500 w-8 text-center">{selectedItem.size}pt</span>
-                <button type="button" onClick={() => resizeSelected(1)} title="Bigger" className="px-2 py-1 rounded border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50">A+</button>
-                <button type="button" onClick={deleteSelected} title="Remove" className="p-1.5 rounded text-rose-600 hover:bg-rose-50"><FiTrash2 className="h-4 w-4" /></button>
+                <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => resizeTarget(-1)} title="Smaller text" className="px-2 py-1 rounded border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50">A−</button>
+                <span className="text-[11px] text-slate-500 w-9 text-center">{selectedItem ? selectedItem.size : activeFieldSize}pt</span>
+                <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => resizeTarget(1)} title="Bigger text" className="px-2 py-1 rounded border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50">A+</button>
+                {selectedItem && (
+                  <button type="button" onClick={deleteSelected} title="Remove" className="p-1.5 rounded text-rose-600 hover:bg-rose-50"><FiTrash2 className="h-4 w-4" /></button>
+                )}
+                {activeField && (activeStyle.dx || activeStyle.dy || activeStyle.size) && (
+                  <button type="button" onMouseDown={e => e.preventDefault()}
+                    onClick={() => setFieldStyle(activeField.id, { dx: 0, dy: 0, size: undefined })}
+                    title="Put this field's text back on its spot, at its normal size"
+                    className="px-2 py-1 rounded text-[11px] font-semibold text-slate-600 hover:bg-slate-100">Reset</button>
+                )}
                 <span className="w-px h-6 bg-slate-200 mx-1" />
               </>
             )}
@@ -901,6 +999,8 @@ const PdfFormFiller = ({ file, fillValues = [], onClose }) => {
                 registerInput={t => { lastInputRef.current = t; }}
                 tFields={tFields.filter(f => f.page === i)}
                 tValues={tValues}
+                tStyle={tStyle}
+                ink={ink}
                 editMode={editMode}
                 activeFieldId={activeFieldId}
                 onFieldPointerDown={onFieldPointerDown} />
