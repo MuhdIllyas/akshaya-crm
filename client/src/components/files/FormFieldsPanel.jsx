@@ -63,7 +63,7 @@ const FormFieldsPanel = ({
         className={`px-3 py-2 rounded-lg space-y-1.5 ${active ? 'bg-sky-50 ring-1 ring-sky-300' : 'hover:bg-slate-50'}`}>
         <div className="flex items-center gap-1.5">
           <input type="text" value={f.label} placeholder={`Field ${numbers.get(f.id)}`}
-            onChange={e => onChangeField(f.id, { label: e.target.value })}
+            onChange={e => onChangeField(f.id, { label: e.target.value, source: 'manual' })} /* named by a person: always shown */
             onFocus={() => onFocusField(f.id)}
             className="flex-1 min-w-0 px-2 py-1 rounded-md border border-slate-200 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-navy-500/40"
             style={{ fontFamily: hasMalayalam(f.label) ? MALAYALAM_FONT_CSS : FONT_CSS }} />

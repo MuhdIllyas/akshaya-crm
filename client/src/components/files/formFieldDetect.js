@@ -116,7 +116,12 @@ export const fieldNumbers = (fields) => {
 };
 
 // What staff see for a field: its label, or "Field N" when it has none or the label is broken.
-export const fieldTitle = (f, number, multiPage = false) => (looksBrokenLabel(f.label)
+// Malayalam read back from a PDF is often wrong in ways no check can catch (a vowel sign stored as
+// another letter: "ചെയ്യുന്ന" → "ണെയ്യുന്ന"), so Malayalam labels the system found itself are
+// not shown; a name an admin typed in "Edit fields" (source 'manual') is.
+const autoMalayalam = (f) => f.source !== 'manual' && /\p{Script=Malayalam}/u.test(f.label || '');
+
+export const fieldTitle = (f, number, multiPage = false) => (looksBrokenLabel(f.label) || autoMalayalam(f)
   ? `Field ${number}${multiPage ? ` (page ${f.page + 1})` : ''}`
   : f.label.trim());
 
