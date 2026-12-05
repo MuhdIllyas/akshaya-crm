@@ -191,9 +191,11 @@ const TrackServicePage = () => {
   const [documentsLoading, setDocumentsLoading] = useState(false);
   const [uploadingDocument, setUploadingDocument] = useState(false);
 
+  // Saved per person: counter PCs are shared, and one person's view mustn't open for the next.
+  const savedViewKey = `staffServiceSavedView:${localStorage.getItem('id') || ''}`;
   const getSavedFilters = () => {
     try {
-      const saved = localStorage.getItem('staffServiceSavedView');
+      const saved = localStorage.getItem(savedViewKey);
       if (saved) return JSON.parse(saved);
     } catch (e) {
       console.error('Could not load saved filters', e);
@@ -265,7 +267,7 @@ const TrackServicePage = () => {
       service: serviceFilter,
       subcategory: subcategoryFilter
     };
-    localStorage.setItem('staffServiceSavedView', JSON.stringify(filtersToSave));
+    localStorage.setItem(savedViewKey, JSON.stringify(filtersToSave));
     toast.success('Your custom view has been saved!');
   };
 
