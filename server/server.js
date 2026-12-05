@@ -69,6 +69,7 @@ import teamRoutes from "./routes/teams.js";
 
 import staffperformanceRoutes from "./routes/staffPerformance.js";
 import staffBadgeRoutes from "./routes/staffBadges.js";
+import yearRecapRoutes from "./routes/yearRecap.js";
 
 import eventsRoutes from "./routes/events.js";
 
@@ -523,6 +524,7 @@ app.use("/api/teams", teamRoutes);
 
 app.use('/api/staffperformance', staffperformanceRoutes);
 app.use('/api/staffbadges', staffBadgeRoutes);
+app.use('/api/yearrecap', yearRecapRoutes);
 
 app.use("/api/reviews", reviewRoutes);
 
