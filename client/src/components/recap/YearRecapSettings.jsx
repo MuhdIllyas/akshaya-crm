@@ -8,6 +8,7 @@ import axios from 'axios';
 import { toast } from 'react-toastify';
 import { FiPlayCircle, FiSave } from 'react-icons/fi';
 import YearRecap from './YearRecap';
+import { isActiveStaff } from '../../utils/staffStatus';
 import { getRecapMessage, previewRecap, saveRecapMessage } from '../../services/yearRecapService';
 
 const SOURCE_NOTE = {
@@ -38,7 +39,7 @@ export default function YearRecapSettings() {
       })
       .then((r) => {
         const list = (Array.isArray(r.data) ? r.data : r.data?.staff || [])
-          .filter((s) => ['staff', 'supervisor'].includes(String(s.role).toLowerCase()))
+          .filter((s) => ['staff', 'supervisor'].includes(String(s.role).toLowerCase()) && isActiveStaff(s))
           .sort((a, b) => String(a.name).localeCompare(String(b.name)));
         setStaff(list);
         if (list[0]) setStaffId(String(list[0].id));
