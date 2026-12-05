@@ -93,31 +93,22 @@ const CSS = `
 .yr-miles .m b{font:700 clamp(40px,6vw,84px)/1 'Space Grotesk',Inter,sans-serif;color:#f5b544;letter-spacing:-.02em}
 .yr-miles .m span{font-size:clamp(15px,1.6vw,20px);color:#dfe5f2}
 .yr-miles .line{flex:1 1 40px;min-width:40px;max-width:160px;height:2px;background:rgba(245,181,68,.5)}
-/* finale: a flower and a New Year wish */
-.yr-fw{display:flex;flex-wrap:wrap;align-items:center;gap:clamp(8px,3vw,48px);position:relative}
-.yr-fw-bg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
-.yr-fw-scene{flex:0 1 380px;min-width:220px;max-height:58vh;overflow:visible;position:relative;z-index:1}
-.yr-fw-text{flex:1 1 420px;min-width:0;display:flex;flex-direction:column;gap:16px;position:relative;z-index:1}
-.yr-fw-ml{font-family:'Noto Sans Malayalam','Nirmala UI',Kartika,Inter,sans-serif;font-size:clamp(20px,2.4vw,30px);font-weight:700;color:#f5b544}
-.yr-fw-walk{animation:yr-fw-walk 2.4s cubic-bezier(.2,.7,.3,1) both}
-.yr-fw-bob{animation:yr-fw-bob .4s ease-in-out 6 alternate both}
-.yr-fw-arm{transform-box:view-box;transform-origin:318px 352px;animation:yr-fw-arm 1s 2.5s cubic-bezier(.3,.7,.3,1.2) both}
-.yr-fw-bloom{transform-box:fill-box;transform-origin:center;animation:yr-fw-bloom .9s 3.3s ease-out both}
-.yr-fw-glow{animation:yr-fw-glow 2.4s 3.4s ease-in-out infinite alternate both}
-.yr-fw-dawn{transform-box:fill-box;transform-origin:center bottom;animation:yr-fw-dawn 4s ease-out both}
-.yr-fw-star{animation:yr-fw-tw 2.6s ease-in-out infinite alternate}
-.yr-fw-petal{animation:yr-fw-fall 7s linear infinite both}
+/* finale: the year as a garden, one flower per month, then the New Year wish */
+.yr-fw{display:flex;flex-wrap:wrap;align-items:center;gap:clamp(16px,4vw,64px)}
+.yr-fw-text{flex:1 1 380px;min-width:0;display:flex;flex-direction:column;gap:16px}
+.yr-ga{flex:1 1 440px;min-width:0;order:2;max-height:62vh;overflow:visible}
+.yr-ga-grow{transform-box:fill-box;transform-origin:center bottom;animation:yr-ga-grow 1s cubic-bezier(.2,.7,.3,1) both}
+.yr-ga-bloom{transform-box:fill-box;transform-origin:center;animation:yr-ga-bloom .8s cubic-bezier(.3,.7,.3,1.3) both}
+.yr-ga-glow{animation:yr-ga-glow 2.2s 4s ease-in-out infinite alternate both}
+.yr-ga-sway{transform-box:fill-box;transform-origin:center bottom;animation:yr-ga-sway 4s 4s ease-in-out infinite alternate}
+.yr-ga-tag{animation:yr-rise .8s 3.4s ease-out both}
 .yr-fw-in{animation:yr-rise .9s cubic-bezier(.2,.7,.3,1) both}
-@keyframes yr-fw-walk{from{transform:translateX(-460px);opacity:0}15%{opacity:1}to{transform:none;opacity:1}}
-@keyframes yr-fw-bob{from{transform:none}to{transform:translateY(-7px)}}
-@keyframes yr-fw-arm{from{transform:none}to{transform:rotate(-98deg)}}
-@keyframes yr-fw-bloom{from{transform:scale(.2);opacity:0}to{transform:none;opacity:1}}
-@keyframes yr-fw-glow{from{opacity:.35}to{opacity:.85}}
-@keyframes yr-fw-dawn{from{transform:scaleY(.2);opacity:0}to{transform:none;opacity:1}}
-@keyframes yr-fw-tw{from{opacity:.25}to{opacity:1}}
-@keyframes yr-fw-fall{0%{transform:translate(0,-60px) rotate(0);opacity:0}10%{opacity:.9}100%{transform:translate(-90px,780px) rotate(320deg);opacity:0}}
-@media (max-width:640px),(max-height:560px){.yr-fw{gap:4px}.yr-fw-scene{flex:0 0 auto;width:auto;height:min(30vh,260px);min-width:0}.yr-fw-text{gap:10px}}
-@media (prefers-reduced-motion: reduce){.yr-fw-walk,.yr-fw-bob,.yr-fw-arm,.yr-fw-bloom,.yr-fw-glow,.yr-fw-dawn,.yr-fw-in{animation-duration:1ms!important;animation-delay:0s!important;animation-iteration-count:1!important}.yr-fw-star,.yr-fw-petal{animation:none!important;opacity:0}}
+@keyframes yr-ga-grow{from{transform:scaleY(0)}to{transform:none}}
+@keyframes yr-ga-bloom{from{transform:scale(0) rotate(-90deg)}to{transform:none}}
+@keyframes yr-ga-glow{from{opacity:.4}to{opacity:1}}
+@keyframes yr-ga-sway{from{transform:rotate(-1deg)}to{transform:rotate(1deg)}}
+@media (max-width:640px),(max-height:560px){.yr-fw{gap:8px}.yr-ga{order:0;flex:0 0 auto;width:100%;height:min(30vh,240px)}.yr-fw-text{gap:10px}}
+@media (prefers-reduced-motion: reduce){.yr-ga-grow,.yr-ga-bloom,.yr-ga-tag,.yr-fw-in{animation-duration:1ms!important;animation-delay:0s!important}.yr-ga-glow,.yr-ga-sway{animation:none!important}}
 
 `;
 
@@ -127,64 +118,68 @@ const Medal = () => (
   </svg>
 );
 
-/* Finale backdrop: stars, the new year's dawn over the backwaters, palms, falling petals. */
-const STARS = [[120, 80, 2, 0], [260, 150, 1.5, 0.6], [430, 60, 2, 1.2], [610, 120, 1.5, 0.3], [820, 70, 2, 1.6], [1010, 140, 1.5, 0.9], [1180, 90, 2, 2], [720, 220, 1.2, 1.4]];
-const PETALS = [[520, 3.8, '#fbbf24'], [700, 4.6, '#f59e0b'], [860, 5.3, '#fbbf24'], [1020, 4.1, '#fde68a'], [1180, 6, '#f59e0b'], [420, 6.7, '#fde68a'], [620, 7.4, '#fbbf24'], [960, 8.1, '#f59e0b']];
-const WishBackdrop = () => (
-  <svg className="yr-fw-bg" viewBox="0 0 1280 720" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-    <defs>
-      <radialGradient id="yrFwSun" cx="50%" cy="100%" r="70%"><stop offset="0" stopColor="#fbbf24" stopOpacity=".5" /><stop offset=".5" stopColor="#f97316" stopOpacity=".16" /><stop offset="1" stopColor="#0b1b3a" stopOpacity="0" /></radialGradient>
-    </defs>
-    <g fill="#fff">{STARS.map(([x, y, r, d]) => <circle key={x} className="yr-fw-star" cx={x} cy={y} r={r} style={{ animationDelay: `${d}s` }} />)}</g>
-    <rect className="yr-fw-dawn" x="0" y="300" width="1280" height="300" fill="url(#yrFwSun)" />
-    <rect x="0" y="600" width="1280" height="120" fill="#0f2147" />
-    <path d="M0 600 H1280" stroke="#fbbf24" strokeOpacity=".35" strokeWidth="2" />
-    <g stroke="#fbbf24" strokeOpacity=".18" strokeWidth="2" strokeLinecap="round"><path d="M640 630 H760" /><path d="M700 660 H860" /><path d="M560 690 H660" /></g>
-    <g fill="none" stroke="#06102a" strokeWidth="10" strokeLinecap="round"><path d="M1130 600 C1120 520 1135 450 1170 380" /><path d="M1060 600 C1065 540 1050 490 1020 440" /></g>
-    <g fill="#06102a">
-      <path d="M1170 380 C1120 360 1090 380 1070 410 C1110 385 1140 385 1170 380 Z" /><path d="M1170 380 C1210 350 1250 360 1270 390 C1235 372 1205 372 1170 380 Z" /><path d="M1170 380 C1160 340 1175 315 1200 300 C1185 330 1180 350 1170 380 Z" /><path d="M1170 380 C1140 395 1125 425 1125 455 C1140 420 1150 400 1170 380 Z" />
-      <path d="M1020 440 C985 420 955 430 940 455 C970 440 995 438 1020 440 Z" /><path d="M1020 440 C1050 415 1085 418 1100 440 C1072 430 1045 432 1020 440 Z" /><path d="M1020 440 C1015 410 1028 390 1048 380 C1036 405 1030 420 1020 440 Z" />
-    </g>
-    {PETALS.map(([x, d, c]) => <ellipse key={x} className="yr-fw-petal" cx={x} cy="0" rx="5" ry="9" fill={c} style={{ animationDelay: `${d}s` }} />)}
-  </svg>
-);
-
-/* A person walks in and raises a flower that opens and glows. */
-const FLOWER = [[404, 452, 9, 15, 0, '#fbbf24'], [404, 484, 9, 15, 0, '#fbbf24'], [388, 468, 15, 9, 0, '#fbbf24'], [420, 468, 15, 9, 0, '#fbbf24'],
-  [393, 457, 8, 13, -45, '#f59e0b'], [415, 457, 8, 13, 45, '#f59e0b'], [393, 479, 8, 13, 45, '#f59e0b'], [415, 479, 8, 13, -45, '#f59e0b']];
-const FlowerGiver = () => (
-  <svg className="yr-fw-scene" viewBox="200 200 300 420" aria-hidden="true">
-    <defs><radialGradient id="yrFwHalo" cx="50%" cy="50%" r="50%"><stop offset="0" stopColor="#fde68a" stopOpacity=".9" /><stop offset="1" stopColor="#fde68a" stopOpacity="0" /></radialGradient></defs>
-    <g className="yr-fw-walk"><g className="yr-fw-bob">
-      <ellipse cx="300" cy="604" rx="70" ry="8" fill="#000" fillOpacity=".25" />
-      <rect x="280" y="480" width="14" height="118" rx="7" fill="#7c4a2d" />
-      <rect x="306" y="480" width="14" height="118" rx="7" fill="#7c4a2d" />
-      <path d="M262 600 h34 v-8 h-30 z" fill="#1e293b" /><path d="M302 600 h36 v-8 h-32 z" fill="#1e293b" />
-      <path d="M270 352 Q300 336 330 352 L350 500 Q300 512 250 500 Z" fill="#0d9488" />
-      <path d="M262 420 Q300 430 340 420" stroke="#fbbf24" strokeWidth="5" fill="none" strokeLinecap="round" />
-      <rect x="276" y="352" width="16" height="104" rx="8" fill="#0f766e" transform="rotate(8 284 352)" />
-      <rect x="292" y="318" width="16" height="22" rx="6" fill="#8d5a3b" />
-      <circle cx="300" cy="296" r="34" fill="#8d5a3b" />
-      <path d="M266 294 C266 262 286 252 304 254 C326 256 338 272 336 292 C326 280 310 276 292 278 C280 280 272 286 266 294 Z" fill="#1c1917" />
-      <circle cx="276" cy="262" r="14" fill="#1c1917" />
-      <circle cx="314" cy="296" r="3.2" fill="#1c1917" />
-      <path d="M306 312 Q314 318 322 312" stroke="#1c1917" strokeWidth="3" fill="none" strokeLinecap="round" />
-      <g className="yr-fw-arm">
-        <rect x="310" y="352" width="16" height="110" rx="8" fill="#0f766e" />
-        <circle cx="318" cy="468" r="10" fill="#8d5a3b" />
-        <path d="M326 468 C350 466 368 470 392 468" stroke="#16a34a" strokeWidth="4" fill="none" strokeLinecap="round" />
-        <path d="M352 468 C356 456 368 454 372 458 C366 462 360 466 352 468 Z" fill="#16a34a" />
-        <g className="yr-fw-bloom">
-          <circle className="yr-fw-glow" cx="404" cy="468" r="40" fill="url(#yrFwHalo)" />
-          {FLOWER.map(([cx, cy, rx, ry, rot, fill]) => (
-            <ellipse key={`${cx}-${cy}`} cx={cx} cy={cy} rx={rx} ry={ry} fill={fill} transform={rot ? `rotate(${rot} ${cx} ${cy})` : undefined} />
-          ))}
-          <circle cx="404" cy="468" r="7" fill="#b45309" />
-        </g>
+/* Finale: the year as a garden. One flower per month, as tall as that month's
+   services; the busiest month glows and is labelled. A month with no services is a bud. */
+const PETAL_COLOURS = ['#f472b6', '#fb923c', '#c084fc', '#60a5fa'];
+const MonthGarden = ({ months, best }) => {
+  const max = Math.max(...months, 1);
+  const base = 430;
+  return (
+    <svg className="yr-ga" viewBox="0 0 680 470" role="img"
+      aria-label={`Your year as a garden: ${months.map((v, k) => `${MONTHS[k]} ${v}`).join(', ')}`}>
+      <defs><radialGradient id="yrGaHalo" cx="50%" cy="50%" r="50%"><stop offset="0" stopColor="#fde68a" stopOpacity=".55" /><stop offset="1" stopColor="#fde68a" stopOpacity="0" /></radialGradient></defs>
+      <path d="M0 434 C200 424 420 430 680 420 V470 H0 Z" fill="rgba(255,255,255,.06)" />
+      <g className="yr-ga-sway">
+        {months.map((v, k) => {
+          const x = 40 + k * 54;
+          const delay = 0.3 + k * 0.18;
+          const label = <text x={x} y={458} textAnchor="middle" fontSize="15" fontWeight="600" fill="#b9c4dc">{MONTHS[k][0]}</text>;
+          if (!v) {
+            return (
+              <g key={k}>
+                <g className="yr-ga-grow" style={{ animationDelay: `${delay}s` }}>
+                  <path d={`M${x} ${base} V${base - 26}`} stroke="#16a34a" strokeWidth="4" strokeLinecap="round" />
+                  <ellipse cx={x} cy={base - 32} rx="6" ry="9" fill="#22c55e" />
+                </g>
+                {label}
+              </g>
+            );
+          }
+          // every month with work is a full flower, however small
+          const share = v / max;
+          const h = 80 + Math.round(240 * share);
+          const top = base - h;
+          const r = 11 + 13 * Math.sqrt(share);
+          const isBest = k + 1 === best;
+          const colour = isBest ? '#f5b544' : PETAL_COLOURS[k % PETAL_COLOURS.length];
+          const leafY = Math.round(base - h * 0.45);
+          return (
+            <g key={k}>
+              <g className="yr-ga-grow" style={{ animationDelay: `${delay}s` }}>
+                <path d={`M${x} ${base} V${top}`} stroke="#16a34a" strokeWidth="4" strokeLinecap="round" />
+                <path d={`M${x} ${leafY} C${x + 14} ${leafY - 14} ${x + 28} ${leafY - 8} ${x + 30} ${leafY} C${x + 18} ${leafY + 4} ${x + 8} ${leafY + 2} ${x} ${leafY} Z`} fill="#16a34a" />
+              </g>
+              <g className="yr-ga-bloom" style={{ animationDelay: `${delay + 0.9}s` }}>
+                {isBest && <circle className="yr-ga-glow" cx={x} cy={top} r={r * 3} fill="url(#yrGaHalo)" />}
+                {[0, 1, 2, 3, 4, 5].map((n) => (
+                  <circle key={n} cx={x + r * 0.9 * Math.cos((n * Math.PI) / 3)} cy={top + r * 0.9 * Math.sin((n * Math.PI) / 3)} r={r * 0.62} fill={colour} />
+                ))}
+                <circle cx={x} cy={top} r={r * 0.45} fill="#7c2d12" />
+              </g>
+              {isBest && (
+                <g className="yr-ga-tag">
+                  <rect x={x - 70} y={top - r - 54} width="140" height="38" rx="19" fill="#f5b544" />
+                  <text x={x} y={top - r - 29} textAnchor="middle" fontSize="16" fontWeight="800" fill="#0b1b3a">{MONTHS[k]} · {n0(v)}</text>
+                </g>
+              )}
+              {label}
+            </g>
+          );
+        })}
       </g>
-    </g></g>
-  </svg>
-);
+    </svg>
+  );
+};
 
 /** The slides this person gets, in order. Each: { key, render() }. */
 const buildSlides = (r, message, { preview, onFinish }) => {
@@ -450,22 +445,24 @@ const buildSlides = (r, message, { preview, onFinish }) => {
     ));
   }
 
-  // The finale: someone brings a flower, then the New Year wish and the centre's note.
+  // The finale: their year as a garden, then the New Year wish and the centre's note.
+  const garden = r.services > 0 && r.months?.some((m) => m > 0);
   add('wish', () => (
-    <>
-      <WishBackdrop />
-      <div className="yr-fw">
-        <FlowerGiver />
-        <div className="yr-fw-text">
-          <div className="yr-fw-in yr-fw-ml" lang="ml" style={{ animationDelay: '3.6s' }}>പുതുവത്സരാശംസകൾ</div>
-          <h2 className="yr-fw-in yr-h2" style={{ animationDelay: '4.1s', fontSize: 'clamp(36px,5.6vw,76px)' }}>Happy New Year, {name}.</h2>
-          <p className="yr-fw-in yr-body" style={{ animationDelay: '4.9s', whiteSpace: 'pre-line' }}>{message?.text}</p>
-          {message?.signature && (
-            <div className="yr-fw-in yr-amber" style={{ animationDelay: '5.7s', fontSize: 20, fontWeight: 600 }}>— {message.signature}</div>
-          )}
-        </div>
+    <div className="yr-fw">
+      {garden && <MonthGarden months={r.months} best={r.best_month?.month} />}
+      <div className="yr-fw-text">
+        <h2 className="yr-fw-in yr-h2" style={{ animationDelay: '.5s', fontSize: 'clamp(36px,5.2vw,72px)' }}>Happy New Year, {name}.</h2>
+        {garden && (
+          <div className="yr-fw-in yr-kicker yr-amber" style={{ animationDelay: '1.2s' }}>
+            Your year as a garden: one flower for each month, as tall as the services you did in it.
+          </div>
+        )}
+        <p className="yr-fw-in yr-body" style={{ animationDelay: '3.8s', whiteSpace: 'pre-line' }}>{message?.text}</p>
+        {message?.signature && (
+          <div className="yr-fw-in yr-amber" style={{ animationDelay: '4.6s', fontSize: 20, fontWeight: 600 }}>— {message.signature}</div>
+        )}
       </div>
-    </>
+    </div>
   ), 11);
 
   add('welcome', () => (
