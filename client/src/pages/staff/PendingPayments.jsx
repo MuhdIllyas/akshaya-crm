@@ -155,9 +155,9 @@ class ErrorBoundary extends React.Component {
 
 /* More received than the bill (an over-collection or a correction that went too far):
    shown as "Overpaid", never as a negative amount due. */
-const DueAmount = ({ due, prefix = "", className = "" }) =>
+const DueAmount = ({ due, prefix = "", className = "", bare = false }) =>
   due < 0 ? (
-    <span className={`font-semibold tabular-nums text-amber-700 ${className}`} title="More was received than the bill">Overpaid {formatCurrency(-due)}</span>
+    <span className={`font-semibold tabular-nums text-amber-700 ${className}`} title="More was received than the bill">{bare ? "" : "Overpaid "}{formatCurrency(-due)}</span>
   ) : (
     <span className={`tabular-nums ${due > 0 ? "text-rose-600" : "text-emerald-600"} ${className}`}>{prefix}{formatCurrency(due)}</span>
   );
@@ -281,7 +281,7 @@ const PendingPaymentDetailModal = ({ payment, onClose, onRecord }) => {
               <Row label="Total amount"><span className="tabular-nums">{formatCurrency(payment.total)}</span></Row>
               <Row label="Amount paid"><span className="tabular-nums text-emerald-600">{formatCurrency(payment.paid)}</span></Row>
               <div className="mt-1 border-t border-slate-200 pt-1">
-                <Row label={payment.due < 0 ? "Overpaid" : "Balance due"}><DueAmount due={payment.due} className="text-base font-bold" /></Row>
+                <Row label={payment.due < 0 ? "Overpaid" : "Balance due"}><DueAmount due={payment.due} bare className="text-base font-bold" /></Row>
               </div>
               {payment.total > 0 && (
                 <div className="mt-3">
