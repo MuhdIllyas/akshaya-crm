@@ -3,14 +3,19 @@
 // fill the PDF's own form fields (when it has them) and drop in the customer's details with one click,
 // then print or download the filled copy. The original file in the repository is never changed.
 // Text can be English or Malayalam (Malayalam uses Noto Sans Malayalam, see malayalamFont.js).
+// Forms can have a saved template of spots to fill (server: /api/files/version/:id/template): staff
+// then type values in the left panel and they land on those spots. Without a template the spots are
+// guessed from the form's text (formFieldDetect.js), and spots staff fill by hand are learned.
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import * as pdfjsLib from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { PDFDocument, PDFTextField, PDFCheckBox, StandardFonts, rgb, degrees } from 'pdf-lib';
 import {
-  FiX, FiType, FiCheck, FiMousePointer, FiPrinter, FiDownload, FiZoomIn, FiZoomOut, FiTrash2, FiMove, FiCalendar,
+  FiX, FiType, FiCheck, FiMousePointer, FiPrinter, FiDownload, FiZoomIn, FiZoomOut, FiTrash2, FiMove, FiCalendar, FiList,
 } from 'react-icons/fi';
+import FormFieldsPanel from './FormFieldsPanel';
+import { readPageText, detectFields, guessLabel, FIELD_BASELINE } from './formFieldDetect';
 import {
   MALAYALAM_FONT_CSS, MALAYALAM_BASELINE, hasMalayalam, loadMalayalamForScreen,
 } from './malayalamFont';
@@ -55,8 +60,27 @@ const measureWidth = (text, px, family = FONT_CSS) => {
 let nextId = 1;
 const newId = () => `i${nextId++}`;
 
+// Template fields: a long value is shrunk to fit its box, but not below a readable 8pt; past
+// that it runs on beyond the box towards the page's right margin, and only then shrinks further
+// (to MIN_FIELD_SIZE).
+const MIN_FIELD_SIZE = 6;
+const READABLE_FIELD_SIZE = 8;
+const fieldFontSize = (f, value, pageWidth) => {
+  const text = String(value || '');
+  if (!text) return f.size;
+  const w100 = measureWidth(text, 100, fontCssFor(text));
+  if (!w100) return f.size;
+  const inBox = ((f.w - 2) * 100) / w100;
+  if (inBox >= Math.min(f.size, READABLE_FIELD_SIZE)) return Math.min(f.size, inBox);
+  const toMargin = ((Math.max(f.w - 2, (pageWidth || 0) - 30 - f.x)) * 100) / w100;
+  return Math.max(MIN_FIELD_SIZE, Math.min(f.size, READABLE_FIELD_SIZE, toMargin));
+};
+const hasValue = (f, v) => (f.kind === 'tick' ? v === true : String(v || '').trim() !== '');
+const TICK_POINTS = '0.15,0.55 0.4,0.8 0.85,0.2';
+
 // ---------- One rendered page: canvas + overlay ----------
-const PdfPage = ({ index, info, proxy, scale, tool, items, fieldValues, selectedId, onPlace, onSelect, onItemChange, onFieldChange, onDragStart, registerInput }) => {
+const PdfPage = ({ index, info, proxy, scale, tool, items, fieldValues, selectedId, onPlace, onSelect, onItemChange, onFieldChange, onDragStart, registerInput,
+  tFields, tValues, editMode, activeFieldId, onFieldPointerDown }) => {
   const canvasRef = useRef(null);
   const w = info.width * scale;
   const h = info.height * scale;
@@ -87,6 +111,53 @@ const PdfPage = ({ index, info, proxy, scale, tool, items, fieldValues, selected
     <div className="relative mx-auto bg-white shadow-md" style={{ width: w, height: h }}>
       <canvas ref={canvasRef} style={{ width: w, height: h, display: 'block' }} />
       <div className="absolute inset-0" style={{ cursor }} onPointerDown={handlePointerDown}>
+        {/* Template fields: what staff typed in the side panel, on its spot */}
+        {tFields.map(f => {
+          const v = tValues[f.id];
+          const active = f.id === activeFieldId;
+          const box = { left: f.x * scale, top: f.y * scale, width: f.w * scale, height: f.h * scale };
+          const filled = hasValue(f, v);
+          let content = null;
+          if (filled && f.kind === 'tick') {
+            const s = Math.min(f.w, f.h) * scale;
+            content = (
+              <svg viewBox="0 0 1 1" width={s} height={s} className="absolute" style={{ left: (box.width - s) / 2, top: (box.height - s) / 2 }}>
+                <polyline points={TICK_POINTS} fill="none" stroke="#000" strokeWidth="0.12" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            );
+          } else if (filled) {
+            const text = String(v);
+            const fs = fieldFontSize(f, text, info.width) * scale;
+            const top = f.h * FIELD_BASELINE * scale - fs * baselineFor(text);
+            content = (
+              <span className="absolute text-black pointer-events-none"
+                style={{ left: scale, top, fontSize: fs, lineHeight: LINE_HEIGHT, fontFamily: fontCssFor(text), whiteSpace: 'pre' }}>
+                {text}
+              </span>
+            );
+          }
+          return (
+            <div key={f.id} id={`tf-${f.id}`} title={f.label || undefined}
+              onPointerDown={e => { e.stopPropagation(); e.preventDefault(); onFieldPointerDown(e, f, 'move', scale); }}
+              className={`group absolute rounded-[2px] ${editMode
+                ? `border ${active ? 'border-navy-600 bg-sky-200/40' : 'border-sky-500/70 bg-sky-100/30'} cursor-move`
+                : `cursor-pointer ${active ? 'ring-2 ring-sky-400 bg-sky-100/40' : filled ? 'hover:bg-sky-50/40' : 'border border-dashed border-sky-300/80 bg-sky-50/20 hover:bg-sky-100/40'}`}`}
+              style={{ ...box, touchAction: 'none' }}>
+              {content}
+              {editMode && (
+                <>
+                  <span className={`absolute left-0 -top-4 z-10 max-w-[220px] truncate px-1 rounded-sm bg-navy-700 text-white text-[10px] leading-4 pointer-events-none ${active ? '' : 'hidden group-hover:block'}`}>
+                    {f.label || 'Untitled'}
+                  </span>
+                  <span onPointerDown={e => { e.stopPropagation(); e.preventDefault(); onFieldPointerDown(e, f, 'resize', scale); }}
+                    title="Drag to resize"
+                    className="absolute -right-1.5 -bottom-1.5 h-3 w-3 rounded-sm bg-navy-700 border border-white cursor-nwse-resize" />
+                </>
+              )}
+            </div>
+          );
+        })}
+
         {/* The PDF's own fillable fields */}
         {info.fields.map(f => {
           const style = { left: f.left * scale, top: f.top * scale, width: f.width * scale, height: f.height * scale };
@@ -122,7 +193,7 @@ const PdfPage = ({ index, info, proxy, scale, tool, items, fieldValues, selected
                 className={`absolute cursor-move rounded-sm ${selected ? 'ring-1 ring-navy-500 ring-offset-1' : ''}`}
                 style={{ left: it.x * scale, top: it.y * scale, width: s, height: s, touchAction: 'none' }}>
                 <svg viewBox="0 0 1 1" width={s} height={s}>
-                  <polyline points="0.15,0.55 0.4,0.8 0.85,0.2" fill="none" stroke="#000" strokeWidth="0.12" strokeLinecap="round" strokeLinejoin="round" />
+                  <polyline points={TICK_POINTS} fill="none" stroke="#000" strokeWidth="0.12" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </div>
             );
@@ -187,6 +258,16 @@ const PdfFormFiller = ({ file, fillValues = [], onClose }) => {
   const [message, setMessage] = useState('');
   const [dirty, setDirty] = useState(false);
   const [, setFontLoaded] = useState(false); // re-render (and re-measure boxes) once the Malayalam font is in
+  // Template fields (spots to fill, typed in the side panel) and their values for this fill
+  const [tFields, setTFields] = useState([]);
+  const [tValues, setTValues] = useState({});
+  const [tInfo, setTInfo] = useState({ exists: false, canEdit: false });
+  const [activeFieldId, setActiveFieldId] = useState(null);
+  const [editMode, setEditMode] = useState(false);
+  const [addingField, setAddingField] = useState(null);   // 'text' | 'tick' while placing a new field
+  const [savingFields, setSavingFields] = useState(false);
+  const [fieldsError, setFieldsError] = useState('');
+  const [panelOpen, setPanelOpen] = useState(() => typeof window === 'undefined' || window.innerWidth >= 768);
 
   const bytesRef = useRef(null);
   const proxiesRef = useRef([]);
@@ -195,6 +276,9 @@ const PdfFormFiller = ({ file, fillValues = [], onClose }) => {
   const lastInputRef = useRef(null);
   const scrollRef = useRef(null);
   const dragRef = useRef(null);
+  const textsRef = useRef([]);          // each page's text, for labelling spots staff fill by hand
+  const editSnapshotRef = useRef(null); // fields before "Edit fields", for Cancel
+  const learnedRef = useRef(false);     // learn from a fill once per opening, not on every reprint
 
   const scale = fitScale * zoom;
   const fieldCount = useMemo(() => pages.reduce((n, p) => n + p.fields.length, 0), [pages]);
@@ -220,10 +304,11 @@ const PdfFormFiller = ({ file, fillValues = [], onClose }) => {
         const bytes = new Uint8Array(await res.arrayBuffer());
         bytesRef.current = bytes;
         pdf = await pdfjsLib.getDocument({ data: bytes.slice() }).promise; // pdf.js takes ownership of its copy
-        const infos = [], proxies = [], vps = [], initial = {};
+        const infos = [], proxies = [], vps = [], initial = {}, texts = [];
         for (let i = 1; i <= pdf.numPages; i++) {
           const page = await pdf.getPage(i);
           const vp = page.getViewport({ scale: 1 });
+          texts.push(await readPageText(page, vp).catch(() => []));
           const annots = await page.getAnnotations().catch(() => []);
           const fields = annots
             .filter(a => a.subtype === 'Widget' && a.fieldName && !a.readOnly
@@ -245,7 +330,16 @@ const PdfFormFiller = ({ file, fillValues = [], onClose }) => {
           proxies.push(page);
           vps.push(vp);
         }
+        // The form's saved template; without one, guess the spots from its text.
+        let tpl = { exists: false, fields: [], canEdit: false };
+        try {
+          const r = await fetch(`${API_BASE_URL}/api/files/version/${file.version_id}/template`, { headers: authHeaders() });
+          if (r.ok) tpl = await r.json();
+        } catch { /* filling still works without a template */ }
         if (!alive) return;
+        textsRef.current = texts;
+        setTFields(tpl.exists ? (tpl.fields || []) : detectFields(texts, infos.map(p => p.width)));
+        setTInfo({ exists: !!tpl.exists, canEdit: !!tpl.canEdit });
         proxiesRef.current = proxies;
         viewportsRef.current = vps;
         initialFieldsRef.current = initial;
@@ -281,8 +375,18 @@ const PdfFormFiller = ({ file, fillValues = [], onClose }) => {
 
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key === 'Escape') { if (armedText) setArmedText(null); else requestClose(); }
+      if (e.key === 'Escape') {
+        if (addingField) setAddingField(null);
+        else if (armedText) setArmedText(null);
+        else if (!editMode) requestClose();
+      }
       const typing = ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
+      if ((e.key === 'Delete' || e.key === 'Backspace') && editMode && activeFieldId && !typing) {
+        e.preventDefault();
+        setTFields(list => list.filter(f => f.id !== activeFieldId));
+        setActiveFieldId(null);
+        return;
+      }
       if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId && !typing) {
         e.preventDefault();
         setItems(list => list.filter(i => i.id !== selectedId));
@@ -293,7 +397,7 @@ const PdfFormFiller = ({ file, fillValues = [], onClose }) => {
     document.body.style.overflow = 'hidden';
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prevOverflow; };
-  }, [armedText, requestClose, selectedId]);
+  }, [armedText, requestClose, selectedId, editMode, activeFieldId, addingField]);
 
   // ----- editing -----
   const pruneEmpty = (list, keepId) => list.filter(i => i.type !== 'text' || i.id === keepId || (i.text || '').trim());
@@ -305,6 +409,23 @@ const PdfFormFiller = ({ file, fillValues = [], onClose }) => {
 
   const place = (page, x, y) => {
     setMessage('');
+    if (editMode) {
+      // Editing the template: a click places the new field being added, otherwise deselects.
+      if (addingField) {
+        const size = DEFAULT_TEXT_SIZE;
+        const id = `m${Date.now().toString(36)}${nextId++}`;
+        const f = addingField === 'tick'
+          ? { id, label: '', kind: 'tick', page, x: x - 6, y: y - 6, w: 12, h: 12, size, uses: 0, source: 'manual' }
+          : { id, label: '', kind: 'text', page, x, y: y - size * 1.35 * 0.6, w: 140, h: size * 1.35, size, uses: 0, source: 'manual' };
+        setTFields(list => [...list, f]);
+        setActiveFieldId(id);
+        setAddingField(null);
+      } else {
+        setActiveFieldId(null);
+      }
+      return;
+    }
+    setActiveFieldId(null);
     if (tool === 'select' && !armedText) { select(null); return; }
     const id = newId();
     let item;
@@ -359,6 +480,129 @@ const PdfFormFiller = ({ file, fillValues = [], onClose }) => {
     window.addEventListener('pointerup', up);
   };
 
+  // ----- template fields -----
+  const setFieldValue = (id, value) => {
+    setTValues(v => ({ ...v, [id]: value }));
+    setDirty(true);
+  };
+
+  const changeTField = (id, patch) => setTFields(list => list.map(f => (f.id === id ? { ...f, ...patch } : f)));
+
+  const deleteTField = (id) => {
+    setTFields(list => list.filter(f => f.id !== id));
+    setActiveFieldId(a => (a === id ? null : a));
+  };
+
+  // Focusing a field in the panel shows its spot on the form.
+  const focusField = (id) => {
+    setActiveFieldId(id);
+    document.getElementById(`tf-${id}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+  };
+
+  // A field box on the form: when filling, jump to its input (or toggle a tick box);
+  // when editing the template, drag it (mode 'move') or its corner (mode 'resize').
+  const onFieldPointerDown = (e, f, mode, s) => {
+    setActiveFieldId(f.id);
+    if (!editMode) {
+      if (f.kind === 'tick') { setFieldValue(f.id, tValues[f.id] !== true); return; }
+      setPanelOpen(true);
+      requestAnimationFrame(() => {
+        const input = document.getElementById(`tfin-${f.id}`);
+        input?.focus();
+        input?.scrollIntoView({ block: 'nearest' });
+      });
+      return;
+    }
+    const start = { x: e.clientX, y: e.clientY, f0: { ...f } };
+    const move = (ev) => {
+      const dx = (ev.clientX - start.x) / s, dy = (ev.clientY - start.y) / s;
+      if (mode === 'move') {
+        changeTField(f.id, { x: Math.max(0, start.f0.x + dx), y: Math.max(0, start.f0.y + dy) });
+      } else {
+        const w = Math.max(8, start.f0.w + dx), h = Math.max(6, start.f0.h + dy);
+        changeTField(f.id, f.kind === 'text' ? { w, h, size: Math.min(14, Math.max(MIN_SIZE, h / 1.35)) } : { w, h });
+      }
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+
+  const startEdit = () => {
+    editSnapshotRef.current = tFields;
+    setEditMode(true);
+    setArmedText(null);
+    setSelectedId(null);
+    setFieldsError('');
+    setPanelOpen(true);
+  };
+
+  const cancelEdit = () => {
+    if (editSnapshotRef.current) setTFields(editSnapshotRef.current);
+    setEditMode(false);
+    setAddingField(null);
+    setFieldsError('');
+  };
+
+  const saveEdit = async () => {
+    setSavingFields(true);
+    setFieldsError('');
+    try {
+      const r = await fetch(`${API_BASE_URL}/api/files/version/${file.version_id}/template`, {
+        method: 'PUT',
+        headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fields: tFields }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || "Couldn't save the fields. Try again.");
+      setTFields(data.fields || []);
+      setTInfo({ exists: true, canEdit: true });
+      setEditMode(false);
+      setAddingField(null);
+    } catch (err) {
+      setFieldsError(err.message);
+    } finally {
+      setSavingFields(false);
+    }
+  };
+
+  // After a print/download: tell the server which fields were used and where staff typed by
+  // hand, so those spots become fields next time. Never blocks printing; failures are ignored.
+  const learnFromFill = async () => {
+    if (learnedRef.current) return;
+    const texts = textsRef.current || [];
+    const stamp = Date.now().toString(36);
+    const used = tFields.filter(f => hasValue(f, tValues[f.id])).map(f => f.id);
+    const added = items.flatMap((it, i) => {
+      if (it.type === 'tick') {
+        const box = { page: it.page, x: it.x, y: it.y, w: it.size, h: it.size };
+        return [{ id: `l${stamp}${i}`, kind: 'tick', ...box, size: DEFAULT_TEXT_SIZE, label: guessLabel(texts[it.page] || [], box) }];
+      }
+      const text = (it.text || '').trim();
+      if (!text) return [];
+      const family = fontCssFor(it.text);
+      const w = Math.max(...it.text.split('\n').map(l => measureWidth(l, it.size, family))) + 4;
+      const box = { page: it.page, x: it.x, y: it.y, w: Math.max(40, w), h: it.size * LINE_HEIGHT };
+      return [{ id: `l${stamp}${i}`, kind: 'text', ...box, size: it.size, label: guessLabel(texts[it.page] || [], box) }];
+    });
+    if (!used.length && !added.length) return;
+    learnedRef.current = true;
+    try {
+      const r = await fetch(`${API_BASE_URL}/api/files/version/${file.version_id}/template/learn`, {
+        method: 'POST',
+        headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ used, added, base: tInfo.exists ? undefined : tFields }),
+      });
+      if (!r.ok) return;
+      const data = await r.json();
+      if (!editMode) setTFields(data.fields || []);
+      setTInfo(t => ({ ...t, exists: true }));
+    } catch { /* learning is best-effort */ }
+  };
+
   // A customer detail chip: goes into the box being typed in, otherwise waits for a click on the page.
   const insertChip = (value) => {
     const target = lastInputRef.current;
@@ -368,6 +612,7 @@ const PdfFormFiller = ({ file, fillValues = [], onClose }) => {
       const end = el.selectionEnd ?? el.value.length;
       const next = el.value.slice(0, start) + value + el.value.slice(end);
       if (target.item) changeItem(target.item, { text: next });
+      else if (target.tfield) setFieldValue(target.tfield, next);
       else changeField(target.field, next);
       requestAnimationFrame(() => { el.focus(); el.setSelectionRange(start + value.length, start + value.length); });
       return;
@@ -383,7 +628,8 @@ const PdfFormFiller = ({ file, fillValues = [], onClose }) => {
     // The Malayalam font is only embedded (subset, a few KB) when some text needs it.
     let malayalam = null;
     const anyMalayalam = items.some(i => hasMalayalam(i.text))
-      || Object.values(fieldValues).some(v => typeof v === 'string' && hasMalayalam(v));
+      || Object.values(fieldValues).some(v => typeof v === 'string' && hasMalayalam(v))
+      || tFields.some(f => f.kind === 'text' && hasMalayalam(tValues[f.id]));
     if (anyMalayalam) {
       const { embedMalayalamFont } = await import('./malayalamPdfFont');
       malayalam = await embedMalayalamFont(doc);
@@ -422,19 +668,49 @@ const PdfFormFiller = ({ file, fillValues = [], onClose }) => {
       try { form.updateFieldAppearances(helvetica); } catch { /* keep the values even if appearances fail */ }
     }
 
-    // Added text and ticks
     const pdfPages = doc.getPages();
+    const drawTick = (page, vp, x0, y0, s) => {
+      const pt = (fx, fy) => { const [x, y] = vp.convertToPdfPoint(x0 + fx * s, y0 + fy * s); return { x, y }; };
+      const opts = { thickness: s * 0.12, color: rgb(0, 0, 0) };
+      page.drawLine({ start: pt(0.15, 0.55), end: pt(0.4, 0.8), ...opts });
+      page.drawLine({ start: pt(0.4, 0.8), end: pt(0.85, 0.2), ...opts });
+    };
+    // One line of text from (x, baselineY): fontkit shapes a whole string as one script (taken from
+    // its first letter), so "Village: ജില്ല" would lose its Malayalam conjuncts. Draw Malayalam and
+    // other text as separate runs.
+    const drawLine = (page, vp, text, x, baselineY, size, font, rotate) => {
+      let runX = x;
+      for (const run of font === helvetica ? [text] : splitMalayalamRuns(text)) {
+        const [px, py] = vp.convertToPdfPoint(runX, baselineY);
+        page.drawText(run, { x: px, y: py, size, font, color: rgb(0, 0, 0), rotate });
+        runX += font.widthOfTextAtSize(run, size);
+      }
+    };
+
+    // Template fields: what staff typed in the side panel
+    for (const f of tFields) {
+      const v = tValues[f.id];
+      const page = pdfPages[f.page];
+      const vp = viewportsRef.current[f.page];
+      if (!hasValue(f, v) || !page || !vp) continue;
+      if (f.kind === 'tick') {
+        const s = Math.min(f.w, f.h);
+        drawTick(page, vp, f.x + (f.w - s) / 2, f.y + (f.h - s) / 2, s);
+        continue;
+      }
+      const text = String(v).trim();
+      if (!canWrite(text)) continue;
+      drawLine(page, vp, text, f.x + 1, f.y + f.h * FIELD_BASELINE, fieldFontSize(f, text, vp.width), fontFor(text), degrees(vp.rotation || 0));
+    }
+
+    // Added text and ticks
     for (const it of items) {
       const page = pdfPages[it.page];
       const vp = viewportsRef.current[it.page];
       if (!page || !vp) continue;
       const rotate = degrees(vp.rotation || 0);
       if (it.type === 'tick') {
-        const s = it.size;
-        const pt = (fx, fy) => { const [x, y] = vp.convertToPdfPoint(it.x + fx * s, it.y + fy * s); return { x, y }; };
-        const opts = { thickness: s * 0.12, color: rgb(0, 0, 0) };
-        page.drawLine({ start: pt(0.15, 0.55), end: pt(0.4, 0.8), ...opts });
-        page.drawLine({ start: pt(0.4, 0.8), end: pt(0.85, 0.2), ...opts });
+        drawTick(page, vp, it.x, it.y, it.size);
         continue;
       }
       // One font for the whole box, the same one the box uses on screen
@@ -442,15 +718,7 @@ const PdfFormFiller = ({ file, fillValues = [], onClose }) => {
       const baseline = baselineFor(it.text);
       (it.text || '').split('\n').forEach((line, i) => {
         if (!line.trim() || !canWrite(line)) return;
-        const lineY = it.y + it.size * (baseline + LINE_HEIGHT * i);
-        // fontkit shapes a whole string as one script (taken from its first letter), so a line like
-        // "Village: ജില്ല" would lose its Malayalam conjuncts. Draw Malayalam and other text as separate runs.
-        let runX = it.x;
-        for (const run of font === helvetica ? [line] : splitMalayalamRuns(line)) {
-          const [x, y] = vp.convertToPdfPoint(runX, lineY);
-          page.drawText(run, { x, y, size: it.size, font, color: rgb(0, 0, 0), rotate });
-          runX += font.widthOfTextAtSize(run, it.size);
-        }
+        drawLine(page, vp, line, it.x, it.y + it.size * (baseline + LINE_HEIGHT * i), it.size, font, rotate);
       });
     }
 
@@ -493,6 +761,7 @@ const PdfFormFiller = ({ file, fillValues = [], onClose }) => {
         setTimeout(() => { frame.remove(); URL.revokeObjectURL(url); }, 120000);
       }
       setDirty(false);
+      learnFromFill();
     } catch (e) {
       console.error('PDF fill failed:', e);
       setMessage("Couldn't create the filled PDF. Try again, or download the blank form.");
@@ -518,9 +787,11 @@ const PdfFormFiller = ({ file, fillValues = [], onClose }) => {
         <div className="flex-1 min-w-0">
           <div className="text-sm font-semibold text-slate-800 truncate">{file.name}</div>
           <div className="text-[11px] text-slate-500">
-            {status === 'ready'
-              ? (fieldCount ? `${fieldCount} fillable field${fieldCount > 1 ? 's' : ''} · click anywhere to add more text` : 'Click anywhere on the form to type')
-              : 'Fill form'}
+            {status !== 'ready' ? 'Fill form'
+              : editMode ? 'Editing the fields of this form'
+              : (tFields.length + fieldCount)
+                ? 'Type in the fields on the left · click anywhere on the form to add more text'
+                : 'Click anywhere on the form to type'}
           </div>
         </div>
         <button type="button" onClick={() => run('print')} disabled={status !== 'ready' || !!busy}
@@ -541,6 +812,12 @@ const PdfFormFiller = ({ file, fillValues = [], onClose }) => {
       {/* Toolbar */}
       {status === 'ready' && (
         <div className="flex flex-wrap items-center gap-2 px-3 sm:px-4 py-2 bg-white/90 border-b border-slate-200">
+          <button type="button" onClick={() => setPanelOpen(o => !o)} title={panelOpen ? 'Hide fields' : 'Show fields'}
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+              panelOpen ? 'bg-navy-500/10 text-navy-800 border-navy-500/30' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}`}>
+            <FiList className="h-3.5 w-3.5" /> Fields{tFields.length ? ` (${tFields.length})` : ''}
+          </button>
+          <span className="w-px h-6 bg-slate-200 mx-1" />
           {toolBtn('text', FiType, 'Text')}
           {toolBtn('tick', FiCheck, 'Tick')}
           {toolBtn('select', FiMousePointer, 'Select')}
@@ -574,12 +851,28 @@ const PdfFormFiller = ({ file, fillValues = [], onClose }) => {
         </div>
       )}
 
+      <div className="relative flex-1 min-h-0 flex">
+      {status === 'ready' && panelOpen && (
+        <div className="absolute md:static inset-y-0 left-0 z-20 shadow-xl md:shadow-none">
+          <FormFieldsPanel
+            fields={tFields} values={tValues} activeId={activeFieldId}
+            canEdit={tInfo.canEdit} editMode={editMode} saving={savingFields} adding={addingField} error={fieldsError}
+            onValue={setFieldValue} onFocusField={focusField}
+            registerInput={t => { lastInputRef.current = t; }}
+            onStartEdit={startEdit} onCancelEdit={cancelEdit} onSaveEdit={saveEdit}
+            onChangeField={changeTField} onDeleteField={deleteTField}
+            onAddField={kind => setAddingField(a => (a === kind ? null : kind))}
+            onClose={() => setPanelOpen(false)} />
+        </div>
+      )}
       {/* Pages. The hint/message floats over them so the pages don't jump when it appears or goes. */}
-      <div className="relative flex-1 min-h-0 flex flex-col">
-      {(armedText != null || message) && (
+      <div className="relative flex-1 min-w-0 min-h-0 flex flex-col">
+      {(armedText != null || message || addingField) && (
         <div className="pointer-events-none absolute top-2 inset-x-0 z-10 flex justify-center px-4">
           <div className={`pointer-events-auto max-w-full px-3 py-1.5 rounded-lg shadow-md text-xs border ${message ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-amber-50 text-amber-800 border-amber-200'}`}>
-            {message || <>Click on the form where “{armedText}” should go. <button type="button" className="underline ml-1" onClick={() => setArmedText(null)}>Cancel</button></>}
+            {message || (addingField
+              ? <>Click on the form where the new {addingField === 'tick' ? 'tick box' : 'field'} should go. <button type="button" className="underline ml-1" onClick={() => setAddingField(null)}>Cancel</button></>
+              : <>Click on the form where “{armedText}” should go. <button type="button" className="underline ml-1" onClick={() => setArmedText(null)}>Cancel</button></>)}
           </div>
         </div>
       )}
@@ -596,7 +889,7 @@ const PdfFormFiller = ({ file, fillValues = [], onClose }) => {
           <div className="flex flex-col gap-6 items-center w-max min-w-full">
             {pages.map((info, i) => (
               <PdfPage key={i} index={i} info={info} proxy={proxiesRef.current[i]} scale={scale}
-                tool={armedText != null ? 'text' : tool}
+                tool={editMode ? (addingField ? 'text' : 'select') : armedText != null ? 'text' : tool}
                 items={items.filter(it => it.page === i)}
                 fieldValues={fieldValues}
                 selectedId={selectedId}
@@ -605,10 +898,16 @@ const PdfFormFiller = ({ file, fillValues = [], onClose }) => {
                 onItemChange={changeItem}
                 onFieldChange={changeField}
                 onDragStart={startDrag}
-                registerInput={t => { lastInputRef.current = t; }} />
+                registerInput={t => { lastInputRef.current = t; }}
+                tFields={tFields.filter(f => f.page === i)}
+                tValues={tValues}
+                editMode={editMode}
+                activeFieldId={activeFieldId}
+                onFieldPointerDown={onFieldPointerDown} />
             ))}
           </div>
         )}
+      </div>
       </div>
       </div>
     </div>,
