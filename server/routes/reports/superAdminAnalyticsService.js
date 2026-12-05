@@ -1,5 +1,6 @@
 import pool from "../../db.js";
 import { todayIST, addDays, istParts } from "../../utils/dates.js";
+import { activeStaffSql } from "../../utils/staffStatus.js";
 /**
  * UTILS
  * Standardizes date filters for all SQL queries.
@@ -477,6 +478,7 @@ async function fetchStaffTargets(client, centreId = null) {
         WHERE t.month = cal.month_start
           AND t.target_amount > 0
           AND ($1::int IS NULL OR st.centre_id = $1::int)
+          AND ${activeStaffSql('st')}   -- On Leave / Terminated staff leave the targets panel
         ORDER BY st.name
     `, [centreId]);
 
@@ -792,6 +794,7 @@ async function fetchStaffAnalytics(client, dates, centreId = null) {
         JOIN service_entries se ON se.staff_id = st.id
         WHERE se.status = 'completed' AND se.created_at >= $1 AND se.created_at <= $2
         AND ($3::int IS NULL OR st.centre_id = $3::int)
+        AND ${activeStaffSql('st')}   -- dashboard ranks current staff only
         GROUP BY st.id, st.name, c.name
         ORDER BY service_charges_earned DESC, services_completed DESC LIMIT 10
     `;
