@@ -94,7 +94,31 @@ export const cleanLabel = (s) => {
   return t;
 };
 
-const goodLabel = (s) => GOOD_LABEL_RE.test(s || '');
+const goodLabel = (s) => GOOD_LABEL_RE.test(s || '') && !looksBrokenLabel(s);
+
+// Malayalam vowel signs, virama, anusvara etc.: they never start a word in real text.
+const isMalayalamMark = (cp) => (cp >= 0x0D00 && cp <= 0x0D03) || (cp >= 0x0D3B && cp <= 0x0D44)
+  || (cp >= 0x0D46 && cp <= 0x0D4D) || cp === 0x0D57 || cp === 0x0D62 || cp === 0x0D63;
+
+// A label read from a PDF whose Malayalam text is broken ("വർഷ ായി", "പേ$"): show "Field N" instead.
+export const looksBrokenLabel = (label) => {
+  const s = String(label || '').trim();
+  if (!s) return true;
+  if (/[$!\uFFFD]/.test(s) || [...s].some(ch => ch.codePointAt(0) < 0x20)) return true;
+  return s.split(/\s+/).some(word => word && isMalayalamMark(word.codePointAt(0)));
+};
+
+// Field numbers in form order (page, line, left to right), for "Field 7" in the panel and on the form.
+export const fieldNumbers = (fields) => {
+  const map = new Map();
+  [...fields].sort(readingOrder).forEach((f, i) => map.set(f.id, i + 1));
+  return map;
+};
+
+// What staff see for a field: its label, or "Field N" when it has none or the label is broken.
+export const fieldTitle = (f, number, multiPage = false) => (looksBrokenLabel(f.label)
+  ? `Field ${number}${multiPage ? ` (page ${f.page + 1})` : ''}`
+  : f.label.trim());
 
 // Old Malayalam fonts map glyphs onto Latin-1 codes ("Pn Ã bn se"): such a page's text can't be
 // shown as labels.
@@ -221,6 +245,15 @@ const pickLabel = (before, after, malayalam, beforeTaken = false) => {
   return '';
 };
 
+// pdf.js reads some Malayalam PDFs as glyph pieces with no width and out of order
+// ("സ്ഥലത്ത്" → "ലത്ത്" + "സ്ഥ" at one spot). Labels from such a page would be jumbled.
+const unreliableMalayalam = (texts) => {
+  const ml = texts.filter(t => /\p{Script=Malayalam}/u.test(t.str));
+  if (!ml.length) return false;
+  const zero = ml.filter(t => t.w < 1).length;
+  return zero >= 3 || zero / ml.length > 0.1;
+};
+
 // Is a page's text mostly Malayalam?
 const isMalayalamPage = (texts) => {
   let ml = 0, latin = 0;
@@ -236,7 +269,7 @@ const isMalayalamPage = (texts) => {
 // For a spot staff filled by hand: the printed text to its left on the same line, otherwise
 // just above it.
 export const guessLabel = (texts, box) => {
-  if (looksGarbled(texts)) return '';
+  if (looksGarbled(texts) || unreliableMalayalam(texts)) return '';
   const baseline = box.y + box.h * FIELD_BASELINE;
   const ref = { y: baseline, size: Math.max(6, box.h / 1.3) };
   const lines = toLines(texts);
@@ -296,7 +329,7 @@ export const detectFields = (pagesText, pageWidths = [], measure = browserMeasur
   };
 
   pagesText.forEach((texts, page) => {
-    const garbled = looksGarbled(texts);
+    const garbled = looksGarbled(texts) || unreliableMalayalam(texts);
     const malayalam = !garbled && isMalayalamPage(texts);
     const label = (before, after, beforeTaken) => (garbled ? '' : pickLabel(before, after, malayalam, beforeTaken));
     const pageRight = (pageWidths[page] || 595) - 36;

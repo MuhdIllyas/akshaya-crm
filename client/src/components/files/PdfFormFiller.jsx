@@ -15,7 +15,7 @@ import {
   FiX, FiType, FiCheck, FiMousePointer, FiPrinter, FiDownload, FiZoomIn, FiZoomOut, FiTrash2, FiMove, FiCalendar, FiList,
 } from 'react-icons/fi';
 import FormFieldsPanel from './FormFieldsPanel';
-import { readPageText, detectFields, guessLabel, FIELD_BASELINE } from './formFieldDetect';
+import { readPageText, detectFields, guessLabel, fieldNumbers, fieldTitle, FIELD_BASELINE } from './formFieldDetect';
 import {
   MALAYALAM_FONT_CSS, MALAYALAM_BASELINE, hasMalayalam, loadMalayalamForScreen,
 } from './malayalamFont';
@@ -91,7 +91,7 @@ const TICK_POINTS = '0.15,0.55 0.4,0.8 0.85,0.2';
 
 // ---------- One rendered page: canvas + overlay ----------
 const PdfPage = ({ index, info, proxy, scale, tool, items, fieldValues, selectedId, onPlace, onSelect, onItemChange, onFieldChange, onDragStart, registerInput,
-  tFields, tValues, tStyle, ink, editMode, activeFieldId, onFieldPointerDown }) => {
+  tFields, tValues, tStyle, ink, editMode, activeFieldId, onFieldPointerDown, titleOf }) => {
   const canvasRef = useRef(null);
   const w = info.width * scale;
   const h = info.height * scale;
@@ -151,7 +151,7 @@ const PdfPage = ({ index, info, proxy, scale, tool, items, fieldValues, selected
             );
           }
           return (
-            <div key={f.id} id={`tf-${f.id}`} title={f.label || undefined}
+            <div key={f.id} id={`tf-${f.id}`} title={titleOf(f)}
               onPointerDown={e => { e.stopPropagation(); e.preventDefault(); onFieldPointerDown(e, f, 'move', scale); }}
               className={`group absolute rounded-[2px] ${editMode
                 ? `border ${active ? 'border-navy-600 bg-sky-200/40' : 'border-sky-500/70 bg-sky-100/30'} cursor-move`
@@ -164,7 +164,7 @@ const PdfPage = ({ index, info, proxy, scale, tool, items, fieldValues, selected
               {!editMode && active && (
                 <>
                   <span className="absolute left-0 -top-5 z-10 max-w-[240px] truncate px-1.5 rounded bg-amber-500 text-white text-[10px] leading-4 font-semibold pointer-events-none shadow">
-                    {f.label || 'This field'}
+                    {titleOf(f)}
                   </span>
                   {filled && (
                     <span onPointerDown={e => { e.stopPropagation(); e.preventDefault(); onFieldPointerDown(e, f, 'nudge', scale); }}
@@ -179,7 +179,7 @@ const PdfPage = ({ index, info, proxy, scale, tool, items, fieldValues, selected
               {editMode && (
                 <>
                   <span className={`absolute left-0 -top-4 z-10 max-w-[220px] truncate px-1 rounded-sm bg-navy-700 text-white text-[10px] leading-4 pointer-events-none ${active ? '' : 'hidden group-hover:block'}`}>
-                    {f.label || 'Untitled'}
+                    {titleOf(f)}
                   </span>
                   <span onPointerDown={e => { e.stopPropagation(); e.preventDefault(); onFieldPointerDown(e, f, 'resize', scale); }}
                     title="Drag to resize"
@@ -315,6 +315,10 @@ const PdfFormFiller = ({ file, fillValues = [], onClose }) => {
   const learnedRef = useRef(false);     // learn from a fill once per opening, not on every reprint
 
   const scale = fitScale * zoom;
+  // "Field 7" numbering, the same as in the side panel
+  const fieldNos = useMemo(() => fieldNumbers(tFields), [tFields]);
+  const multiPage = pages.length > 1;
+  const titleOf = useCallback((f) => fieldTitle(f, fieldNos.get(f.id), multiPage), [fieldNos, multiPage]);
   const fieldCount = useMemo(() => pages.reduce((n, p) => n + p.fields.length, 0), [pages]);
   const chips = useMemo(
     () => [...fillValues.filter(v => v && String(v.value || '').trim()), { label: 'Date', value: todayText(), icon: FiCalendar }],
@@ -1003,7 +1007,8 @@ const PdfFormFiller = ({ file, fillValues = [], onClose }) => {
                 ink={ink}
                 editMode={editMode}
                 activeFieldId={activeFieldId}
-                onFieldPointerDown={onFieldPointerDown} />
+                onFieldPointerDown={onFieldPointerDown}
+                titleOf={titleOf} />
             ))}
           </div>
         )}

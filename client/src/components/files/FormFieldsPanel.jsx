@@ -2,9 +2,9 @@
 // Left panel of the PDF form filler: one input per spot to fill on the form. What staff type
 // here shows on the form straight away. In "Edit fields" mode (admin for global forms, staff
 // for their own centre's forms) the list renames, retypes and removes fields instead.
-import React, { useMemo, useState } from 'react';
-import { FiEdit2, FiPlus, FiTrash2, FiCheckSquare, FiType, FiChevronDown, FiSave, FiX, FiList } from 'react-icons/fi';
-import { readingOrder } from './formFieldDetect';
+import React, { useMemo } from 'react';
+import { FiEdit2, FiPlus, FiTrash2, FiCheckSquare, FiType, FiSave, FiX, FiList } from 'react-icons/fi';
+import { readingOrder, fieldNumbers, fieldTitle } from './formFieldDetect';
 import { MALAYALAM_FONT_CSS, hasMalayalam } from './malayalamFont';
 
 const FONT_CSS = 'Helvetica, Arial, sans-serif';
@@ -15,26 +15,19 @@ const FormFieldsPanel = ({
   onStartEdit, onCancelEdit, onSaveEdit, onChangeField, onDeleteField, onAddField,
   onClose,
 }) => {
-  const [showMore, setShowMore] = useState(false);
-
-  // Fields staff actually use first (most used on top); the rest under "More fields".
-  // Until anything has been used, everything is listed in reading order.
-  const { main, more } = useMemo(() => {
-    const ordered = [...fields].sort(readingOrder);
-    if (editMode) return { main: ordered, more: [] };
-    const used = ordered.filter(f => f.uses > 0).sort((a, b) => (b.uses - a.uses) || readingOrder(a, b));
-    if (!used.length) return { main: ordered, more: [] };
-    // A field with a value typed this time stays in the main list even if it was rarely used.
-    const rest = ordered.filter(f => !(f.uses > 0));
-    const filledRest = rest.filter(f => values[f.id]);
-    return { main: [...used, ...filledRest], more: rest.filter(f => !values[f.id]) };
-  }, [fields, values, editMode]);
+  // Every field in form order (page, line, left to right), always in the same place: a row never
+  // moves while staff type in it (moving it would drop the cursor), and each one is always there
+  // to jump to from the form.
+  const ordered = useMemo(() => [...fields].sort(readingOrder), [fields]);
+  const numbers = useMemo(() => fieldNumbers(fields), [fields]);
+  const multiPage = fields.some(o => o.page > 0);
 
   const filledCount = fields.filter(f => (f.kind === 'tick' ? values[f.id] === true : String(values[f.id] || '').trim())).length;
 
-  const labelOf = (f, i) => f.label || `Field ${i + 1}${fields.some(o => o.page > 0) ? ` (page ${f.page + 1})` : ''}`;
+  // The field's label, or "Field 7" when it has none or its Malayalam text is broken.
+  const labelOf = (f) => fieldTitle(f, numbers.get(f.id), multiPage);
 
-  const fillRow = (f, i) => {
+  const fillRow = (f) => {
     const active = f.id === activeId;
     if (f.kind === 'tick') {
       return (
@@ -44,7 +37,7 @@ const FormFieldsPanel = ({
             onChange={e => onValue(f.id, e.target.checked)}
             onFocus={() => onFocusField(f.id)}
             className="h-4 w-4 accent-navy-700" />
-          <span className="text-xs text-slate-700 leading-snug">{labelOf(f, i)}</span>
+          <span className="text-xs text-slate-700 leading-snug">{labelOf(f)}</span>
         </label>
       );
     }
@@ -52,7 +45,7 @@ const FormFieldsPanel = ({
     return (
       <div key={f.id} className={`px-3 py-1.5 rounded-lg ${active ? 'bg-sky-50 ring-1 ring-sky-300' : ''}`}>
         <label htmlFor={`tfin-${f.id}`} className="block text-[11px] font-medium text-slate-500 mb-0.5 truncate" title={f.label}>
-          {labelOf(f, i)}
+          {labelOf(f)}
         </label>
         <input id={`tfin-${f.id}`} type="text" value={v} spellCheck={false}
           onChange={e => onValue(f.id, e.target.value)}
@@ -63,13 +56,13 @@ const FormFieldsPanel = ({
     );
   };
 
-  const editRow = (f, i) => {
+  const editRow = (f) => {
     const active = f.id === activeId;
     return (
       <div key={f.id} onClick={() => onFocusField(f.id)}
         className={`px-3 py-2 rounded-lg space-y-1.5 ${active ? 'bg-sky-50 ring-1 ring-sky-300' : 'hover:bg-slate-50'}`}>
         <div className="flex items-center gap-1.5">
-          <input type="text" value={f.label} placeholder={`Field ${i + 1}`}
+          <input type="text" value={f.label} placeholder={`Field ${numbers.get(f.id)}`}
             onChange={e => onChangeField(f.id, { label: e.target.value })}
             onFocus={() => onFocusField(f.id)}
             className="flex-1 min-w-0 px-2 py-1 rounded-md border border-slate-200 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-navy-500/40"
@@ -135,17 +128,7 @@ const FormFieldsPanel = ({
             Click on the form to type where needed. The spots you fill are remembered, so they show up here next time.
           </p>
         )}
-        {main.map((f, i) => (editMode ? editRow(f, i) : fillRow(f, i)))}
-        {more.length > 0 && (
-          <div className="pt-1">
-            <button type="button" onClick={() => setShowMore(s => !s)}
-              className="w-full flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold text-slate-500 hover:text-slate-700">
-              <FiChevronDown className={`h-3.5 w-3.5 transition-transform ${showMore ? 'rotate-180' : ''}`} />
-              More fields ({more.length})
-            </button>
-            {showMore && more.map((f, i) => fillRow(f, main.length + i))}
-          </div>
-        )}
+        {ordered.map(f => (editMode ? editRow(f) : fillRow(f)))}
       </div>
 
       {editMode && (
