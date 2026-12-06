@@ -29,7 +29,7 @@ const STAFF_TABS = [
 const SUPERVISOR_TABS = [
   { to: "/dashboard/supervisor", label: "Home", icon: FiHome, match: (p) => p === "/dashboard/supervisor" || p === "/dashboard/supervisor/" },
   { to: "/dashboard/supervisor/entries", label: "Entries", icon: FiList, match: (p) => /\/supervisor\/entries|\/staff\/(all-entries|service_entry|new-entry)/.test(p) },
-  { to: "/dashboard/supervisor/accounts", label: "Accounts", icon: FiBookOpen, match: (p) => /\/supervisor\/(accounts|expenses)/.test(p) },
+  { to: "/dashboard/supervisor/accounts", label: "Accounts", icon: FiBookOpen, match: (p) => /\/supervisor\/(accounts|expenses|close-day)/.test(p) },
   { to: "/dashboard/staff/messenger", label: "Messages", icon: FiMessageSquare, match: (p) => p.startsWith("/dashboard/staff/messenger"), badge: "messages" },
   { to: "/dashboard/staff/more", label: "More", icon: FiGrid, match: (p) => p.startsWith("/dashboard/staff/more") },
 ];

@@ -103,6 +103,11 @@ const AdminMobileHome = () => {
           </div>
         )}
         {closing?.y?.closed_by_name && <p className="pb-2 text-sm text-slate-600">Yesterday was closed by {closing.y.closed_by_name}.</p>}
+        {((tView && tView.kind !== "clean" && tView.kind !== "adjusted") || (yView && (yView.kind === "not_closed" || yView.kind === "incomplete"))) && (
+          <Link to="/dashboard/admin/close-day" className="flex min-h-[48px] items-center justify-between border-t border-slate-200 text-sm font-semibold text-navy-700">
+            Count cash and close a day <FiChevronRight className="h-5 w-5" aria-hidden="true" />
+          </Link>
+        )}
         <Link to={ACCOUNTING} className="flex min-h-[48px] items-center justify-between border-t border-slate-200 text-sm font-semibold text-navy-700">
           Open accounting <FiChevronRight className="h-5 w-5" aria-hidden="true" />
         </Link>

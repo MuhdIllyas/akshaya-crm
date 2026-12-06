@@ -15,7 +15,7 @@ import { fetchCloseTime, shouldOpenMyWork, isEvening, to12h as closeTo12h } from
    is today closed, what is waiting on the supervisor), then their own attendance and
    work. Shown instead of the desktop dashboard below 768 px (see SupervisorHome.jsx).
    Every number comes from the routes the desktop dashboard and Accounts use, so it is
-   limited to the supervisor's own centre. Closing itself is done in Accounts. */
+   limited to the supervisor's own centre. Closing is pages/accounts/CloseDay.jsx. */
 
 const API = import.meta.env.VITE_API_URL;
 const ACCOUNTS = "/dashboard/supervisor/accounts";
@@ -201,12 +201,20 @@ const SupervisorMobileHome = () => {
             <dd className="text-xl font-bold">{!d ? "–" : d.allWallets === null ? "Couldn't load" : rupees(d.allWallets)}</dd>
           </div>
         </dl>
-        <Link to={ACCOUNTS}
-          className={`mt-3 inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full text-base font-semibold ${
-            d?.tLoaded && tStatus === "closed" ? "border border-navy-600 text-navy-800" : "bg-navy-700 text-white"
-          }`}>
-          {d?.tLoaded && tStatus === "closed" ? "Open Accounts" : "Count cash and close the day"}
-        </Link>
+        {d?.tLoaded && tStatus === "closed" ? (
+          <Link to={ACCOUNTS} className="mt-3 inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full border border-navy-600 text-base font-semibold text-navy-800">
+            Open Accounts
+          </Link>
+        ) : (
+          <>
+            <Link to="/dashboard/supervisor/close-day" className="mt-3 inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full bg-navy-700 text-base font-semibold text-white">
+              Count cash and close the day
+            </Link>
+            <Link to={ACCOUNTS} className="mt-1 inline-flex min-h-[44px] w-full items-center justify-center text-sm font-semibold text-navy-800">
+              Open Accounts
+            </Link>
+          </>
+        )}
       </section>
 
       {/* Quick actions */}
@@ -225,9 +233,9 @@ const SupervisorMobileHome = () => {
       <h2 className="mb-2 mt-5 px-1 text-base font-semibold text-slate-900">Waiting on you</h2>
       <div className="space-y-2">
         {d?.yLoaded && yStatus !== "closed" && (
-          <Row to={ACCOUNTS} icon={FiAlertTriangle} tone="bad"
+          <Row to="/dashboard/supervisor/close-day" icon={FiAlertTriangle} tone="bad"
             title={`${shortDate(d.yesterday)} ${yStatus === "incomplete" ? "close is half done" : "isn't closed"}`}
-            sub="Open Accounts and choose that date" />
+            sub="Tap to close it, and choose Yesterday" />
         )}
         {d?.yLoaded && yStatus === "closed" && yOpenDiff > 0 && (
           <Row to={ACCOUNTS} icon={FiAlertTriangle} tone="bad"
