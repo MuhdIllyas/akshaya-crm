@@ -26,7 +26,9 @@ const getDateContext = () => {
 // LAYER 1: FETCH LAYER
 // ==========================================
 
-const fetchStaffAnalytics = async (client, centreId, dates) => {
+// activeOnly (dashboard): leave On Leave / Terminated staff out of the top-staff list.
+// Reports keep anyone who worked in the period.
+const fetchStaffAnalytics = async (client, centreId, dates, { activeOnly = false } = {}) => {
   const [staffRes, attendanceRes, staffPerfRes] = await Promise.all([
     client.query(`
       SELECT 
@@ -46,7 +48,7 @@ const fetchStaffAnalytics = async (client, centreId, dates) => {
       FROM staff s 
       LEFT JOIN service_entries se ON s.id = se.staff_id AND se.created_at::date >= $2 AND se.created_at::date <= $3
       WHERE ($1::int IS NULL OR s.centre_id = $1::int) AND s.role IN ('staff', 'supervisor')
-        AND (${activeStaffSql('s')} OR se.id IS NOT NULL)
+        AND (${activeStaffSql('s')}${activeOnly ? '' : ' OR se.id IS NOT NULL'})
       GROUP BY s.id, s.name ORDER BY total_revenue DESC LIMIT 5
     `, [centreId, dates.periodFrom || dates.firstDayOfMonth, dates.periodTo || dates.today])
   ]);
@@ -289,6 +291,7 @@ const fetchStaffTargets = async (client, centreId) => {
     WHERE t.month = cal.month_start
       AND t.target_amount > 0
       AND ($1::int IS NULL OR st.centre_id = $1::int)
+      AND ${activeStaffSql('st')}   -- On Leave / Terminated staff leave the targets panel
     ORDER BY st.name
   `, [centreId]);
 
@@ -2192,7 +2195,7 @@ export const getDashboardAnalytics = async (centreId, filters = {}) => {
   try {
     // 1. FETCH LAYER
     const [staff, hr, services, rawFinancials, wallets, customer, activity, targets] = await Promise.all([
-      fetchStaffAnalytics(client, centreId, dates),
+      fetchStaffAnalytics(client, centreId, dates, { activeOnly: true }),
       fetchHRAnalytics(client, centreId, dates),
       fetchServiceAnalytics(client, centreId, dates),
       fetchFinancialAnalytics(client, centreId, dates),

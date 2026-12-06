@@ -4,6 +4,7 @@ import crypto from "crypto";
 import notificationService from "../utils/notificationService.js"; 
 import { isStaffLike } from "../utils/roles.js";
 import { activeStaffSql } from "../utils/staffStatus.js";
+import { yearScopeSql } from "../utils/dates.js";
 
 const router = express.Router();
 
@@ -271,15 +272,17 @@ router.post("/", async (req, res) => {
 ====================================================== */
 router.get("/my", async (req, res) => {
   try {
+    // Year archive: that year's expenses; the current year also keeps older ones still pending
+    const yr = yearScopeSql("e.expense_date", req.query.year, 3, "e.status = 'pending'");
     const result = await req.db.query(
       `SELECT e.*, w.name AS wallet_name, t.name AS team_name
        FROM expenses e
        JOIN wallets w ON e.wallet_id = w.id
        LEFT JOIN teams t ON t.id = e.team_id
        WHERE e.staff_id = $1 AND e.centre_id = $2
-         AND COALESCE(e.is_reversal, FALSE) = FALSE
+         AND COALESCE(e.is_reversal, FALSE) = FALSE${yr.sql}
        ORDER BY e.expense_date DESC, e.created_at DESC`,
-      [req.user.id, req.user.centre_id]
+      [req.user.id, req.user.centre_id, ...yr.values]
     );
     res.json(result.rows);
   } catch (err) {
@@ -436,6 +439,8 @@ router.get("/", async (req, res) => {
     if (req.user.role === "superadmin" && req.query.centreId) {
       targetCentreId = req.query.centreId;
     }
+    // Year archive: that year's expenses; the current year also keeps older ones still pending
+    const yr = yearScopeSql("e.expense_date", req.query.year, 2, "e.status = 'pending'");
 
     const result = await req.db.query(
       `SELECT e.*,
@@ -448,9 +453,9 @@ router.get("/", async (req, res) => {
        JOIN wallets w ON e.wallet_id = w.id
        LEFT JOIN teams t ON e.team_id = t.id
        WHERE e.centre_id = $1
-         AND COALESCE(e.is_reversal, FALSE) = FALSE
+         AND COALESCE(e.is_reversal, FALSE) = FALSE${yr.sql}
        ORDER BY e.expense_date DESC`,
-      [targetCentreId] 
+      [targetCentreId, ...yr.values]
     );
     res.json(result.rows);
   } catch (err) {

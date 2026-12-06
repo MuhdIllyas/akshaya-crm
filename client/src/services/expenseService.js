@@ -38,8 +38,9 @@ export const createExpense = async (expenseData) => {
 /**
  * Get logged-in staff expenses
  */
-export const getMyExpenses = async () => {
-  const response = await api.get("/my");
+// year: only that year's expenses (plus older ones still pending, in the current year)
+export const getMyExpenses = async (year) => {
+  const response = await api.get("/my", { params: year ? { year } : {} });
   return response.data;
 };
 

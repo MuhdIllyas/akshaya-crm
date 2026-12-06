@@ -4,6 +4,7 @@ import { socket } from '@/services/socket';
 import { useNotifications } from '../context/NotificationContext';
 import ThemeToggle from '../components/ThemeToggle';
 import QuickServiceModal from '@/components/QuickServiceModal';
+import YearRecapGate from '@/components/recap/YearRecapGate';
 import StaffChatDock, { ChatBubblesButton } from '@/components/staff/StaffChatDock';
 import { getWalletsForCentre } from '@/services/walletService';
 import { toast } from 'react-toastify';
@@ -991,6 +992,8 @@ const DashboardLayout = () => {
       </div>
 
       {role?.toLowerCase() !== "customer" && <StaffChatDock />}
+
+      {quickEnabled && <YearRecapGate />}
 
       {quickEnabled && (
         <QuickServiceModal open={quickOpen} onClose={() => setQuickOpen(false)} wallets={quickWallets} />

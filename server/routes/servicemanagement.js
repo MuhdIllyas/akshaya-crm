@@ -11,7 +11,7 @@ import notificationService from '../utils/notificationService.js';
 import { BOOKING_MODES, getBookingMode } from '../utils/orgSettings.js';
 import { linkCustomerToCentre } from '../utils/customerCentres.js';
 import { aadhaarColumns } from '../utils/aadhaar.js';
-import { todayIST, istParts } from '../utils/dates.js';
+import { todayIST, istParts, parseYear, yearBounds, yearScopeSql } from '../utils/dates.js';
 import { lockServiceTask, completeServiceTask, afterServiceTaskCompleted } from '../services/serviceTaskLink.js';
 import { scheduleUpiMatch } from "../services/upiMatcher.js";
 import { isStaffLike, staffLimitsApply, ENTRY_MANAGERS } from "../utils/roles.js";
@@ -1901,6 +1901,12 @@ router.post('/entry', authenticateToken, async (req, res) => {
       if (!payment.status || !['received', 'pending', 'not_received'].includes(payment.status)) errors.push(`Payment ${index + 1}: invalid status`);
     }
 
+    // Received money can't be more than the bill (the form checks this too).
+    if (Array.isArray(payments) && !isNaN(calculatedTotal)) {
+      const received = payments.filter((p) => p.status === 'received').reduce((s, p) => s + (Number(p.amount) || 0), 0);
+      if (received > calculatedTotal + 0.009) errors.push(`Payments received (₹${received}) are more than the total charge (₹${calculatedTotal})`);
+    }
+
     if (errors.length > 0) {
       return res.status(400).json({ error: 'Validation failed', details: errors });
     }
@@ -2672,6 +2678,15 @@ router.put('/entry/:id', authenticateToken, async (req, res) => {
     const totalPaid = parseFloat(paymentsRes.rows[0].total_paid || 0);
     const actualTotalCharges = parseFloat(updatedEntry.total_charges || 0);
 
+    // The bill can't drop below what the customer has already paid: the extra
+    // would sit in the wallets with no service behind it. Correct the payment first.
+    if (totalPaid > actualTotalCharges + 0.009) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({
+        error: `₹${totalPaid} has already been received for this service, so the total can't be less than ₹${totalPaid}. Correct the payment first, then change the charges.`,
+      });
+    }
+
     // Auto-correct the status based on actual math, overriding what the frontend sent
     let calculatedStatus = updatedEntry.status;
 
@@ -3338,8 +3353,35 @@ router.put('/transactions/:id/correct', authenticateToken, async (req, res) => {
     const finalAmount = new_amount !== undefined ? parseFloat(new_amount) : parseFloat(original.amount);
     const finalWalletId = new_wallet_id !== undefined ? parseInt(new_wallet_id) : original.wallet_id;
 
-    if (isNaN(finalAmount) || finalAmount < 0) { 
+    if (isNaN(finalAmount) || finalAmount < 0) {
       throw new Error('Invalid amount. Must be 0 or greater.');
+    }
+
+    // A customer's payment can't be corrected to more than is left of the bill
+    // once their other payments are counted (otherwise the wallets hold money
+    // with no service behind it).
+    if (original.category === 'Service Payment' && original.type === 'credit' && original.reference_id && original.reference_payment_id) {
+      const billRes = await client.query(
+        `SELECT se.total_charges,
+                COALESCE((SELECT SUM(p.amount) FROM payments p
+                           WHERE p.service_entry_id = se.id AND p.status = 'received'
+                             AND COALESCE(p.is_reversal, FALSE) = FALSE
+                             AND p.id IS DISTINCT FROM $2
+                             AND NOT EXISTS (SELECT 1 FROM wallet_transactions x
+                                              WHERE x.reference_payment_id = p.id AND COALESCE(x.is_reversal, FALSE) = TRUE)), 0) AS other_paid
+           FROM service_entries se WHERE se.id = $1`,
+        [original.reference_id, original.reference_payment_id]
+      );
+      if (billRes.rows[0]) {
+        const bill = Number(billRes.rows[0].total_charges) || 0;
+        const otherPaid = Number(billRes.rows[0].other_paid) || 0;
+        const maxAllowed = Math.max(0, Math.round((bill - otherPaid) * 100) / 100);
+        if (finalAmount > maxAllowed + 0.009) {
+          throw new Error(otherPaid > 0
+            ? `The bill is ₹${bill} and ₹${otherPaid} is already paid in other payments, so this payment can be at most ₹${maxAllowed}.`
+            : `The bill is ₹${bill}, so this payment can be at most ₹${maxAllowed}.`);
+        }
+      }
     }
 
     // 🔥 LOCK NEW WALLET IF CHANGED
@@ -3749,8 +3791,12 @@ router.get('/tokens', authenticateToken, async (req, res) => {
       queryParams.push(String(userId));
     }
 
+    // Year archive: that year's tokens; the current year also keeps older ones still open
+    const yr = yearScopeSql('t.created_at', req.query.year, queryParams.length + 1, "t.status NOT IN ('completed', 'cancelled')");
+    if (yr.sql) { conditions.push(yr.sql.slice(' AND '.length)); queryParams.push(...yr.values); }
+
     conditions.push(`(
-      t.type = 'normal' 
+      t.type = 'normal'
       OR (
         t.type = 'campaign' 
         AND CURRENT_DATE BETWEEN cmp.start_date AND cmp.end_date
@@ -5588,6 +5634,14 @@ router.get("/pending-payments/history", authenticateToken, async (req, res) => {
     if (to) {
       conditions.push(`se.created_at::date <= $${idx++}`);
       values.push(to);
+    }
+
+    // Year archive: cleared payments of the chosen year (utils/dates.js)
+    const scopeYear = parseYear(req.query.year);
+    if (scopeYear) {
+      const { start, end } = yearBounds(scopeYear);
+      conditions.push(`se.created_at >= $${idx++}::timestamp AND se.created_at < $${idx++}::timestamp`);
+      values.push(start, end);
     }
 
     const whereClause = conditions.length

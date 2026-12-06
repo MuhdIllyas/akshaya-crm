@@ -7,6 +7,7 @@ import {
 import { toast } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import { getServices, createToken, getTokens, getCampaigns, getStaff, assignToken } from '/src/services/campaignService';
+import { currentYearIST } from '/src/hooks/useArchiveYear';
 import StaffName from '@/components/staff/StaffName';
 import { tokenContext } from '@/components/staff/staffDirectory';
 import CustomerPhone from "@/components/contact/CustomerPhone";
@@ -96,7 +97,7 @@ const TokenGenerator = () => {
         const campaignsRes = await getCampaigns();
         setCampaigns(campaignsRes.data);
 
-        const tokensRes = await getTokens();
+        const tokensRes = await getTokens(null, { year: currentYearIST() }); // this year's tokens + older ones still open
         setTokens(tokensRes.data);
 
         const staffRes = await getStaff(formData.centreId);
@@ -190,7 +191,7 @@ const TokenGenerator = () => {
       });
       setFilteredSubcategories([]);
 
-      const tokensRes = await getTokens();
+      const tokensRes = await getTokens(null, { year: currentYearIST() }); // this year's tokens + older ones still open
       setTokens(tokensRes.data);
     } catch (err) {
       if (err.response?.data?.details) {
@@ -209,7 +210,7 @@ const TokenGenerator = () => {
       await assignToken(tokenId, staffId);
       toast.success('Token reassigned successfully!');
 
-      const tokensRes = await getTokens();
+      const tokensRes = await getTokens(null, { year: currentYearIST() }); // this year's tokens + older ones still open
       setTokens(tokensRes.data);
     } catch (err) {
       toast.error('Failed to assign token: ' + (err.response?.data?.error || err.message));

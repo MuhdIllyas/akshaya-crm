@@ -192,7 +192,7 @@ const ExpenseEntry = () => {
     if (isRefresh) setRefreshing(true);
     setLoadError(false);
     try {
-      const [w, e] = await Promise.allSettled([getWalletsForCentre(), getMyExpenses()]);
+      const [w, e] = await Promise.allSettled([getWalletsForCentre(), getMyExpenses(selectedYear)]);
       if (req !== reqRef.current) return;
       if (w.status === "fulfilled") setWallets(toList(w.value, "wallets"));
       else toast.error("Failed to load wallets");
@@ -202,7 +202,8 @@ const ExpenseEntry = () => {
       if (req === reqRef.current) { setLoading(false); setRefreshing(false); }
     }
   };
-  useEffect(() => { loadData(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+  // Year archive: only the picked year is loaded, so a new year starts light
+  useEffect(() => { loadData(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [selectedYear]);
 
   const walletBalances = useMemo(() => wallets.reduce((acc, w) => { acc[w.id] = Number(w.balance); return acc; }, {}), [wallets]);
   const totalBalance = wallets.reduce((s, w) => s + (Number(w.balance) || 0), 0);

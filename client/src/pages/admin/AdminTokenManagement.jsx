@@ -6,6 +6,7 @@ import {
 } from 'react-icons/fi';
 import { toast } from 'react-toastify';
 import { getServices, createToken, getTokens, getCampaignHistory, getActiveCampaigns, getStaff, assignStaffToToken } from '/src/services/serviceService';
+import { currentYearIST } from '/src/hooks/useArchiveYear'; // tokens: this year + older ones still open
 // Import centralized socket and connection function
 import { socket } from '@/services/socket';
 import StaffName from '@/components/staff/StaffName';
@@ -148,7 +149,7 @@ const AdminTokenManagement = () => {
   const fetchTokens = async () => {
     try {
       // Only active tokens (normal + active campaign)
-      const tokensRes = await getTokens(formData.centreId, '');
+      const tokensRes = await getTokens(formData.centreId, '', { year: currentYearIST() });
       const list = toArr(tokensRes);
       setTokens(list);
       return list;
@@ -206,7 +207,7 @@ const AdminTokenManagement = () => {
       const [catRes, campRes, tokensList, histRes] = await Promise.allSettled([
         getServices(),
         getActiveCampaigns(formData.centreId),
-        getTokens(formData.centreId, ''),
+        getTokens(formData.centreId, '', { year: currentYearIST() }),
         getCampaignHistory(formData.centreId),
       ]);
       if (catRes.status === 'fulfilled') setCategories(toArr(catRes.value));

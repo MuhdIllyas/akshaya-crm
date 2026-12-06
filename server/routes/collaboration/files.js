@@ -521,4 +521,167 @@ router.get("/stats/summary", authenticateToken, async (req, res) => {
   }
 });
 
+/* ================================
+   FORM TEMPLATES (PDF form filler)
+   The spots to fill on one version of a PDF form. See migrations/2026-12-11-form-templates.sql.
+   - Anyone who can open the file can read its template and add what they learned while filling it.
+   - Editing (rename, move, delete fields): admin for global files; admin or staff of the
+     file's own centre for centre files; superadmin always.
+================================ */
+
+const MAX_TEMPLATE_FIELDS = 300;
+
+// The file behind a version, with whether this user may open it / edit its template.
+const versionAccess = async (versionId, user) => {
+  const { rows } = await pool.query(
+    `SELECT v.id, f.is_global, f.centre_id
+       FROM file_versions v JOIN files f ON f.id = v.file_id
+      WHERE v.id = $1`,
+    [versionId]
+  );
+  if (!rows.length) return null;
+  const file = rows[0];
+  const role = String(user.role || "").toLowerCase();
+  const ownCentre = file.centre_id != null && Number(file.centre_id) === Number(user.centre_id);
+  const canOpen = role === "superadmin" || file.is_global || ownCentre;
+  const canEdit = role === "superadmin"
+    || (file.is_global ? role === "admin" : ownCentre && (role === "admin" || isStaffLike(role)));
+  return { ...file, canOpen, canEdit };
+};
+
+const num = (v, min, max, dflt) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : dflt;
+};
+
+// Keep only what the filler understands, within sane bounds.
+const cleanField = (f) => {
+  if (!f || typeof f !== "object") return null;
+  const id = String(f.id || "").slice(0, 60);
+  if (!id || !Number.isFinite(Number(f.x)) || !Number.isFinite(Number(f.y))) return null;
+  return {
+    id,
+    label: String(f.label || "").replace(/\s+/g, " ").trim().slice(0, 120),
+    kind: f.kind === "tick" ? "tick" : "text",
+    page: Math.round(num(f.page, 0, 999, 0)),
+    x: num(f.x, 0, 5000, 0),
+    y: num(f.y, 0, 5000, 0),
+    w: num(f.w, 4, 5000, 100),
+    h: num(f.h, 4, 500, 16),
+    size: num(f.size, 6, 36, 11),
+    uses: Math.round(num(f.uses, 0, 1e6, 0)),
+    source: ["auto", "learned", "manual"].includes(f.source) ? f.source : "manual",
+  };
+};
+
+const cleanFields = (list) => (Array.isArray(list) ? list : [])
+  .map(cleanField)
+  .filter(Boolean)
+  .slice(0, MAX_TEMPLATE_FIELDS);
+
+// Two boxes are the same spot when most of the smaller one lies inside the other.
+const sameSpot = (a, b) => {
+  if (a.page !== b.page) return false;
+  const ix = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
+  const iy = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+  const smaller = Math.min(a.w * a.h, b.w * b.h) || 1;
+  return (ix * iy) / smaller > 0.5;
+};
+
+router.get("/version/:id/template", authenticateToken, async (req, res) => {
+  try {
+    const access = await versionAccess(req.params.id, req.user);
+    if (!access) return res.status(404).json({ error: "File not found" });
+    if (!access.canOpen) return res.status(403).json({ error: "Access denied" });
+    const { rows } = await pool.query(
+      `SELECT fields, updated_at FROM form_templates WHERE file_version_id = $1`,
+      [req.params.id]
+    );
+    res.json({
+      exists: rows.length > 0,
+      fields: rows[0]?.fields || [],
+      updated_at: rows[0]?.updated_at || null,
+      canEdit: access.canEdit,
+    });
+  } catch (err) {
+    console.error("Form template read error:", err);
+    res.status(500).json({ error: "Couldn't load the form template" });
+  }
+});
+
+// Replace the whole template (the field editor's Save).
+router.put("/version/:id/template", authenticateToken, async (req, res) => {
+  try {
+    const access = await versionAccess(req.params.id, req.user);
+    if (!access) return res.status(404).json({ error: "File not found" });
+    if (!access.canEdit) {
+      return res.status(403).json({
+        error: access.is_global
+          ? "Only an admin can change the fields of a global form."
+          : "You can only change the fields of your own centre's forms.",
+      });
+    }
+    const fields = cleanFields(req.body?.fields);
+    const { rows } = await pool.query(
+      `INSERT INTO form_templates (file_version_id, fields, updated_by, updated_at)
+       VALUES ($1, $2::jsonb, $3, NOW())
+       ON CONFLICT (file_version_id)
+       DO UPDATE SET fields = EXCLUDED.fields, updated_by = EXCLUDED.updated_by, updated_at = NOW()
+       RETURNING fields, updated_at`,
+      [req.params.id, JSON.stringify(fields), req.user.id]
+    );
+    res.json({ exists: true, fields: rows[0].fields, updated_at: rows[0].updated_at, canEdit: true });
+  } catch (err) {
+    console.error("Form template save error:", err);
+    res.status(500).json({ error: "Couldn't save the form fields" });
+  }
+});
+
+// After a fill is printed or downloaded: count the fields that were used and add the spots
+// where staff typed by hand, so they show up as fields next time. Only ever adds or counts:
+// it never renames, moves or removes a field. `base` is the filler's auto-detected list,
+// used to start the template when the form has none yet.
+router.post("/version/:id/template/learn", authenticateToken, async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const access = await versionAccess(req.params.id, req.user);
+    if (!access) return res.status(404).json({ error: "File not found" });
+    if (!access.canOpen) return res.status(403).json({ error: "Access denied" });
+
+    const added = cleanFields(req.body?.added).map(f => ({ ...f, source: "learned", uses: 1 }));
+    const used = new Set((Array.isArray(req.body?.used) ? req.body.used : []).map(String));
+
+    await client.query("BEGIN");
+    const { rows } = await client.query(
+      `SELECT fields FROM form_templates WHERE file_version_id = $1 FOR UPDATE`,
+      [req.params.id]
+    );
+    const fields = rows.length ? cleanFields(rows[0].fields) : cleanFields(req.body?.base);
+
+    for (const f of fields) if (used.has(f.id)) f.uses += 1;
+    for (const nf of added) {
+      const match = fields.find(f => sameSpot(f, nf));
+      if (match) { if (!used.has(match.id)) match.uses += 1; }
+      else if (fields.length < MAX_TEMPLATE_FIELDS) fields.push(nf);
+    }
+
+    const saved = await client.query(
+      `INSERT INTO form_templates (file_version_id, fields, updated_by, updated_at)
+       VALUES ($1, $2::jsonb, $3, NOW())
+       ON CONFLICT (file_version_id)
+       DO UPDATE SET fields = EXCLUDED.fields, updated_at = NOW()
+       RETURNING fields, updated_at`,
+      [req.params.id, JSON.stringify(fields), req.user.id]
+    );
+    await client.query("COMMIT");
+    res.json({ exists: true, fields: saved.rows[0].fields, updated_at: saved.rows[0].updated_at, canEdit: access.canEdit });
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    console.error("Form template learn error:", err);
+    res.status(500).json({ error: "Couldn't update the form template" });
+  } finally {
+    client.release();
+  }
+});
+
 export default router;

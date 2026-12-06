@@ -1,13 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { QRCodeCanvas } from 'qrcode.react';
-import { FiSmartphone, FiPrinter, FiShield, FiRefreshCw, FiTrash2, FiImage, FiCreditCard, FiClock } from 'react-icons/fi';
+import { FiSmartphone, FiPrinter, FiShield, FiRefreshCw, FiTrash2, FiImage, FiCreditCard, FiClock, FiStar } from 'react-icons/fi';
 import { toast } from 'react-toastify';
 import AdminPrintSettings from '../printing/AdminPrintSettings';
 import PostersSettings from '../printing/PostersSettings';
 import SignInHistory from '../../components/security/SignInHistory';
 import WalletUpiSettings from '../../components/upi/WalletUpiSettings';
 import SupervisorCloseTimeSettings from '../../components/SupervisorCloseTimeSettings';
+import YearRecapSettings from '../../components/recap/YearRecapSettings';
 
 // A supervisor only gets what the accounts need: the companion phone and the UPI payment check.
 const SETTINGS_TABS = [
@@ -17,6 +18,7 @@ const SETTINGS_TABS = [
     { id: 'posters', label: 'Posters', icon: FiImage, roles: ['admin', 'superadmin'] },
     { id: 'security', label: 'Security', icon: FiShield, roles: ['admin', 'superadmin'] },
     { id: 'supervisor', label: 'Supervisor', icon: FiClock, roles: ['admin'] },
+    { id: 'recap', label: 'Year recap', icon: FiStar, roles: ['admin', 'superadmin'] },
 ];
 
 const AdminSettings = () => {
@@ -56,6 +58,7 @@ const AdminSettings = () => {
                 {activeTab === 'print' && tabs.some((t) => t.id === 'print') && <AdminPrintSettings />}
                 {activeTab === 'posters' && tabs.some((t) => t.id === 'posters') && <PostersSettings />}
                 {activeTab === 'security' && tabs.some((t) => t.id === 'security') && <SignInHistory />}
+                {activeTab === 'recap' && tabs.some((t) => t.id === 'recap') && <YearRecapSettings />}
             </div>
         </div>
     );

@@ -89,9 +89,9 @@ export const createToken = async (data) => {
   return await api.post('/tokens', data);
 };
 
-export const getTokens = async (centreId = null) => {
+export const getTokens = async (centreId = null, extra = {}) => {
   console.log('campaignService.js: Fetching tokens:', { centreId });
-  return await api.get('/tokens', { params: { centreId } });
+  return await api.get('/tokens', { params: { centreId, ...extra } });
 };
 
 export const updateTokenStatus = async (tokenId, status) => {
