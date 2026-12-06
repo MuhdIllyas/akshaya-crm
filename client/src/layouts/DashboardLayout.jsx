@@ -21,7 +21,7 @@ import { FiCopy } from 'react-icons/fi';
 // Phone bottom bar for staff. `match` decides which tab is lit for a path.
 const STAFF_TABS = [
   { to: "/dashboard/staff", label: "Home", icon: FiHome, match: (p) => p === "/dashboard/staff" || p === "/dashboard/staff/" },
-  { to: "/dashboard/staff/all-entries", label: "Entries", icon: FiList, match: (p) => /\/staff\/(all-entries|service_entry)/.test(p) },
+  { to: "/dashboard/staff/all-entries", label: "Entries", icon: FiList, match: (p) => /\/staff\/(all-entries|service_entry|new-entry)/.test(p) },
   { to: "/dashboard/staff/messenger", label: "Messages", icon: FiMessageSquare, match: (p) => p.startsWith("/dashboard/staff/messenger"), badge: "messages" },
   { to: "/dashboard/staff/more", label: "More", icon: FiGrid, match: (p) => p.startsWith("/dashboard/staff/more") },
 ];

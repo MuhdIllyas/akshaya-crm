@@ -53,6 +53,8 @@ import StaffPerformance from './pages/staff/StaffPerformance';
 import StaffAttendance from "./pages/staff/StaffAttendance";
 import StaffHome from "./pages/staff/StaffHome";
 import StaffMore from "./pages/staff/StaffMore";
+import StaffQuickEntry from "./pages/staff/StaffQuickEntry";
+import StaffFlaggedEntry from "./pages/staff/StaffFlaggedEntry";
 import ServiceEntry from "./pages/staff/ServiceEntry";
 import Leads from "./pages/leads/Leads";
 import LiveScreens from "./pages/screens/LiveScreens";
@@ -362,6 +364,9 @@ const App = () => {
             <Route path="admin" element={<ProtectedRoute allowedRoles={["admin"]}><AdminDashboard /></ProtectedRoute>} />
             <Route path="staff" element={<ProtectedRoute allowedRoles={["staff"]}><StaffHome /></ProtectedRoute>} />
             <Route path="staff/more" element={<ProtectedRoute allowedRoles={["staff"]}><StaffMore /></ProtectedRoute>} />
+            {/* Phone entry form, and an entry the supervisor sent back */}
+            <Route path="staff/new-entry" element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><StaffQuickEntry /></ProtectedRoute>} />
+            <Route path="staff/flagged/:flagId" element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><StaffFlaggedEntry /></ProtectedRoute>} />
             {/* Supervisor home: centre accounts first, then their own work */}
             <Route path="supervisor" element={<ProtectedRoute allowedRoles={["supervisor"]}><SupervisorDashboard /></ProtectedRoute>} />
             <Route path="supervisor/accounts" element={<ProtectedRoute allowedRoles={["supervisor"]}><SupervisorAccounts /></ProtectedRoute>} />

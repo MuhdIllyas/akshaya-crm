@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { FiChevronLeft, FiChevronRight, FiRefreshCw, FiSearch } from "react-icons/fi";
 import { EntryPanel, DeleteEntryDialog, EditedTag } from "./EntryDialogs";
+import EntryFlagBox, { FlagTag } from "./EntryFlagBox";
+import { getCentreFlags } from "/src/services/entryFlags";
 import { rupees, timeOf } from "./entryFormat";
 import { todayIST } from "../../utils/dates";
 
@@ -74,6 +76,15 @@ const SupervisorEntries = () => {
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => { setOpenId(null); }, [date]);
+
+  // Entries sent back to their staff member and not closed yet, by entry id
+  const [flags, setFlags] = useState({});
+  const loadFlags = useCallback(() => {
+    getCentreFlags()
+      .then((list) => setFlags(Object.fromEntries(list.map((f) => [f.entry_id, f]))))
+      .catch(() => {});
+  }, []);
+  useEffect(() => { loadFlags(); }, [loadFlags, version]);
 
   const all = useMemo(() => data?.entries || [], [data]);
 
@@ -298,6 +309,7 @@ const SupervisorEntries = () => {
                         <span className="font-semibold text-slate-900">{e.customerName || "Customer"}</span>
                         <span className="text-sm text-slate-600">· {Number(e.staffId) === me ? `${e.staffName} (you)` : e.staffName}</span>
                         {e.edited && <EditedTag e={e} />}
+                        <FlagTag flag={flags[e.id]} />
                       </span>
                       <span className="block text-sm text-slate-600"><span className="sm:hidden">{timeOf(e.createdAt)} · </span>{e.serviceName}{e.subcategoryName ? ` · ${e.subcategoryName}` : ""} · ID {e.id}</span>
                       {issue && <span className={`mt-0.5 block text-sm font-semibold ${e.check === "swapped" ? "text-red-800" : "text-amber-800"}`}>{issue}</span>}
@@ -334,6 +346,7 @@ const SupervisorEntries = () => {
             onSaved={() => { setFocus(null); load(); }}
             onFullEdit={() => fullEdit(open)}
             onDelete={Number(open.staffId) !== me ? () => setDeleting(open) : null}
+            flagSlot={Number(open.staffId) !== me ? <EntryFlagBox entry={open} flag={flags[open.id]} onChanged={loadFlags} /> : null}
           />
         )}
       </div>

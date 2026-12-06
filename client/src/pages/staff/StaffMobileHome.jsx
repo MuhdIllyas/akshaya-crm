@@ -3,9 +3,10 @@ import { Link } from "react-router-dom";
 import { toast } from "react-toastify";
 import {
   FiLogIn, FiLogOut, FiPlus, FiDollarSign, FiCheckSquare, FiFileText, FiClock, FiChevronRight,
-  FiRefreshCw, FiMonitor, FiMapPin,
+  FiRefreshCw, FiMonitor, FiMapPin, FiFlag,
 } from "react-icons/fi";
 import { punchAttendance } from "/src/services/salaryService";
+import { getMyFlags } from "/src/services/entryFlags";
 
 /* The staff home on a phone (the "staff app"): today's attendance with one-tap punch,
    quick actions, what needs attention and today's numbers. Shown instead of the
@@ -29,7 +30,7 @@ const nowHM = () =>
   new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" });
 
 const ACTIONS = [
-  { to: "/dashboard/staff/service_entry", label: "New entry", icon: FiPlus },
+  { to: "/dashboard/staff/new-entry", label: "New entry", icon: FiPlus },
   { to: "/dashboard/staff/expense_entry", label: "Expense", icon: FiDollarSign },
   { to: "/dashboard/staff/tasks", label: "Tasks", icon: FiCheckSquare },
   { to: "/dashboard/staff/attendance", label: "Payslip", icon: FiFileText },
@@ -40,6 +41,7 @@ const StaffMobileHome = () => {
   const [data, setData] = useState(null);
   const [failed, setFailed] = useState(false);
   const [punching, setPunching] = useState(false);
+  const [flags, setFlags] = useState([]); // entries the supervisor sent back
 
   const load = useCallback(async () => {
     try {
@@ -55,6 +57,7 @@ const StaffMobileHome = () => {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { getMyFlags().then(setFlags).catch(() => {}); }, []);
 
   const att = data?.todayAttendance;
   const state = !att?.punch_in ? "out" : !att.punch_out ? "in" : "done";
@@ -139,6 +142,16 @@ const StaffMobileHome = () => {
       {/* Needs attention */}
       <h2 className="mb-2 mt-5 px-1 text-base font-semibold text-slate-900">Needs your attention</h2>
       <div className="space-y-2">
+        {flags.map((f) => (
+          <Link key={f.id} to={`/dashboard/staff/flagged/${f.id}`} className="flex min-h-[64px] items-center gap-3 rounded-2xl bg-red-100 px-4 py-3 text-red-950">
+            <FiFlag className="h-5 w-5 shrink-0" aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <p className="text-[15px] font-semibold">Entry #{f.entry_id} sent back{f.customer_name ? ` · ${f.customer_name}` : ""}</p>
+              <p className="truncate text-sm">{f.flagged_by_name ? `${f.flagged_by_name}: ` : ""}{f.reason}</p>
+            </div>
+            <FiChevronRight className="h-5 w-5" aria-hidden="true" />
+          </Link>
+        ))}
         <Link to="/dashboard/staff/tasks" className="flex min-h-[64px] items-center gap-3 rounded-2xl bg-white px-4 py-3 shadow-sm">
           <FiCheckSquare className="h-5 w-5 shrink-0 text-navy-700" aria-hidden="true" />
           <div className="min-w-0 flex-1">
