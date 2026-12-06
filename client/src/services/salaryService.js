@@ -37,6 +37,35 @@ export const postAttendance = async data => {
   return (await api.post('/attendance', data)).data;
 };
 
+// GPS attendance rule of a centre (own centre; a superadmin passes centreId)
+export const getAttendanceLocation = async (centreId) => {
+  return (await api.get('/attendance-location', { params: centreId ? { centre_id: centreId } : {} })).data;
+};
+
+export const saveAttendanceLocation = async (data) => {
+  return (await api.put('/attendance-location', data)).data;
+};
+
+/* One-tap punch (dashboards): if the centre needs GPS attendance, find the phone's
+   position first and send it along. Failures carry response.data.error, like an
+   API error, so callers can show them the same way. */
+export const punchAttendance = async (data) => {
+  const rule = await getAttendanceLocation().catch(() => null);
+  if (!rule?.required) return postAttendance(data);
+
+  const toastId = toast.info('Finding your location…', { autoClose: false });
+  try {
+    const { getBestPosition } = await import('../utils/attendanceLocation');
+    const location = await getBestPosition();
+    return await postAttendance({ ...data, location });
+  } catch (err) {
+    if (!err.response) err.response = { data: { error: err.message } };
+    throw err;
+  } finally {
+    toast.dismiss(toastId);
+  }
+};
+
 // Update attendance record
 export const updateAttendance = async (id, data) => {
   return (await api.put(`/attendance/${id}`, data)).data;

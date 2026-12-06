@@ -7,6 +7,7 @@ import notificationService from '../utils/notificationService.js';
 import { todayIST, addDays } from '../utils/dates.js';
 import { isStaffLike } from "../utils/roles.js";
 import { activeStaffSql } from "../utils/staffStatus.js";
+import { checkPunchLocation, validCoords, MIN_RADIUS_M, MAX_RADIUS_M, MAX_ACCURACY_M } from "../utils/attendanceLocation.js";
 
 // A Postgres DATE arrives as local midnight of whatever zone Node runs in, so its local
 // parts are the stored day. (toISOString() would shift it a day back if Node ever ran in IST.)
@@ -188,7 +189,7 @@ router.get('/attendance', async (req, res) => {
 // POST /api/salary/attendance - Record punch in/out (staff only)
 // Supports multiple punch sessions per day.
 router.post('/attendance', authMiddleware(['staff']), async (req, res) => {
-  const { punch_type, time, date, breaks } = req.body;
+  const { punch_type, time, date, breaks, location } = req.body;
   const client = await pool.connect();
 
   try {
@@ -253,6 +254,20 @@ router.post('/attendance', authMiddleware(['staff']), async (req, res) => {
       });
     }
 
+    // ------------------------------------------------------------
+    // GPS attendance: if the centre asks for it, the punch must come
+    // from inside the centre (see utils/attendanceLocation.js).
+    // ------------------------------------------------------------
+    const centreRes = await client.query(
+      `SELECT latitude, longitude, attendance_radius_m, attendance_gps_required
+       FROM centres WHERE id = $1`,
+      [req.user.centre_id]
+    );
+    const where = checkPunchLocation(centreRes.rows[0], location);
+    if (!where.ok) {
+      return res.status(403).json({ error: where.error, code: where.code });
+    }
+
     await client.query('BEGIN');
 
     //guarantees only one punch request for that staff member is processed at a time.
@@ -312,11 +327,13 @@ router.post('/attendance', authMiddleware(['staff']), async (req, res) => {
           `UPDATE attendance
            SET punch_in = $1,
                status = 'present',
+               punch_in_distance_m = $3,
+               punch_in_accuracy_m = $4,
                updated_at = NOW()
            WHERE id = $2
            RETURNING *,
                      TO_CHAR(date, 'YYYY-MM-DD') AS date`,
-          [punchTime, leaveRecord.id]
+          [punchTime, leaveRecord.id, where.distance, where.accuracy]
         );
 
         await recalculateDayDeviation(
@@ -344,12 +361,14 @@ router.post('/attendance', authMiddleware(['staff']), async (req, res) => {
            date,
            punch_in,
            status,
+           punch_in_distance_m,
+           punch_in_accuracy_m,
            created_at
          )
-         VALUES ($1, $2, $3, 'present', NOW())
+         VALUES ($1, $2, $3, 'present', $4, $5, NOW())
          RETURNING *,
                    TO_CHAR(date, 'YYYY-MM-DD') AS date`,
-        [req.user.id, date, punchTime]
+        [req.user.id, date, punchTime, where.distance, where.accuracy]
       );
 
       await client.query('COMMIT');
@@ -394,6 +413,8 @@ router.post('/attendance', authMiddleware(['staff']), async (req, res) => {
        SET punch_out = $1,
            breaks = $2,
            hours = $3,
+           punch_out_distance_m = $5,
+           punch_out_accuracy_m = $6,
            updated_at = NOW()
        WHERE id = $4
        RETURNING *,
@@ -402,7 +423,9 @@ router.post('/attendance', authMiddleware(['staff']), async (req, res) => {
         punchTime,
         newBreaks,
         hours,
-        id
+        id,
+        where.distance,
+        where.accuracy
       ]
     );
 
@@ -648,6 +671,107 @@ router.post('/attendance/break', authMiddleware(['staff']), async (req, res) => 
     res.status(500).json({ error: 'Failed to add break' });
   } finally {
     client.release();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// GPS attendance rule for a centre: the spot, the radius and whether it is on.
+// Staff and admins read their own centre's; a superadmin passes ?centre_id=.
+// ---------------------------------------------------------------------------
+const locationRuleCentreId = (req) => {
+  if (req.user.role === 'superadmin') return parseInt(req.query.centre_id ?? req.body?.centre_id, 10);
+  return parseInt(req.user.centre_id, 10);
+};
+
+// The spot is the centre's latitude/longitude from Centre Management.
+const coord = (v) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+
+const locationRuleRow = (c) => ({
+  centre_id: c.id,
+  centre_name: c.name,
+  required: !!c.attendance_gps_required,
+  lat: coord(c.latitude),
+  lng: coord(c.longitude),
+  radius_m: c.attendance_radius_m,
+  max_accuracy_m: MAX_ACCURACY_M,
+});
+
+router.get('/attendance-location', async (req, res) => {
+  try {
+    const centreId = locationRuleCentreId(req);
+    if (!Number.isInteger(centreId)) return res.status(400).json({ error: 'centre_id required' });
+    const r = await pool.query(
+      `SELECT id, name, latitude, longitude, attendance_radius_m, attendance_gps_required
+       FROM centres WHERE id = $1`,
+      [centreId]
+    );
+    if (r.rows.length === 0) return res.status(404).json({ error: 'Centre not found' });
+    res.json(locationRuleRow(r.rows[0]));
+  } catch (err) {
+    console.error('Error loading attendance location:', err.message);
+    res.status(500).json({ error: 'Failed to load the attendance location' });
+  }
+});
+
+router.put('/attendance-location', authMiddleware(['admin', 'superadmin']), async (req, res) => {
+  try {
+    const centreId = locationRuleCentreId(req);
+    if (!Number.isInteger(centreId)) return res.status(400).json({ error: 'centre_id required' });
+
+    const required = !!req.body.required;
+    const radius = Math.round(Number(req.body.radius_m));
+    const hasSpot = req.body.lat !== null && req.body.lat !== undefined && req.body.lat !== '';
+    const lat = hasSpot ? Number(req.body.lat) : null;
+    const lng = hasSpot ? Number(req.body.lng) : null;
+
+    if (!Number.isFinite(radius) || radius < MIN_RADIUS_M || radius > MAX_RADIUS_M) {
+      return res.status(400).json({ error: `Radius must be between ${MIN_RADIUS_M} and ${MAX_RADIUS_M} metres` });
+    }
+    if (hasSpot && !validCoords(lat, lng)) {
+      return res.status(400).json({ error: 'That location is not valid' });
+    }
+
+    // No new spot sent: keep the one saved in Centre Management.
+    const current = await pool.query(`SELECT latitude, longitude FROM centres WHERE id = $1`, [centreId]);
+    if (current.rows.length === 0) return res.status(404).json({ error: 'Centre not found' });
+    const newLat = hasSpot ? lat : coord(current.rows[0].latitude);
+    const newLng = hasSpot ? lng : coord(current.rows[0].longitude);
+    if (required && !validCoords(newLat, newLng)) {
+      return res.status(400).json({ error: "Save the centre's location before turning this on" });
+    }
+
+    const r = hasSpot
+      ? await pool.query(
+          `UPDATE centres
+           SET latitude = $1, longitude = $2, attendance_radius_m = $3, attendance_gps_required = $4
+           WHERE id = $5
+           RETURNING id, name, latitude, longitude, attendance_radius_m, attendance_gps_required`,
+          [lat, lng, radius, required, centreId]
+        )
+      : await pool.query(
+          `UPDATE centres
+           SET attendance_radius_m = $1, attendance_gps_required = $2
+           WHERE id = $3
+           RETURNING id, name, latitude, longitude, attendance_radius_m, attendance_gps_required`,
+          [radius, required, centreId]
+        );
+
+    await logActivity({
+      centre_id: centreId,
+      related_type: 'centre',
+      related_id: centreId,
+      action: required ? 'GPS attendance turned on' : 'GPS attendance turned off',
+      description: required
+        ? `Staff of ${r.rows[0].name} must be within ${radius} m of the centre to mark attendance`
+        : `Staff of ${r.rows[0].name} can mark attendance from anywhere`,
+      performed_by: req.user.id,
+      performed_by_role: req.user.role,
+    });
+
+    res.json(locationRuleRow(r.rows[0]));
+  } catch (err) {
+    console.error('Error saving attendance location:', err.message);
+    res.status(500).json({ error: 'Failed to save the attendance location' });
   }
 });
 

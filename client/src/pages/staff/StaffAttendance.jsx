@@ -5,7 +5,7 @@ import axios from "axios";
 import {
   FiClock, FiCalendar, FiDollarSign, FiLogOut, FiLogIn, FiTrendingUp, FiTrendingDown,
   FiCheckCircle, FiAlertCircle, FiRefreshCw, FiDownload, FiPlus, FiHome, FiBriefcase,
-  FiCoffee, FiFileText, FiX, FiUserCheck, FiTarget, FiChevronDown, FiArrowRight,
+  FiCoffee, FiFileText, FiX, FiUserCheck, FiTarget, FiChevronDown, FiArrowRight, FiMapPin,
 } from "react-icons/fi";
 import {
   Chart as ChartJS, CategoryScale, LinearScale, BarElement, LineElement, PointElement,
@@ -14,7 +14,9 @@ import {
 import { Bar, Line, Doughnut } from "react-chartjs-2";
 import {
   getStaffList, getAllAttendance, getSalaryData, getLeaves, submitLeave, postAttendance, postBreak, getCalendarData,
+  getAttendanceLocation,
 } from "/src/services/salaryService";
+import { getBestPosition, distanceMetres } from "/src/utils/attendanceLocation";
 import CalendarView from "/src/components/CalendarView";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -655,6 +657,10 @@ const StaffAttendance = () => {
   const [submitting, setSubmitting] = useState(false);
   const [downloadingId, setDownloadingId] = useState(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  // GPS attendance: the centre's rule, and this punch's reading ({ status: idle | locating | ready | error })
+  const [locationRule, setLocationRule] = useState(null);
+  const [whereAmI, setWhereAmI] = useState({ status: "idle" });
+  const locateRun = useRef(0);
 
   const attReq = useRef({});
   const leaveReq = useRef(0);
@@ -762,6 +768,42 @@ const StaffAttendance = () => {
       return { ...p, [month]: exists ? list.map((r) => (r.id === record.id ? record : r)) : [record, ...list] };
     });
 
+  useEffect(() => {
+    getAttendanceLocation().then(setLocationRule).catch(() => setLocationRule(null));
+  }, []);
+
+  const gpsRequired = !!locationRule?.required;
+
+  const withDistance = (reading) => ({
+    ...reading,
+    distance: distanceMetres(reading.lat, reading.lng, locationRule.lat, locationRule.lng),
+  });
+
+  // Finds the phone's position for this punch. Each call replaces the one before.
+  const locate = async () => {
+    const run = ++locateRun.current;
+    setWhereAmI({ status: "locating" });
+    try {
+      const reading = await getBestPosition({
+        onProgress: (r) => run === locateRun.current && setWhereAmI({ status: "locating", reading: withDistance(r) }),
+      });
+      if (run === locateRun.current) setWhereAmI({ status: "ready", reading: withDistance(reading) });
+    } catch (err) {
+      if (run === locateRun.current) setWhereAmI({ status: "error", message: err.message });
+    }
+  };
+
+  useEffect(() => {
+    if (showPunchModal && gpsRequired) locate();
+    else { locateRun.current += 1; setWhereAmI({ status: "idle" }); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showPunchModal, gpsRequired]);
+
+  const reading = whereAmI.reading;
+  const tooVague = !!reading && reading.accuracy > (locationRule?.max_accuracy_m ?? 20);
+  const tooFar = !!reading && !tooVague && reading.distance > (locationRule?.radius_m ?? 10);
+  const insideCentre = whereAmI.status === "ready" && !tooVague && !tooFar;
+
   const openPunch = (type) => {
     setFormError("");
     setPunchForm((f) => ({ ...f, punch_type: type, time: nowHM(), date: todayYmd(), breaks: "" }));
@@ -781,7 +823,10 @@ const StaffAttendance = () => {
     setSubmitting(true);
     try {
       const date = todayYmd();
-      const response = await postAttendance({ ...punchForm, time: finalTime, date });
+      const location = gpsRequired && reading
+        ? { lat: reading.lat, lng: reading.lng, accuracy: reading.accuracy, taken_at: reading.taken_at }
+        : undefined;
+      const response = await postAttendance({ ...punchForm, time: finalTime, date, location });
       upsertRecord(date.slice(0, 7), response);
       setShowPunchModal(false);
       setPunchForm({ punch_type: "in", time: "", date, breaks: "" });
@@ -1324,10 +1369,44 @@ const StaffAttendance = () => {
                     </>
                   )}
                 </div>
+                {gpsRequired && (
+                  <div
+                    role="status"
+                    className={`mt-4 rounded-lg border px-3 py-2.5 text-sm ${
+                      insideCentre ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                        : whereAmI.status === "locating" ? "border-slate-200 bg-slate-50 text-slate-700"
+                        : "border-amber-200 bg-amber-50 text-amber-900"
+                    }`}
+                  >
+                    <div className="flex items-start gap-2">
+                      {whereAmI.status === "locating"
+                        ? <FiRefreshCw className="mt-0.5 h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+                        : <FiMapPin className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />}
+                      <div className="min-w-0 flex-1">
+                        {whereAmI.status === "locating" && (
+                          <p>Finding your location…{reading ? ` accurate to ±${Math.round(reading.accuracy)} m so far` : ""}</p>
+                        )}
+                        {whereAmI.status === "error" && <p>{whereAmI.message}</p>}
+                        {whereAmI.status === "ready" && insideCentre && (
+                          <p><span className="font-semibold">You're inside the centre.</span> {Math.round(reading.distance)} m from the centre point, accurate to ±{Math.round(reading.accuracy)} m.</p>
+                        )}
+                        {whereAmI.status === "ready" && tooVague && (
+                          <p>Your phone's location is only accurate to ±{Math.round(reading.accuracy)} m. Move near a door or window and try again.</p>
+                        )}
+                        {whereAmI.status === "ready" && tooFar && (
+                          <p>You are about {Math.round(reading.distance)} m from the centre. Attendance can only be marked within {locationRule.radius_m} m.</p>
+                        )}
+                        {(whereAmI.status === "error" || (whereAmI.status === "ready" && !insideCentre)) && (
+                          <button type="button" onClick={locate} className="mt-1.5 font-semibold underline underline-offset-2">Try again</button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
                 {formError && <p className="mt-4 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{formError}</p>}
                 <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                   <button type="button" onClick={() => setShowPunchModal(false)} disabled={submitting} className={btnGhost}>Cancel</button>
-                  <button type="submit" disabled={submitting || (punchForm.punch_type === "in" && !punchForm.time)} className={btnPrimary}>
+                  <button type="submit" disabled={submitting || (punchForm.punch_type === "in" && !punchForm.time) || (gpsRequired && !insideCentre)} className={btnPrimary}>
                     {submitting ? <><FiRefreshCw className="animate-spin" /> Saving…</> : "Record punch"}
                   </button>
                 </div>
