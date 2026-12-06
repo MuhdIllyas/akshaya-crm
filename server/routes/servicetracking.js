@@ -41,9 +41,76 @@ const formatStatusLabel = (status) => {
   return labels[status] || status;
 };
 
+// Simple per-IP limit for the public lookup below, so application numbers
+// can't be guessed by trying many phone numbers.
+const findAttempts = new Map(); // ip -> { count, resetAt }
+const FIND_LIMIT = 10;
+const FIND_WINDOW_MS = 15 * 60 * 1000;
+
+function tooManyFindAttempts(ip) {
+  const now = Date.now();
+  const entry = findAttempts.get(ip);
+  if (!entry || entry.resetAt < now) {
+    findAttempts.set(ip, { count: 1, resetAt: now + FIND_WINDOW_MS });
+    if (findAttempts.size > 5000) {
+      for (const [key, val] of findAttempts) if (val.resetAt < now) findAttempts.delete(key);
+    }
+    return false;
+  }
+  entry.count += 1;
+  return entry.count > FIND_LIMIT;
+}
+
+/**
+ * POST /api/servicetracking/public/find
+ * PUBLIC ROUTE: { applicationNumber, phone } -> { token }
+ * Turns an application number into the private tracking link token, but only
+ * when the mobile number given matches the one on the application. The token
+ * then opens the normal public tracking page (/track/:token).
+ */
+router.post('/public/find', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+
+  const applicationNumber = String(req.body?.applicationNumber || '').trim();
+  const phone10 = String(req.body?.phone || '').replace(/\D/g, '').slice(-10);
+
+  if (!applicationNumber || applicationNumber.length > 50 || phone10.length !== 10) {
+    return res.status(400).json({ error: 'Enter the application number and the 10-digit mobile number.' });
+  }
+
+  if (tooManyFindAttempts(req.ip)) {
+    return res.status(429).json({ error: 'Too many tries. Please wait a few minutes and try again.' });
+  }
+
+  try {
+    const result = await pool.query(
+      `SELECT st.public_token
+         FROM service_tracking st
+         JOIN service_entries se ON st.service_entry_id = se.id
+        WHERE LOWER(TRIM(st.application_number)) = LOWER($1)
+          AND RIGHT(regexp_replace(COALESCE(se.phone, ''), '\\D', '', 'g'), 10) = $2
+          AND st.public_token IS NOT NULL
+        ORDER BY se.created_at DESC
+        LIMIT 1`,
+      [applicationNumber, phone10]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        error: 'No application found with this number and mobile number. Check both, or contact your centre.'
+      });
+    }
+
+    res.json({ token: result.rows[0].public_token });
+  } catch (err) {
+    console.error('Public tracking lookup error:', err);
+    res.status(500).json({ error: 'Could not look up the application. Please try again.' });
+  }
+});
+
 /**
  * GET /api/servicetracking/public/status/:identifier
- * PUBLIC ROUTE: Safe tracking data accepting BOTH Tracking ID OR Application Number
+ * PUBLIC ROUTE: tracking data by the private link token (public_token)
  */
 router.get('/public/status/:identifier', async (req, res) => {
   const identifier = (req.params.identifier || '').trim();

@@ -88,11 +88,34 @@ const Navbar = () => {
 const QuickTools = () => {
   const navigate = useNavigate();
   const [trackingNo, setTrackingNo] = useState('');
+  const [phone, setPhone] = useState('');
+  const [finding, setFinding] = useState(false);
+  const [error, setError] = useState('');
 
-  const track = (e) => {
+  // The tracking page opens by a private link token. Swap the application
+  // number + mobile number for that token, then open the same page.
+  const track = async (e) => {
     e.preventDefault();
-    const id = trackingNo.trim();
-    if (id) navigate(`/track/${encodeURIComponent(id)}`);
+    const applicationNumber = trackingNo.trim();
+    if (!applicationNumber) return setError('Enter your application number.');
+    if (phone.replace(/\D/g, '').length < 10) return setError('Enter the 10-digit mobile number given at the centre.');
+
+    setFinding(true);
+    setError('');
+    try {
+      const res = await fetch(`${import.meta.env.VITE_API_URL || ''}/api/servicetracking/public/find`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ applicationNumber, phone }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.token) throw new Error(data.error || 'Could not find this application.');
+      navigate(`/track/${encodeURIComponent(data.token)}`);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setFinding(false);
+    }
   };
 
   return (
@@ -104,17 +127,32 @@ const QuickTools = () => {
               <div className="w-10 h-10 bg-teal-50 text-teal-600 rounded-xl flex items-center justify-center"><FiSearch className="h-5 w-5" /></div>
               <h3 className="font-bold text-gray-900">Track your application</h3>
             </div>
-            <form onSubmit={track} className="flex gap-2">
+            <form onSubmit={track} className="space-y-2">
               <input
                 value={trackingNo}
-                onChange={(e) => setTrackingNo(e.target.value)}
+                onChange={(e) => { setTrackingNo(e.target.value); setError(''); }}
                 placeholder="Application number"
                 aria-label="Application number"
-                className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+                className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
               />
-              <button type="submit" className="px-4 py-2 bg-navy-900 hover:bg-navy-800 text-white text-sm font-bold rounded-lg">Track</button>
+              <div className="flex gap-2">
+                <input
+                  value={phone}
+                  onChange={(e) => { setPhone(e.target.value); setError(''); }}
+                  placeholder="Mobile number"
+                  aria-label="Mobile number"
+                  inputMode="numeric"
+                  autoComplete="tel"
+                  className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+                />
+                <button type="submit" disabled={finding} className="px-4 py-2 bg-navy-900 hover:bg-navy-800 disabled:opacity-60 text-white text-sm font-bold rounded-lg">
+                  {finding ? 'Finding…' : 'Track'}
+                </button>
+              </div>
             </form>
-            <p className="text-xs text-gray-500 mt-2">The number is on your receipt and in your WhatsApp updates.</p>
+            {error
+              ? <p role="alert" className="text-xs text-red-600 mt-2">{error}</p>
+              : <p className="text-xs text-gray-500 mt-2">Use the mobile number you gave at the centre.</p>}
           </div>
 
           <Link to="/aadhaar-docufinder" className="bg-white rounded-2xl shadow-xl border border-gray-100 p-6 hover:border-teal-300 transition-colors group">
