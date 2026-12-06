@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import {
   FiMessageSquare, FiCheckSquare, FiCalendar, FiEdit3, FiCreditCard, FiTrendingUp, FiDollarSign,
   FiClock, FiSearch, FiUsers, FiBookOpen, FiTag, FiTarget, FiBell, FiUser, FiVolume2, FiPlusCircle,
-  FiChevronRight, FiBook, FiCheckCircle, FiList, FiBriefcase, FiSettings,
+  FiChevronRight, FiBook, FiCheckCircle, FiList, FiBriefcase, FiSettings, FiCamera, FiInbox,
 } from "react-icons/fi";
 import { useNotifications } from "../../context/NotificationContext";
 
@@ -17,6 +17,8 @@ const ITEMS = [
   { to: "/dashboard/staff/calendar", label: "Calendar", icon: FiCalendar },
   { to: "/dashboard/staff/notes", label: "Notes", icon: FiEdit3 },
   { to: "/dashboard/staff/service_entry", label: "Service entry", icon: FiPlusCircle },
+  { to: "/dashboard/staff/scan", label: "Scan to desk", icon: FiCamera },
+  { to: "/dashboard/staff/scans", label: "My scans", icon: FiInbox },
   { to: "/dashboard/staff/expense_entry", label: "Expense entry", icon: FiDollarSign },
   { to: "/dashboard/staff/pending_payments", label: "Pending payments", icon: FiClock },
   { to: "/dashboard/staff/performance", label: "Performance", icon: FiTrendingUp },

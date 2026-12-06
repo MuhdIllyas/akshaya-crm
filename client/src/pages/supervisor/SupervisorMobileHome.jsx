@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "react-toastify";
 import {
-  FiLogIn, FiLogOut, FiPlus, FiList, FiDollarSign, FiBriefcase, FiChevronRight, FiRefreshCw,
+  FiLogIn, FiLogOut, FiPlus, FiCamera, FiDollarSign, FiBriefcase, FiChevronRight, FiRefreshCw,
   FiMonitor, FiMapPin, FiFlag, FiClock, FiCheckSquare, FiSmartphone, FiShield, FiCheckCircle, FiAlertTriangle,
 } from "react-icons/fi";
 import { punchAttendance } from "/src/services/salaryService";
@@ -44,7 +44,7 @@ const nowHM = () =>
 
 const ACTIONS = [
   { to: "/dashboard/staff/new-entry", label: "New entry", icon: FiPlus },
-  { to: "/dashboard/supervisor/entries", label: "Entries", icon: FiList },
+  { to: "/dashboard/staff/scan", label: "Scan", icon: FiCamera },
   { to: "/dashboard/staff/expense_entry", label: "Expense", icon: FiDollarSign },
   { to: "/dashboard/supervisor/mywork", label: "My work", icon: FiBriefcase },
 ];

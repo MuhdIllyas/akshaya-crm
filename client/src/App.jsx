@@ -56,6 +56,8 @@ import StaffHome from "./pages/staff/StaffHome";
 import StaffMore from "./pages/staff/StaffMore";
 import StaffQuickEntry from "./pages/staff/StaffQuickEntry";
 import StaffFlaggedEntry from "./pages/staff/StaffFlaggedEntry";
+import StaffScan from "./pages/staff/StaffScan";
+import StaffScans from "./pages/staff/StaffScans";
 import ServiceEntry from "./pages/staff/ServiceEntry";
 import Leads from "./pages/leads/Leads";
 import LiveScreens from "./pages/screens/LiveScreens";
@@ -371,6 +373,9 @@ const App = () => {
             {/* Supervisor home: centre accounts first, then their own work */}
             <Route path="supervisor" element={<ProtectedRoute allowedRoles={["supervisor"]}><SupervisorHome /></ProtectedRoute>} />
             <Route path="supervisor/accounts" element={<ProtectedRoute allowedRoles={["supervisor"]}><SupervisorAccounts /></ProtectedRoute>} />
+            {/* Scan to desk: scan on the phone, pick it up on the computer */}
+            <Route path="staff/scan" element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><StaffScan /></ProtectedRoute>} />
+            <Route path="staff/scans" element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><StaffScans /></ProtectedRoute>} />
             {/* The supervisor's own staff dashboard (token queue, online work, punch in) */}
             <Route path="supervisor/mywork" element={<ProtectedRoute allowedRoles={["supervisor"]}><StaffDashboard bannerSlot={<SupervisorWorkStrip />} /></ProtectedRoute>} />
             <Route path="supervisor/expenses" element={<ProtectedRoute allowedRoles={["supervisor"]}><AdminExpenseManagement /></ProtectedRoute>} />

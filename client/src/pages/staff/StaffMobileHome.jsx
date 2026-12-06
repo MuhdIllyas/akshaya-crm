@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "react-toastify";
 import {
-  FiLogIn, FiLogOut, FiPlus, FiDollarSign, FiCheckSquare, FiFileText, FiClock, FiChevronRight,
+  FiLogIn, FiLogOut, FiPlus, FiDollarSign, FiCheckSquare, FiCamera, FiClock, FiChevronRight,
   FiRefreshCw, FiMonitor, FiMapPin, FiFlag,
 } from "react-icons/fi";
 import { punchAttendance } from "/src/services/salaryService";
@@ -33,7 +33,7 @@ const ACTIONS = [
   { to: "/dashboard/staff/new-entry", label: "New entry", icon: FiPlus },
   { to: "/dashboard/staff/expense_entry", label: "Expense", icon: FiDollarSign },
   { to: "/dashboard/staff/tasks", label: "Tasks", icon: FiCheckSquare },
-  { to: "/dashboard/staff/attendance", label: "Payslip", icon: FiFileText },
+  { to: "/dashboard/staff/scan", label: "Scan", icon: FiCamera },
 ];
 
 const StaffMobileHome = () => {
