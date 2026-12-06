@@ -51,6 +51,8 @@ import CampaignTokenManagementStaff from "./pages/staff/CampaignTokenManagementS
 import ServiceWorkspace from './components/ServiceWorkspace';
 import StaffPerformance from './pages/staff/StaffPerformance';
 import StaffAttendance from "./pages/staff/StaffAttendance";
+import StaffHome from "./pages/staff/StaffHome";
+import StaffMore from "./pages/staff/StaffMore";
 import ServiceEntry from "./pages/staff/ServiceEntry";
 import Leads from "./pages/leads/Leads";
 import LiveScreens from "./pages/screens/LiveScreens";
@@ -358,7 +360,8 @@ const App = () => {
             <Route index element={<Navigate to={`/dashboard/${localStorage.getItem("role")?.trim()?.toLowerCase() || "staff"}`} replace />} />
             <Route path="superadmin" element={<ProtectedRoute allowedRoles={["superadmin"]}><SuperadminDashboard /></ProtectedRoute>} />
             <Route path="admin" element={<ProtectedRoute allowedRoles={["admin"]}><AdminDashboard /></ProtectedRoute>} />
-            <Route path="staff" element={<ProtectedRoute allowedRoles={["staff"]}><StaffDashboard /></ProtectedRoute>} />
+            <Route path="staff" element={<ProtectedRoute allowedRoles={["staff"]}><StaffHome /></ProtectedRoute>} />
+            <Route path="staff/more" element={<ProtectedRoute allowedRoles={["staff"]}><StaffMore /></ProtectedRoute>} />
             {/* Supervisor home: centre accounts first, then their own work */}
             <Route path="supervisor" element={<ProtectedRoute allowedRoles={["supervisor"]}><SupervisorDashboard /></ProtectedRoute>} />
             <Route path="supervisor/accounts" element={<ProtectedRoute allowedRoles={["supervisor"]}><SupervisorAccounts /></ProtectedRoute>} />
@@ -729,4 +732,4 @@ const App = () => {
   );
 };
 
-export default App;
+export default App;

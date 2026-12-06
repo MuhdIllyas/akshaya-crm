@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { socket } from '@/services/socket';
+import { FiHome, FiList, FiMessageSquare, FiGrid } from 'react-icons/fi';
 import { useNotifications } from '../context/NotificationContext';
 import ThemeToggle from '../components/ThemeToggle';
 import QuickServiceModal from '@/components/QuickServiceModal';
@@ -17,6 +18,14 @@ import ScreenShareChip from '@/components/screenshare/ScreenShareChip';
 import { copyOtp, otpTimeLeft } from '@/utils/otpAlert';
 import { FiCopy } from 'react-icons/fi';
 
+// Phone bottom bar for staff. `match` decides which tab is lit for a path.
+const STAFF_TABS = [
+  { to: "/dashboard/staff", label: "Home", icon: FiHome, match: (p) => p === "/dashboard/staff" || p === "/dashboard/staff/" },
+  { to: "/dashboard/staff/all-entries", label: "Entries", icon: FiList, match: (p) => /\/staff\/(all-entries|service_entry)/.test(p) },
+  { to: "/dashboard/staff/messenger", label: "Messages", icon: FiMessageSquare, match: (p) => p.startsWith("/dashboard/staff/messenger"), badge: "messages" },
+  { to: "/dashboard/staff/more", label: "More", icon: FiGrid, match: (p) => p.startsWith("/dashboard/staff/more") },
+];
+
 const DashboardLayout = () => {
   const role = localStorage.getItem("role");
   const staffName = localStorage.getItem("name");
@@ -28,6 +37,8 @@ const DashboardLayout = () => {
   );
   // Collapsed (icon-only) mode is a desktop feature; the phone drawer always shows labels
   const isCollapsed = collapsedPref && isDesktop;
+  // Staff on a phone get a bottom bar (supervisors keep their own home for now)
+  const showStaffTabs = !isDesktop && role === "staff";
   const [activePath, setActivePath] = useState(window.location.pathname);
   const location = useLocation();
   // Keep the highlighted menu item in step with the page, also when it changes
@@ -982,7 +993,7 @@ const DashboardLayout = () => {
         </div>
 
         {/* Hidden scrollbar */}
-        <main className="flex-1 min-w-0 overflow-auto main-content-scrollbar">
+        <main className={`flex-1 min-w-0 overflow-auto main-content-scrollbar ${showStaffTabs ? "pb-20" : ""}`}>
           <div className="px-2 pb-2 sm:px-4 sm:pb-4 md:px-6 md:pb-6">
             <div className="bg-white rounded-2xl shadow-sm p-3 sm:p-5 md:p-6 min-h-full border border-slate-200">
               <Outlet />
@@ -990,6 +1001,38 @@ const DashboardLayout = () => {
           </div>
         </main>
       </div>
+
+      {/* Phone bottom bar for staff (the "staff app"): Home, Entries, Messages, More */}
+      {showStaffTabs && (
+        <nav
+          aria-label="Staff app"
+          className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-navy-200 bg-navy-100 px-1 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+        >
+          {STAFF_TABS.map(({ to, label, icon: TabIcon, match, badge }) => {
+            const active = match(location.pathname);
+            const count = badge === "messages" ? unreadCount : 0;
+            return (
+              <Link
+                key={to}
+                to={to}
+                aria-current={active ? "page" : undefined}
+                className="flex min-h-[52px] flex-col items-center justify-center gap-1 text-navy-900"
+              >
+                <span className={`relative grid h-8 w-16 place-items-center rounded-full ${active ? "bg-navy-200" : ""}`}>
+                  <TabIcon className="h-5 w-5" aria-hidden="true" />
+                  {count > 0 && (
+                    <span className="absolute -top-0.5 right-2 min-w-[18px] rounded-full bg-red-600 px-1 text-center text-[11px] font-bold leading-[18px] text-white">
+                      {count > 99 ? "99+" : count}
+                      <span className="sr-only"> unread</span>
+                    </span>
+                  )}
+                </span>
+                <span className={`text-xs ${active ? "font-bold" : "font-medium"}`}>{label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+      )}
 
       {role?.toLowerCase() !== "customer" && <StaffChatDock />}
 
@@ -1368,4 +1411,4 @@ const CustomersIcon = createIcon("M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v
 const ServiceLogsIcon = createIcon("M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01");
 const KnowledgeHubIcon = createIcon("M12 2a7 7 0 00-4 12.74V17a1 1 0 001 1h6a1 1 0 001-1v-2.26A7 7 0 0012 2zm-2 18h4m-3 2h2");
 const LiveScreensIcon = createIcon("M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z");
-export default DashboardLayout;
+export default DashboardLayout;
