@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { socket } from '@/services/socket';
-import { FiHome, FiList, FiMessageSquare, FiGrid } from 'react-icons/fi';
+import { FiHome, FiList, FiMessageSquare, FiGrid, FiBookOpen } from 'react-icons/fi';
 import { useNotifications } from '../context/NotificationContext';
 import ThemeToggle from '../components/ThemeToggle';
 import QuickServiceModal from '@/components/QuickServiceModal';
@@ -25,6 +25,15 @@ const STAFF_TABS = [
   { to: "/dashboard/staff/messenger", label: "Messages", icon: FiMessageSquare, match: (p) => p.startsWith("/dashboard/staff/messenger"), badge: "messages" },
   { to: "/dashboard/staff/more", label: "More", icon: FiGrid, match: (p) => p.startsWith("/dashboard/staff/more") },
 ];
+// Supervisors: the centre's accounts are one tap away
+const SUPERVISOR_TABS = [
+  { to: "/dashboard/supervisor", label: "Home", icon: FiHome, match: (p) => p === "/dashboard/supervisor" || p === "/dashboard/supervisor/" },
+  { to: "/dashboard/supervisor/entries", label: "Entries", icon: FiList, match: (p) => /\/supervisor\/entries|\/staff\/(all-entries|service_entry|new-entry)/.test(p) },
+  { to: "/dashboard/supervisor/accounts", label: "Accounts", icon: FiBookOpen, match: (p) => /\/supervisor\/(accounts|expenses)/.test(p) },
+  { to: "/dashboard/staff/messenger", label: "Messages", icon: FiMessageSquare, match: (p) => p.startsWith("/dashboard/staff/messenger"), badge: "messages" },
+  { to: "/dashboard/staff/more", label: "More", icon: FiGrid, match: (p) => p.startsWith("/dashboard/staff/more") },
+];
+const PHONE_TABS = { staff: STAFF_TABS, supervisor: SUPERVISOR_TABS };
 
 const DashboardLayout = () => {
   const role = localStorage.getItem("role");
@@ -37,8 +46,9 @@ const DashboardLayout = () => {
   );
   // Collapsed (icon-only) mode is a desktop feature; the phone drawer always shows labels
   const isCollapsed = collapsedPref && isDesktop;
-  // Staff on a phone get a bottom bar (supervisors keep their own home for now)
-  const showStaffTabs = !isDesktop && role === "staff";
+  // Staff and supervisors on a phone get a bottom bar
+  const phoneTabs = PHONE_TABS[role] || null;
+  const showStaffTabs = !isDesktop && !!phoneTabs;
   const [activePath, setActivePath] = useState(window.location.pathname);
   const location = useLocation();
   // Keep the highlighted menu item in step with the page, also when it changes
@@ -1006,9 +1016,10 @@ const DashboardLayout = () => {
       {showStaffTabs && (
         <nav
           aria-label="Staff app"
-          className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-navy-200 bg-navy-100 px-1 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+          className="fixed inset-x-0 bottom-0 z-30 grid border-t border-navy-200 bg-navy-100 px-1 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+          style={{ gridTemplateColumns: `repeat(${phoneTabs.length}, minmax(0, 1fr))` }}
         >
-          {STAFF_TABS.map(({ to, label, icon: TabIcon, match, badge }) => {
+          {phoneTabs.map(({ to, label, icon: TabIcon, match, badge }) => {
             const active = match(location.pathname);
             const count = badge === "messages" ? unreadCount : 0;
             return (
@@ -1018,7 +1029,7 @@ const DashboardLayout = () => {
                 aria-current={active ? "page" : undefined}
                 className="flex min-h-[52px] flex-col items-center justify-center gap-1 text-navy-900"
               >
-                <span className={`relative grid h-8 w-16 place-items-center rounded-full ${active ? "bg-navy-200" : ""}`}>
+                <span className={`relative grid h-8 w-14 place-items-center rounded-full ${active ? "bg-navy-200" : ""}`}>
                   <TabIcon className="h-5 w-5" aria-hidden="true" />
                   {count > 0 && (
                     <span className="absolute -top-0.5 right-2 min-w-[18px] rounded-full bg-red-600 px-1 text-center text-[11px] font-bold leading-[18px] text-white">

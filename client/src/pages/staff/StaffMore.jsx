@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import {
   FiMessageSquare, FiCheckSquare, FiCalendar, FiEdit3, FiCreditCard, FiTrendingUp, FiDollarSign,
   FiClock, FiSearch, FiUsers, FiBookOpen, FiTag, FiTarget, FiBell, FiUser, FiVolume2, FiPlusCircle,
-  FiChevronRight,
+  FiChevronRight, FiBook, FiCheckCircle, FiList, FiBriefcase, FiSettings,
 } from "react-icons/fi";
 import { useNotifications } from "../../context/NotificationContext";
 
@@ -28,6 +28,15 @@ const ITEMS = [
   { to: "/dashboard/staff/operationshub", label: "Knowledge Hub", icon: FiBookOpen },
   { to: "/dashboard/staff/campaigns", label: "Campaigns", icon: FiVolume2 },
   { to: "/dashboard/staff/notifications", label: "Notifications", icon: FiBell, badge: "notifications" },
+];
+
+// Supervisors also get their centre pages (the supervisor menu in DashboardLayout)
+const CENTRE_ITEMS = [
+  { to: "/dashboard/supervisor/accounts", label: "Accounts", icon: FiBook },
+  { to: "/dashboard/supervisor/expenses", label: "Expense approvals", icon: FiCheckCircle },
+  { to: "/dashboard/supervisor/entries", label: "Today's entries", icon: FiList },
+  { to: "/dashboard/supervisor/mywork", label: "My work", icon: FiBriefcase },
+  { to: "/dashboard/supervisor/settings", label: "Settings", icon: FiSettings },
 ];
 
 const initials = (name) =>
@@ -60,7 +69,22 @@ const StaffMore = () => {
         <FiChevronRight className="h-5 w-5" aria-hidden="true" />
       </Link>
 
-      <nav aria-label="All pages" className="mt-4 grid grid-cols-3 gap-2">
+      {role === "supervisor" && (
+        <>
+          <h2 className="mb-2 mt-4 px-1 text-sm font-semibold text-slate-700">Centre</h2>
+          <nav aria-label="Centre pages" className="grid grid-cols-3 gap-2">
+            {CENTRE_ITEMS.map(({ to, label, icon: Icon }) => (
+              <Link key={to} to={to} className="flex min-h-[88px] flex-col items-center justify-center gap-1.5 rounded-2xl bg-white px-1 text-center shadow-sm">
+                <Icon className="h-6 w-6 text-navy-700" aria-hidden="true" />
+                <span className="text-xs font-medium leading-tight text-slate-900">{label}</span>
+              </Link>
+            ))}
+          </nav>
+          <h2 className="mb-2 mt-4 px-1 text-sm font-semibold text-slate-700">My work</h2>
+        </>
+      )}
+
+      <nav aria-label="All pages" className={`${role === "supervisor" ? "" : "mt-4 "}grid grid-cols-3 gap-2`}>
         {ITEMS.map(({ to, label, icon: Icon, badge }) => {
           const count = badge ? badges[badge] : 0;
           return (

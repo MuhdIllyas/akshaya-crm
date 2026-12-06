@@ -18,6 +18,7 @@ import AdminDashboard from "./pages/AdminDashboard";
 import StaffDashboard from "./pages/StaffDashboard";
 import SupervisorAccounts from "./pages/supervisor/SupervisorAccounts";
 import SupervisorEntries from "./pages/supervisor/SupervisorEntries";
+import SupervisorHome from "./pages/supervisor/SupervisorHome";
 import SupervisorDashboard from "./pages/SupervisorDashboard";
 import SupervisorWorkStrip from "./components/SupervisorWorkStrip";
 import SuperadminDashboard from "./pages/SuperadminDashboard";
@@ -363,12 +364,12 @@ const App = () => {
             <Route path="superadmin" element={<ProtectedRoute allowedRoles={["superadmin"]}><SuperadminDashboard /></ProtectedRoute>} />
             <Route path="admin" element={<ProtectedRoute allowedRoles={["admin"]}><AdminDashboard /></ProtectedRoute>} />
             <Route path="staff" element={<ProtectedRoute allowedRoles={["staff"]}><StaffHome /></ProtectedRoute>} />
-            <Route path="staff/more" element={<ProtectedRoute allowedRoles={["staff"]}><StaffMore /></ProtectedRoute>} />
+            <Route path="staff/more" element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><StaffMore /></ProtectedRoute>} />
             {/* Phone entry form, and an entry the supervisor sent back */}
             <Route path="staff/new-entry" element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><StaffQuickEntry /></ProtectedRoute>} />
             <Route path="staff/flagged/:flagId" element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><StaffFlaggedEntry /></ProtectedRoute>} />
             {/* Supervisor home: centre accounts first, then their own work */}
-            <Route path="supervisor" element={<ProtectedRoute allowedRoles={["supervisor"]}><SupervisorDashboard /></ProtectedRoute>} />
+            <Route path="supervisor" element={<ProtectedRoute allowedRoles={["supervisor"]}><SupervisorHome /></ProtectedRoute>} />
             <Route path="supervisor/accounts" element={<ProtectedRoute allowedRoles={["supervisor"]}><SupervisorAccounts /></ProtectedRoute>} />
             {/* The supervisor's own staff dashboard (token queue, online work, punch in) */}
             <Route path="supervisor/mywork" element={<ProtectedRoute allowedRoles={["supervisor"]}><StaffDashboard bannerSlot={<SupervisorWorkStrip />} /></ProtectedRoute>} />
