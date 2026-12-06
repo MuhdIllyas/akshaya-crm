@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { socket } from '@/services/socket';
-import { FiHome, FiList, FiMessageSquare, FiGrid, FiBookOpen } from 'react-icons/fi';
+import { FiHome, FiList, FiMessageSquare, FiGrid, FiBookOpen, FiMapPin } from 'react-icons/fi';
 import { useNotifications } from '../context/NotificationContext';
 import ThemeToggle from '../components/ThemeToggle';
 import QuickServiceModal from '@/components/QuickServiceModal';
@@ -33,7 +33,22 @@ const SUPERVISOR_TABS = [
   { to: "/dashboard/staff/messenger", label: "Messages", icon: FiMessageSquare, match: (p) => p.startsWith("/dashboard/staff/messenger"), badge: "messages" },
   { to: "/dashboard/staff/more", label: "More", icon: FiGrid, match: (p) => p.startsWith("/dashboard/staff/more") },
 ];
-const PHONE_TABS = { staff: STAFF_TABS, supervisor: SUPERVISOR_TABS };
+// Admins: their centre. Superadmins: every centre.
+const ADMIN_TABS = [
+  { to: "/dashboard/admin", label: "Home", icon: FiHome, match: (p) => p === "/dashboard/admin" || p === "/dashboard/admin/" },
+  { to: "/dashboard/admin/servicelogs", label: "Entries", icon: FiList, match: (p) => p.startsWith("/dashboard/admin/servicelogs") },
+  { to: "/dashboard/admin/reports", label: "Reports", icon: FiBookOpen, match: (p) => p.startsWith("/dashboard/admin/reports") },
+  { to: "/dashboard/admin/messenger", label: "Messages", icon: FiMessageSquare, match: (p) => p.startsWith("/dashboard/admin/messenger"), badge: "messages" },
+  { to: "/dashboard/admin/more", label: "More", icon: FiGrid, match: (p) => p.startsWith("/dashboard/admin/more") },
+];
+const SUPERADMIN_TABS = [
+  { to: "/dashboard/superadmin", label: "Home", icon: FiHome, match: (p) => p === "/dashboard/superadmin" || p === "/dashboard/superadmin/" },
+  { to: "/dashboard/superadmin/centremanagement", label: "Centres", icon: FiMapPin, match: (p) => p.startsWith("/dashboard/superadmin/centremanagement") },
+  { to: "/dashboard/superadmin/reports", label: "Reports", icon: FiBookOpen, match: (p) => p.startsWith("/dashboard/superadmin/reports") },
+  { to: "/dashboard/superadmin/messenger", label: "Messages", icon: FiMessageSquare, match: (p) => p.startsWith("/dashboard/superadmin/messenger"), badge: "messages" },
+  { to: "/dashboard/superadmin/more", label: "More", icon: FiGrid, match: (p) => p.startsWith("/dashboard/superadmin/more") },
+];
+const PHONE_TABS = { staff: STAFF_TABS, supervisor: SUPERVISOR_TABS, admin: ADMIN_TABS, superadmin: SUPERADMIN_TABS };
 
 const DashboardLayout = () => {
   const role = localStorage.getItem("role");
@@ -46,7 +61,7 @@ const DashboardLayout = () => {
   );
   // Collapsed (icon-only) mode is a desktop feature; the phone drawer always shows labels
   const isCollapsed = collapsedPref && isDesktop;
-  // Staff and supervisors on a phone get a bottom bar
+  // Everyone who signs in as themselves gets a bottom bar on a phone
   const phoneTabs = PHONE_TABS[role] || null;
   const showStaffTabs = !isDesktop && !!phoneTabs;
   const [activePath, setActivePath] = useState(window.location.pathname);
@@ -1017,7 +1032,7 @@ const DashboardLayout = () => {
       {/* Phone bottom bar for staff (the "staff app"): Home, Entries, Messages, More */}
       {showStaffTabs && (
         <nav
-          aria-label="Staff app"
+          aria-label="Main pages"
           className="fixed inset-x-0 bottom-0 z-30 grid border-t border-navy-200 bg-navy-100 px-1 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
           style={{ gridTemplateColumns: `repeat(${phoneTabs.length}, minmax(0, 1fr))` }}
         >

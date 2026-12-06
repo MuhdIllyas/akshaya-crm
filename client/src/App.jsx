@@ -19,6 +19,9 @@ import StaffDashboard from "./pages/StaffDashboard";
 import SupervisorAccounts from "./pages/supervisor/SupervisorAccounts";
 import SupervisorEntries from "./pages/supervisor/SupervisorEntries";
 import SupervisorHome from "./pages/supervisor/SupervisorHome";
+import AdminHome from "./pages/admin/AdminHome";
+import SuperadminHome from "./pages/superadmin/SuperadminHome";
+import PhoneMore from "./pages/PhoneMore";
 import SupervisorDashboard from "./pages/SupervisorDashboard";
 import SupervisorWorkStrip from "./components/SupervisorWorkStrip";
 import SuperadminDashboard from "./pages/SuperadminDashboard";
@@ -363,8 +366,10 @@ const App = () => {
         <Route element={<ProtectedRoute />}>
           <Route path="/dashboard" element={<DashboardLayout />}>
             <Route index element={<Navigate to={`/dashboard/${localStorage.getItem("role")?.trim()?.toLowerCase() || "staff"}`} replace />} />
-            <Route path="superadmin" element={<ProtectedRoute allowedRoles={["superadmin"]}><SuperadminDashboard /></ProtectedRoute>} />
-            <Route path="admin" element={<ProtectedRoute allowedRoles={["admin"]}><AdminDashboard /></ProtectedRoute>} />
+            <Route path="superadmin" element={<ProtectedRoute allowedRoles={["superadmin"]}><SuperadminHome /></ProtectedRoute>} />
+            <Route path="superadmin/more" element={<ProtectedRoute allowedRoles={["superadmin"]}><PhoneMore /></ProtectedRoute>} />
+            <Route path="admin" element={<ProtectedRoute allowedRoles={["admin"]}><AdminHome /></ProtectedRoute>} />
+            <Route path="admin/more" element={<ProtectedRoute allowedRoles={["admin"]}><PhoneMore /></ProtectedRoute>} />
             <Route path="staff" element={<ProtectedRoute allowedRoles={["staff"]}><StaffHome /></ProtectedRoute>} />
             <Route path="staff/more" element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><StaffMore /></ProtectedRoute>} />
             {/* Phone entry form, and an entry the supervisor sent back */}
