@@ -234,7 +234,7 @@ const clamp01 = (v) => Math.min(1, Math.max(0, v));
 // on its own, so a page photographed at an angle can be marked exactly; the dots in the
 // middle of the sides move a whole side. While a corner is held a magnifier shows what
 // is under the finger. A move that would cross the corners over is not taken.
-const QuadBox = ({ src, quad, onChange }) => {
+const QuadBox = ({ src, ratio, quad, onChange }) => {
   const box = useRef(null);
   const start = useRef(null); // { p, quad } when the finger went down
   const [loupe, setLoupe] = useState(null); // { i, w, h } while a corner is held
@@ -284,8 +284,10 @@ const QuadBox = ({ src, quad, onChange }) => {
   const held = loupe && quad[loupe.i];
   return (
     <div className="relative flex justify-center overflow-hidden rounded-2xl bg-slate-800 p-6">
-      <div ref={box} className="relative inline-block select-none">
-        <img src={src} alt="The photo. Put the four corners on the corners of the document." draggable={false} className="block max-h-[52vh] max-w-full" />
+      {/* The size is worked out from the photo's shape. Left to the picture itself
+          ("as wide as fits"), some phones give the box no size at all. */}
+      <div ref={box} className="relative shrink-0 select-none" style={{ width: `min(100%, ${(52 * ratio).toFixed(2)}vh)`, aspectRatio: String(ratio) }}>
+        <img src={src} alt="The photo. Put the four corners on the corners of the document." draggable={false} className="block h-full w-full" />
         <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           <path d={`M0 0H100V100H0Z M${pts.join(" L")}Z`} fillRule="evenodd" fill="rgba(15,23,42,0.6)" />
           <polygon points={pts.join(" ")} fill="none" stroke="#fff" strokeWidth="2" vectorEffect="non-scaling-stroke" />
@@ -597,7 +599,7 @@ const StaffScan = () => {
     <div className={shell}>
       {header(`Page ${current + 1} of ${pages.length}`)}
       {pickers}
-      <QuadBox key={page.id} src={page.thumb} quad={page.quad} onChange={(quad) => updatePage({ quad, found: "hand" })} />
+      <QuadBox key={page.id} src={page.thumb} ratio={page.canvas.width / page.canvas.height} quad={page.quad} onChange={(quad) => updatePage({ quad, found: "hand" })} />
       <p role="status" className="mt-2 px-1 text-sm text-slate-700">{hint}</p>
 
       <div className="mt-3 grid grid-cols-4 gap-2">
