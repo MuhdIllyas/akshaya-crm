@@ -23,6 +23,7 @@ import AdminHome from "./pages/admin/AdminHome";
 import SuperadminHome from "./pages/superadmin/SuperadminHome";
 import PhoneMore from "./pages/PhoneMore";
 import CloseDay from "./pages/accounts/CloseDay";
+import StaffPhonesPage from "./pages/StaffPhonesPage";
 import SupervisorDashboard from "./pages/SupervisorDashboard";
 import SupervisorWorkStrip from "./components/SupervisorWorkStrip";
 import SuperadminDashboard from "./pages/SuperadminDashboard";
@@ -374,6 +375,7 @@ const App = () => {
             <Route path="superadmin/more" element={<ProtectedRoute allowedRoles={["superadmin"]}><PhoneMore /></ProtectedRoute>} />
             <Route path="admin" element={<ProtectedRoute allowedRoles={["admin"]}><AdminHome /></ProtectedRoute>} />
             <Route path="admin/close-day" element={<ProtectedRoute allowedRoles={["admin"]}><CloseDay /></ProtectedRoute>} />
+            <Route path="admin/staff-phones" element={<ProtectedRoute allowedRoles={["admin"]}><StaffPhonesPage /></ProtectedRoute>} />
             <Route path="admin/more" element={<ProtectedRoute allowedRoles={["admin"]}><PhoneMore /></ProtectedRoute>} />
             <Route path="staff" element={<ProtectedRoute allowedRoles={["staff"]}><StaffHome /></ProtectedRoute>} />
             <Route path="staff/more" element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><StaffMore /></ProtectedRoute>} />
@@ -385,6 +387,7 @@ const App = () => {
             <Route path="supervisor" element={<ProtectedRoute allowedRoles={["supervisor"]}><SupervisorHome /></ProtectedRoute>} />
             {/* Closing the day in three steps, made for a phone */}
             <Route path="supervisor/close-day" element={<ProtectedRoute allowedRoles={["supervisor"]}><CloseDay /></ProtectedRoute>} />
+            <Route path="supervisor/staff-phones" element={<ProtectedRoute allowedRoles={["supervisor"]}><StaffPhonesPage /></ProtectedRoute>} />
             <Route path="supervisor/accounts" element={<ProtectedRoute allowedRoles={["supervisor"]}><SupervisorAccounts /></ProtectedRoute>} />
             {/* Scan to desk: scan on the phone, pick it up on the computer */}
             <Route path="staff/scan" element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><StaffScan /></ProtectedRoute>} />

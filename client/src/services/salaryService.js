@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { toast } from 'react-toastify';
+import { thisPhone } from '../utils/attendancePhone';
 
 const api = axios.create({
   baseURL: `${import.meta.env.VITE_API_URL}/api/salary`,  
@@ -33,8 +34,10 @@ export const getAllAttendance = async (month) => {
   return (await api.get('/attendance', { params: { month } })).data;
 };
 
+// Every punch says which phone it comes from: a centre can take attendance from
+// each person's registered phone only (utils/attendancePhone.js).
 export const postAttendance = async data => {
-  return (await api.post('/attendance', data)).data;
+  return (await api.post('/attendance', { ...data, device: thisPhone() })).data;
 };
 
 // GPS attendance rule of a centre (own centre; a superadmin passes centreId)

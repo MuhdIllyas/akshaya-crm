@@ -4,6 +4,7 @@ import { toast } from "react-toastify";
 import { FiMapPin, FiSave, FiRefreshCw, FiExternalLink } from "react-icons/fi";
 import { getAttendanceLocation, saveAttendanceLocation } from "/src/services/salaryService";
 import { getBestPosition } from "/src/utils/attendanceLocation";
+import StaffPhones from "/src/components/StaffPhones";
 
 /* Settings → GPS attendance: staff can only punch in or out from inside the centre.
    The spot is the centre's latitude/longitude from Centre Management; here it can be
@@ -20,7 +21,7 @@ const AttendanceLocationSettings = () => {
   const [centres, setCentres] = useState([]);
   const [centreId, setCentreId] = useState("");
   const [saved, setSaved] = useState(null);
-  const [form, setForm] = useState({ required: false, radius_m: 10, lat: null, lng: null });
+  const [form, setForm] = useState({ required: false, one_phone: false, radius_m: 10, lat: null, lng: null });
   const [captured, setCaptured] = useState(null); // accuracy of the spot just taken
   const [locating, setLocating] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -45,7 +46,7 @@ const AttendanceLocationSettings = () => {
     getAttendanceLocation(isSuperadmin ? centreId : undefined)
       .then((d) => {
         setSaved(d);
-        setForm({ required: d.required, radius_m: d.radius_m, lat: d.lat, lng: d.lng });
+        setForm({ required: d.required, one_phone: !!d.one_phone, radius_m: d.radius_m, lat: d.lat, lng: d.lng });
       })
       .catch(() => toast.error("Failed to load the attendance location"));
   }, [isSuperadmin, centreId]);
@@ -71,7 +72,7 @@ const AttendanceLocationSettings = () => {
   const hasSpot = form.lat !== null && form.lat !== undefined;
   const radius = Number(form.radius_m);
   const changed = !!saved && (
-    form.required !== saved.required || radius !== saved.radius_m || form.lat !== saved.lat || form.lng !== saved.lng
+    form.required !== saved.required || form.one_phone !== !!saved.one_phone || radius !== saved.radius_m || form.lat !== saved.lat || form.lng !== saved.lng
   );
 
   const save = async () => {
@@ -90,13 +91,15 @@ const AttendanceLocationSettings = () => {
       const moved = form.lat !== saved.lat || form.lng !== saved.lng;
       const d = await saveAttendanceLocation({
         centre_id: isSuperadmin ? centreId : undefined,
-        required: form.required, radius_m: radius,
+        required: form.required, one_phone: form.one_phone, radius_m: radius,
         ...(moved ? { lat: form.lat, lng: form.lng } : {}),
       });
       setCaptured(null);
+      const phoneRuleChanged = !!d.one_phone !== !!saved.one_phone;
       setSaved(d);
-      setForm({ required: d.required, radius_m: d.radius_m, lat: d.lat, lng: d.lng });
+      setForm({ required: d.required, one_phone: !!d.one_phone, radius_m: d.radius_m, lat: d.lat, lng: d.lng });
       toast.success(d.required ? `GPS attendance is on: within ${d.radius_m} m of the centre` : "GPS attendance is off");
+      if (phoneRuleChanged) toast.success(d.one_phone ? "One phone per person is on" : "One phone per person is off");
     } catch (err) {
       setError(err.response?.data?.error || "Failed to save");
     } finally {
@@ -207,6 +210,28 @@ const AttendanceLocationSettings = () => {
             </p>
           </div>
 
+          <div className="rounded-2xl border border-slate-200 bg-white p-5">
+            <label className="flex min-h-[44px] cursor-pointer items-center gap-3">
+              <input
+                type="checkbox"
+                checked={form.one_phone}
+                onChange={(e) => { setForm((f) => ({ ...f, one_phone: e.target.checked })); setError(""); }}
+                className="h-5 w-5 rounded border-slate-300 text-navy-700 focus:ring-navy-500"
+              />
+              <span className="text-sm font-semibold text-slate-900">4. One phone per person</span>
+            </label>
+            <p className="mt-1 text-sm text-slate-500">
+              {saved.one_phone
+                ? "On now: each person punches in and out from their registered phone only."
+                : "Off now: a person can punch from any phone they sign in on."}
+            </p>
+            <p className="mt-2 text-sm text-slate-500">
+              The first punch after this is turned on registers that phone to the person. Nobody else can punch from
+              it, and they cannot punch from another phone until a supervisor or admin approves the change. It works
+              with or without the GPS rule. Entries, messages and payslips stay open on any device.
+            </p>
+          </div>
+
           {error && <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
 
           <button
@@ -217,6 +242,12 @@ const AttendanceLocationSettings = () => {
           >
             <FiSave className="h-4 w-4" aria-hidden="true" /> {saving ? "Saving…" : "Save"}
           </button>
+
+          <div className="pt-4">
+            <h3 className="mb-1 text-lg font-bold text-slate-900">Attendance phones</h3>
+            <p className="mb-3 text-sm text-slate-600">Who has which phone registered, and requests to change phones.</p>
+            <StaffPhones key={`${centreId}-${saved.one_phone}`} centreId={isSuperadmin ? centreId : undefined} />
+          </div>
         </div>
       )}
     </div>

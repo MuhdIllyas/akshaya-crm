@@ -2,7 +2,7 @@ import React from "react";
 import { Link } from "react-router-dom";
 import {
   FiCalendar, FiEdit3, FiUsers, FiMonitor, FiCreditCard, FiLayers, FiList, FiUser, FiTag, FiDollarSign,
-  FiFileText, FiBell, FiTarget, FiMessageSquare, FiBookOpen, FiVolume2, FiBarChart2, FiTrendingUp, FiSettings, FiMapPin,
+  FiFileText, FiBell, FiTarget, FiMessageSquare, FiBookOpen, FiVolume2, FiBarChart2, FiTrendingUp, FiSettings, FiMapPin, FiSmartphone,
 } from "react-icons/fi";
 import { useNotifications } from "../context/NotificationContext";
 
@@ -34,6 +34,7 @@ const ITEMS = {
     { to: admin("campaigns"), label: "Campaigns", icon: FiVolume2 },
     { to: admin("reports"), label: "Reports", icon: FiBarChart2 },
     { to: admin("analytics"), label: "Analytics", icon: FiTrendingUp },
+    { to: admin("staff-phones"), label: "Attendance phones", icon: FiSmartphone },
     { to: admin("settings"), label: "Settings", icon: FiSettings },
   ],
   superadmin: [

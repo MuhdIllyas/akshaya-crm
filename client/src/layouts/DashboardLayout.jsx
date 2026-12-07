@@ -61,6 +61,7 @@ const PHONE_TITLES = [
   [/\/my-profile/, "My profile"],
   [/\/staff\/scans/, "Scans"],
   [/\/staff\/attendance/, "Attendance and salary"],
+  [/\/staff-phones/, "Attendance phones"],
   [/\/expiry-review/, "Expiry review"],
   [/\/supervisor\/mywork/, "My work"],
 ];

@@ -10,6 +10,7 @@ import {
 import { getBestPosition, distanceMetres } from "/src/utils/attendanceLocation";
 import { buildPayslip, targetHours } from "/src/utils/payslipPdf";
 import { LoadError, SectionTitle, Figure } from "@/components/phone/PhoneParts";
+import AttendancePhoneCard from "@/components/phone/AttendancePhoneCard";
 import { rupees, plural } from "@/utils/phoneDash";
 
 /* /dashboard/staff/attendance on a phone: punch in and out (with the centre's GPS rule),
@@ -589,6 +590,7 @@ const StaffMobileAttendance = () => {
       {loadFailed && <LoadError text="Couldn't load your attendance." onRetry={() => loadMonth(tab === "month" ? month : curMonth)} />}
 
       {tab === "today" && todayTab()}
+      {tab === "today" && <AttendancePhoneCard refreshKey={(monthData[curMonth] || []).length} />}
       {tab === "month" && monthTab()}
       {tab === "leave" && leaveTab()}
       {tab === "payslips" && payslipsTab()}

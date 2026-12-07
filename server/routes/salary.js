@@ -8,6 +8,7 @@ import { todayIST, addDays } from '../utils/dates.js';
 import { isStaffLike } from "../utils/roles.js";
 import { activeStaffSql } from "../utils/staffStatus.js";
 import { checkPunchLocation, validCoords, MIN_RADIUS_M, MAX_RADIUS_M, MAX_ACCURACY_M } from "../utils/attendanceLocation.js";
+import { checkPunchPhone } from "../utils/attendancePhone.js";
 
 // A Postgres DATE arrives as local midnight of whatever zone Node runs in, so its local
 // parts are the stored day. (toISOString() would shift it a day back if Node ever ran in IST.)
@@ -189,7 +190,7 @@ router.get('/attendance', async (req, res) => {
 // POST /api/salary/attendance - Record punch in/out (staff only)
 // Supports multiple punch sessions per day.
 router.post('/attendance', authMiddleware(['staff']), async (req, res) => {
-  const { punch_type, time, date, breaks, location } = req.body;
+  const { punch_type, time, date, breaks, location, device } = req.body;
   const client = await pool.connect();
 
   try {
@@ -259,13 +260,24 @@ router.post('/attendance', authMiddleware(['staff']), async (req, res) => {
     // from inside the centre (see utils/attendanceLocation.js).
     // ------------------------------------------------------------
     const centreRes = await client.query(
-      `SELECT latitude, longitude, attendance_radius_m, attendance_gps_required
+      `SELECT latitude, longitude, attendance_radius_m, attendance_gps_required, attendance_one_phone
        FROM centres WHERE id = $1`,
       [req.user.centre_id]
     );
     const where = checkPunchLocation(centreRes.rows[0], location);
     if (!where.ok) {
       return res.status(403).json({ error: where.error, code: where.code });
+    }
+
+    // One phone per staff member: if the centre asks for it, the punch must come
+    // from the phone registered to this person (see utils/attendancePhone.js).
+    const phone = await checkPunchPhone(client, {
+      staffId: req.user.id,
+      ruleOn: !!centreRes.rows[0]?.attendance_one_phone,
+      device,
+    });
+    if (!phone.ok) {
+      return res.status(403).json({ error: phone.error, code: phone.code });
     }
 
     await client.query('BEGIN');
@@ -690,6 +702,7 @@ const locationRuleRow = (c) => ({
   centre_id: c.id,
   centre_name: c.name,
   required: !!c.attendance_gps_required,
+  one_phone: !!c.attendance_one_phone,
   lat: coord(c.latitude),
   lng: coord(c.longitude),
   radius_m: c.attendance_radius_m,
@@ -701,7 +714,7 @@ router.get('/attendance-location', async (req, res) => {
     const centreId = locationRuleCentreId(req);
     if (!Number.isInteger(centreId)) return res.status(400).json({ error: 'centre_id required' });
     const r = await pool.query(
-      `SELECT id, name, latitude, longitude, attendance_radius_m, attendance_gps_required
+      `SELECT id, name, latitude, longitude, attendance_radius_m, attendance_gps_required, attendance_one_phone
        FROM centres WHERE id = $1`,
       [centreId]
     );
@@ -719,6 +732,8 @@ router.put('/attendance-location', authMiddleware(['admin', 'superadmin']), asyn
     if (!Number.isInteger(centreId)) return res.status(400).json({ error: 'centre_id required' });
 
     const required = !!req.body.required;
+    // Left out by an older page: keep what is saved.
+    const onePhone = req.body.one_phone === undefined ? null : !!req.body.one_phone;
     const radius = Math.round(Number(req.body.radius_m));
     const hasSpot = req.body.lat !== null && req.body.lat !== undefined && req.body.lat !== '';
     const lat = hasSpot ? Number(req.body.lat) : null;
@@ -743,17 +758,19 @@ router.put('/attendance-location', authMiddleware(['admin', 'superadmin']), asyn
     const r = hasSpot
       ? await pool.query(
           `UPDATE centres
-           SET latitude = $1, longitude = $2, attendance_radius_m = $3, attendance_gps_required = $4
+           SET latitude = $1, longitude = $2, attendance_radius_m = $3, attendance_gps_required = $4,
+               attendance_one_phone = COALESCE($6, attendance_one_phone)
            WHERE id = $5
-           RETURNING id, name, latitude, longitude, attendance_radius_m, attendance_gps_required`,
-          [lat, lng, radius, required, centreId]
+           RETURNING id, name, latitude, longitude, attendance_radius_m, attendance_gps_required, attendance_one_phone`,
+          [lat, lng, radius, required, centreId, onePhone]
         )
       : await pool.query(
           `UPDATE centres
-           SET attendance_radius_m = $1, attendance_gps_required = $2
+           SET attendance_radius_m = $1, attendance_gps_required = $2,
+               attendance_one_phone = COALESCE($4, attendance_one_phone)
            WHERE id = $3
-           RETURNING id, name, latitude, longitude, attendance_radius_m, attendance_gps_required`,
-          [radius, required, centreId]
+           RETURNING id, name, latitude, longitude, attendance_radius_m, attendance_gps_required, attendance_one_phone`,
+          [radius, required, centreId, onePhone]
         );
 
     await logActivity({

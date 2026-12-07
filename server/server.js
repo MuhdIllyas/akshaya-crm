@@ -71,6 +71,7 @@ import staffperformanceRoutes from "./routes/staffPerformance.js";
 import staffBadgeRoutes from "./routes/staffBadges.js";
 import entryFlagRoutes from "./routes/entryFlags.js";
 import deskScanRoutes from "./routes/deskScans.js";
+import attendancePhoneRoutes from "./routes/attendancePhones.js";
 import yearRecapRoutes from "./routes/yearRecap.js";
 
 import eventsRoutes from "./routes/events.js";
@@ -528,6 +529,7 @@ app.use('/api/staffperformance', staffperformanceRoutes);
 app.use('/api/staffbadges', staffBadgeRoutes);
 app.use('/api/entry-flags', entryFlagRoutes);
 app.use('/api/scans', deskScanRoutes);
+app.use('/api/attendance-phones', attendancePhoneRoutes);
 app.use('/api/yearrecap', yearRecapRoutes);
 
 app.use("/api/reviews", reviewRoutes);
