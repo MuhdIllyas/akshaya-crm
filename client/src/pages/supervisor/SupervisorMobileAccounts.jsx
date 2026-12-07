@@ -20,7 +20,7 @@ const PATHS = {
     closeDay: "/dashboard/supervisor/close-day", expenses: "/dashboard/supervisor/expenses",
   },
   admin: {
-    full: "/dashboard/admin/reports?tab=accounting&full=1", pending: "/dashboard/admin/reports?tab=pendingPayments&full=1",
+    full: "/dashboard/admin/reports?tab=accounting&full=1", pending: "/dashboard/admin/reports?tab=pendingPayments",
     closeDay: "/dashboard/admin/close-day", expenses: "/dashboard/admin/expensemanagement",
   },
 };

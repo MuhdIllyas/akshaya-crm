@@ -433,6 +433,16 @@ const MessengerPage = ({ user }) => {
   // collapsed). The layout is chosen from this, so every screen gets the same design.
   const [layoutWidth, setLayoutWidth] = useState(() => (typeof window !== "undefined" ? window.innerWidth : 1440));
   const [isPhoneLayout, setIsPhoneLayout] = useState(() => typeof window !== "undefined" && !window.matchMedia("(min-width: 768px)").matches);
+  // On a phone the Tasks tab opens the phone tasks screen (pages/PhoneTasks.jsx), unless
+  // that screen's "Full page" button asked for the board here.
+  const wantsFullTasks = useRef(false);
+  useEffect(() => {
+    if (!isPhoneLayout || activeView !== "tasks" || wantsFullTasks.current) return;
+    setActiveView("chats");
+    const r = String(currentUser.role || "staff").toLowerCase();
+    navigate(`/dashboard/${r === "supervisor" ? "staff" : r}/tasks`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPhoneLayout, activeView]);
   useEffect(() => {
     const el = messengerRootRef.current;
     const update = () => {
@@ -938,6 +948,7 @@ const MessengerPage = ({ user }) => {
 
     // Check if we need to open the Tasks tab
     if (location.state.openTasksView) {
+      if (location.state.fullTasks) wantsFullTasks.current = true;
       setActiveView("tasks");
       if (location.state.tasksScope) setTaskScope(location.state.tasksScope);
       window.history.replaceState({}, document.title);

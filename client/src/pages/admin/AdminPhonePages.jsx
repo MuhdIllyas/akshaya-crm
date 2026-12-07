@@ -4,6 +4,7 @@ import ServiceLogs from "./ServiceLogs";
 import AdminReports from "../reports/AdminReports";
 import SupervisorEntries from "../supervisor/SupervisorEntries";
 import SupervisorMobileAccounts from "../supervisor/SupervisorMobileAccounts";
+import { ReportsMenu, StaffPerformancePhone, WalletsPhone, TransactionsPhone, PendingPaymentsPhone } from "./AdminMobileReports";
 import { useIsPhone } from "@/utils/phoneDash";
 
 /* The admin's Entries and Accounting on a phone. Below 768 px an admin gets the same
@@ -24,8 +25,18 @@ export const AdminEntriesPage = () => {
   return phone ? <SupervisorEntries /> : <ServiceLogs />;
 };
 
-/* /dashboard/admin/reports: only the Accounting tab has a phone screen */
+/* /dashboard/admin/reports: on a phone a menu, then one screen per tab (?tab=).
+   The key makes the computer page start again when the tab in the address changes. */
+const PHONE_REPORTS = {
+  accounting: SupervisorMobileAccounts,
+  staff: StaffPerformancePhone,
+  wallets: WalletsPhone,
+  transactions: TransactionsPhone,
+  pendingPayments: PendingPaymentsPhone,
+};
 export const AdminReportsPage = () => {
   const { phone, params } = usePhoneScreen();
-  return phone && params.get("tab") === "accounting" ? <SupervisorMobileAccounts /> : <AdminReports />;
+  if (!phone) return <AdminReports />;
+  const Screen = PHONE_REPORTS[params.get("tab")] || ReportsMenu;
+  return <Screen />;
 };

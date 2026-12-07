@@ -19,6 +19,7 @@ import {
 import { getBestPosition, distanceMetres } from "/src/utils/attendanceLocation";
 import CalendarView from "/src/components/CalendarView";
 import { buildPayslip } from "/src/utils/payslipPdf";
+import AttendancePhoneCard from "/src/components/phone/AttendancePhoneCard";
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, LineElement, PointElement, ArcElement, Title, Tooltip, Legend, Filler);
 ChartJS.defaults.color = "#64748b";
@@ -1185,6 +1186,12 @@ const StaffAttendance = () => {
               <button type="button" onClick={refreshAll} className="font-medium underline">Retry</button>
             </div>
           )}
+
+          {/* One phone per person: says whether this device is your attendance phone and
+              lets you ask for approval to change it. Draws nothing when the rule is off. */}
+          <div className="mb-4 max-w-xl [&>section]:mt-0 [&>section]:border [&>section]:border-slate-200">
+            <AttendancePhoneCard refreshKey={Object.values(monthData).reduce((n, list) => n + (list?.length || 0), 0)} />
+          </div>
 
           {/* Today / punch card */}
           <div className="mb-6 flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 lg:flex-row lg:items-center lg:justify-between">

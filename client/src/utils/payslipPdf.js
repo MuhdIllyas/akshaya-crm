@@ -2,6 +2,7 @@
    the phone screen (pages/staff/StaffMobileAttendance.jsx). */
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
+import { saveBlob } from "./saveFile";
 
 const utcFromYmd = (s) => {
   const [y, m, d] = s.split("-").map(Number);
@@ -103,5 +104,6 @@ export const buildPayslip = async (salary) => {
   doc.text("This is a system generated document and does not require a physical signature.", 105, finalY + 30, { align: "center" });
   doc.text(`${centreName} • Generated on ${formatDate(new Date())}`, 105, finalY + 36, { align: "center" });
 
-  doc.save(`Payslip_${(salary.staff_name || "Staff").replace(/\s+/g, "_")}_${salary.month}.pdf`);
+  // Not doc.save(): inside the Android app the file has to be handed to the app.
+  return saveBlob(doc.output("blob"), `Payslip_${(salary.staff_name || "Staff").replace(/\s+/g, "_")}_${salary.month}.pdf`);
 };

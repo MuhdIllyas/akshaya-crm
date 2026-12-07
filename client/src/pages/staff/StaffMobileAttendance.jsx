@@ -257,8 +257,8 @@ const StaffMobileAttendance = () => {
   const download = async (s) => {
     setDownloading(s.id ?? s.month);
     try {
-      await buildPayslip(s);
-      toast.success("Payslip downloaded");
+      // Inside the app, the app itself says where the file went and opens it.
+      if ((await buildPayslip(s)) !== "app") toast.success("Payslip downloaded. Look in your Downloads.");
     } catch {
       toast.error("Couldn't make the payslip.");
     } finally {

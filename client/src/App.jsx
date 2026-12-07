@@ -24,10 +24,11 @@ import SuperadminHome from "./pages/superadmin/SuperadminHome";
 import PhoneMore from "./pages/PhoneMore";
 import CloseDay from "./pages/accounts/CloseDay";
 import StaffPhonesPage from "./pages/StaffPhonesPage";
+import TasksEntry from "./pages/TasksEntry";
 import SupervisorDashboard from "./pages/SupervisorDashboard";
 import SupervisorWorkStrip from "./components/SupervisorWorkStrip";
 import SuperadminDashboard from "./pages/SuperadminDashboard";
-import CalendarPage from "./pages/CalendarPage";
+import CalendarPage from "./pages/CalendarEntry";
 import StaffManagement from "./pages/admin/StaffManagement";
 import StaffProfile from "./pages/admin/StaffProfile";
 import EditStaffForm from "./components/EditStaffForm";
@@ -600,11 +601,13 @@ const App = () => {
               path="staff/calendar"
               element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><CalendarPage /></ProtectedRoute>}
             />
-            {/* My Tasks now lives in Messenger → Tasks (old links and bookmarks still work) */}
+            {/* Tasks: a phone screen below 768 px; on a computer they live in Messenger → Tasks */}
             <Route
               path="staff/tasks"
-              element={<Navigate to="/dashboard/staff/messenger" replace state={{ openTasksView: true, tasksScope: "mine" }} />}
+              element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><TasksEntry /></ProtectedRoute>}
             />
+            <Route path="admin/tasks" element={<ProtectedRoute allowedRoles={["admin"]}><TasksEntry /></ProtectedRoute>} />
+            <Route path="superadmin/tasks" element={<ProtectedRoute allowedRoles={["superadmin"]}><TasksEntry /></ProtectedRoute>} />
             <Route
               path="staff/notes"
               element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><NotesPage /></ProtectedRoute>}

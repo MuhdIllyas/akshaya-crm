@@ -2,7 +2,7 @@ import React from "react";
 import { Link } from "react-router-dom";
 import {
   FiCalendar, FiEdit3, FiUsers, FiMonitor, FiCreditCard, FiLayers, FiList, FiUser, FiTag, FiDollarSign,
-  FiFileText, FiBell, FiTarget, FiMessageSquare, FiBookOpen, FiVolume2, FiBarChart2, FiTrendingUp, FiSettings, FiMapPin, FiSmartphone,
+  FiFileText, FiBell, FiTarget, FiMessageSquare, FiBookOpen, FiVolume2, FiBarChart2, FiTrendingUp, FiSettings, FiMapPin, FiSmartphone, FiCheckSquare,
 } from "react-icons/fi";
 import { useNotifications } from "../context/NotificationContext";
 
@@ -29,6 +29,7 @@ const ITEMS = {
     { to: admin("notifications"), label: "Notifications", icon: FiBell, badge: true },
     { to: admin("leads"), label: "Leads", icon: FiTarget },
     { to: admin("messenger"), label: "Messenger", icon: FiMessageSquare },
+    { to: admin("tasks"), label: "Tasks", icon: FiCheckSquare },
     { to: admin("operationshub"), label: "Knowledge Hub", icon: FiBookOpen },
     { to: admin("teams"), label: "Teams", icon: FiUsers },
     { to: admin("campaigns"), label: "Campaigns", icon: FiVolume2 },
@@ -53,6 +54,7 @@ const ITEMS = {
     { to: sa("notifications"), label: "Notifications", icon: FiBell, badge: true },
     { to: sa("leads"), label: "Leads", icon: FiTarget },
     { to: sa("messenger"), label: "Messenger", icon: FiMessageSquare },
+    { to: sa("tasks"), label: "Tasks", icon: FiCheckSquare },
     { to: sa("operationshub"), label: "Knowledge Hub", icon: FiBookOpen },
     { to: sa("campaigns"), label: "Campaigns", icon: FiVolume2 },
     { to: sa("reports"), label: "Reports", icon: FiBarChart2 },
