@@ -8,6 +8,7 @@ import {
 } from "react-icons/fi";
 import { createExpense, getMyExpenses, deleteExpense, correctExpense } from "@/services/expenseService";
 import { getWalletsForCentre } from "@/services/walletService";
+import { CATEGORIES, PAYMENT_METHODS } from "@/utils/expenseOptions";
 
 /* ---------- Helpers ---------- */
 const IST = "Asia/Kolkata";
@@ -39,30 +40,6 @@ const errMsg = (err, fallback) => err?.response?.data?.error || err?.response?.d
 
 const PAGE_SIZE = 50;
 
-// Hardcoded expense categories with approval requirement flag
-const CATEGORIES = [
-  { id: 1, name: "Salary", color: "#3B82F6", icon: "💰", requires_approval: true },
-  { id: 2, name: "Salary Advance", color: "#3B82F6", icon: "💰", requires_approval: true },
-  { id: 3, name: "Rent Payment", color: "#10B981", icon: "🏠", requires_approval: true },
-  { id: 4, name: "Electricity Bill", color: "#EF4444", icon: "⚡", requires_approval: false },
-  { id: 5, name: "Maintenance", color: "#F59E0B", icon: "🔧", requires_approval: false },
-  { id: 6, name: "Ink Purchase", color: "#8B5CF6", icon: "🖨️", requires_approval: false },
-  { id: 7, name: "Paper Purchase", color: "#8B5CF6", icon: "📄", requires_approval: false },
-  { id: 8, name: "Internet Bill", color: "#EC4899", icon: "🌐", requires_approval: false },
-  { id: 9, name: "Transportation", color: "#14B8A6", icon: "🚗", requires_approval: false },
-  { id: 10, name: "Office Supplies", color: "#84CC16", icon: "📦", requires_approval: false },
-  { id: 11, name: "Cleaning Supplies", color: "#84CC16", icon: "🧹", requires_approval: false },
-  { id: 12, name: "Stationery", color: "#84CC16", icon: "✏️", requires_approval: false },
-  { id: 13, name: "Bank / CDM Charges", color: "#64748B", icon: "🏦", requires_approval: false },
-  { id: 14, name: "Other Expenses", color: "#6B7280", icon: "📝", requires_approval: false },
-  { id: 15, name: "Entrepreneur Withdrawal", color: "#4F46E5", icon: "💼", requires_approval: true },
-  { id: 16, name: "Shortage", color: "#EF4444", icon: "📉", requires_approval: false },
-  { id: 17, name: "Daily Adjustment", color: "#F59E0B", icon: "⚖️", requires_approval: false },
-  { id: 18, name: "Refreshments / Pantry", color: "#0EA5E9", icon: "💧", requires_approval: false },
-  { id: 19, name: "Software Subscriptions", color: "#8B5CF6", icon: "☁️", requires_approval: false },
-  { id: 20, name: "Donations", color: "#DB2777", icon: "🤝", requires_approval: false },
-];
-
 const STATUSES = [
   { id: "pending", name: "Pending", chip: "bg-amber-50 text-amber-700 ring-amber-200", dot: "bg-amber-500" },
   { id: "approved", name: "Approved", chip: "bg-emerald-50 text-emerald-700 ring-emerald-200", dot: "bg-emerald-500" },
@@ -80,12 +57,6 @@ const WALLET_TYPE_META = {
 };
 const getWalletMeta = (wallet) => WALLET_TYPE_META[wallet?.type || wallet?.wallet_type] || { label: "Wallet", icon: "💼" };
 
-const PAYMENT_METHODS = [
-  { id: "cash", name: "Cash", icon: "💰" },
-  { id: "bank_transfer", name: "Bank transfer", icon: "🏦" },
-  { id: "cheque", name: "Cheque", icon: "📝" },
-  { id: "online", name: "Online payment", icon: "💳" },
-];
 const paymentMeta = (id) => PAYMENT_METHODS.find((p) => p.id === id);
 
 const inputCls =

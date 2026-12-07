@@ -70,7 +70,7 @@ import ServiceEntry from "./pages/staff/ServiceEntry";
 import Leads from "./pages/leads/Leads";
 import LiveScreens from "./pages/screens/LiveScreens";
 import ServiceRequirementsPrint from './pages/staff/ServiceRequirementsPrint';
-import ExpenseEntry from "./pages/staff/ExpenseEntry";
+import ExpenseEntry from "./pages/staff/ExpenseEntryPage";
 import StaffTeamDashboard from "./pages/staff/StaffTeamDashboard";
 import PendingPayments from "./pages/staff/PendingPaymentsPage";
 import TrackService from "./pages/staff/TrackServicePage";
