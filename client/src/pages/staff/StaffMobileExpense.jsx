@@ -193,7 +193,7 @@ const StaffMobileExpense = () => {
       .catch(() => { setFailed(true); setByYear((p) => ({ ...p, [y]: p[y] || [] })); });
   }, []);
   const loadWallets = useCallback(() => {
-    getWalletsForCentre().then((d) => setWallets(listOf(d, "wallets").filter((w) => String(w.status || "active").toLowerCase() === "active"))).catch(() => setWallets([]));
+    getWalletsForCentre().then((d) => setWallets(listOf(d, "wallets"))).catch(() => setWallets([]));
   }, []);
   useEffect(() => { load(year); }, [load, year]);
   useEffect(() => { loadWallets(); }, [loadWallets]);

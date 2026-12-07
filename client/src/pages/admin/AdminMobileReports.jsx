@@ -191,7 +191,9 @@ export const WalletsPhone = () => {
   }, []);
   useEffect(() => { load(); }, [load]);
 
-  const active = (rows || []).filter((w) => String(w.status || "active").toLowerCase() === "active");
+  // the server marks a wallet in use "online"; anything else (offline, inactive) is listed apart
+  const inUse = (w) => ["online", "active"].includes(String(w.status || "online").toLowerCase());
+  const active = (rows || []).filter(inUse);
   const others = (rows || []).filter((w) => !active.includes(w));
   const total = active.reduce((s, w) => s + n(w.balance), 0);
   const line = (w) => (
@@ -201,7 +203,7 @@ export const WalletsPhone = () => {
         <p className="truncate text-base font-semibold text-slate-900">{w.name}</p>
         <p className="text-sm text-slate-700">
           {WALLET_KIND[String(w.wallet_type || "").toLowerCase()] || w.wallet_type || "Wallet"}
-          {w.is_shared ? " · shared" : ""}{String(w.status || "active").toLowerCase() === "active" ? "" : ` · ${w.status}`}
+          {w.is_shared ? " · shared" : ""}{inUse(w) ? "" : ` · ${w.status}`}
         </p>
       </div>
       <p className={`shrink-0 text-base font-bold ${n(w.balance) < 0 ? "text-red-800" : "text-slate-900"}`}>{rupees(w.balance)}</p>

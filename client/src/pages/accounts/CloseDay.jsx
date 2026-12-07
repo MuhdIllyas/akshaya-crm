@@ -10,7 +10,8 @@ import {
    a phone, in three steps: check the day, count the cash, confirm. It saves through
    the same POST /api/accounting/nightly-close as the desktop close (Accounts →
    Accounting → Nightly checklist) with the same figures, so either can be used.
-   Counting each wallet and booking a shortage or excess stay in Accounts. */
+   Counting each wallet and booking a shortage or excess is its own screen,
+   pages/accounts/WalletCount.jsx, linked from here. */
 
 const API = import.meta.env.VITE_API_URL;
 const headers = () => ({ Authorization: `Bearer ${localStorage.getItem("token")}` });
@@ -23,6 +24,7 @@ const getJson = async (path) => {
 
 const role = () => (localStorage.getItem("role") === "admin" ? "admin" : "supervisor");
 const homePath = () => `/dashboard/${role()}`;
+const walletsPath = (date) => `/dashboard/${role()}/wallet-count${date === todayIST() ? "" : `?date=${date}`}`;
 const accountsPath = () => (role() === "admin" ? "/dashboard/admin/reports?tab=accounting" : "/dashboard/supervisor/accounts");
 const longDate = (ymd) =>
   new Date(`${ymd}T00:00:00+05:30`).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kolkata" });
@@ -49,7 +51,7 @@ const DiffNote = ({ variance }) => {
         <FiAlertTriangle className="h-5 w-5 shrink-0" aria-hidden="true" />
         {variance > 0 ? `Cash is short by ${inr2(variance)}` : `Cash is over by ${inr2(-variance)}`}
       </p>
-      <p className="mt-1 text-sm">Count once more. If it is still off, book it in Wallet Recon on the computer (a shortage as an expense, an excess as misc income) so the books match the count.</p>
+      <p className="mt-1 text-sm">Count once more. If it is still off, finish the close, then book it in Count the wallets (a shortage as an expense, an excess as misc income) so the books match the count.</p>
     </div>
   );
 };
@@ -231,9 +233,10 @@ const CloseDay = () => {
           </p>
         </div>
         {savedClose.cash_variance !== 0 && (
-          <p className="mt-3 rounded-lg bg-amber-100 px-3 py-2 text-sm text-amber-950">The difference is saved with the close. Book it in Wallet Recon on the computer so tomorrow starts right.</p>
+          <p className="mt-3 rounded-lg bg-amber-100 px-3 py-2 text-sm text-amber-950">The difference is saved with the close. Count the wallets and book it so tomorrow starts right.</p>
         )}
-        <Link to={homePath()} className={`${primary} mt-4`}>Back to home</Link>
+        <Link to={walletsPath(date)} className={`${savedClose.cash_variance !== 0 ? primary : secondary} mt-4`}>Count the wallets</Link>
+        <Link to={homePath()} className={`${savedClose.cash_variance !== 0 ? secondary : primary} mt-2`}>Back to home</Link>
         <Link to={accountsPath()} className={`${secondary} mt-2`}>Open Accounts</Link>
       </div>
     );
@@ -257,6 +260,7 @@ const CloseDay = () => {
           {s.notes && <p className="mt-2 whitespace-pre-line text-sm text-navy-800">Notes: {s.notes}</p>}
         </section>
         <Link to={homePath()} className={`${primary} mt-4`}>Back to home</Link>
+        <Link to={walletsPath(date)} className={`${secondary} mt-2`}>Count the wallets</Link>
         <button type="button" onClick={() => setStep(2)} className={`${secondary} mt-2`}>Count again and change this close</button>
       </div>
     );
@@ -305,6 +309,12 @@ const CloseDay = () => {
           </section>
         )}
         {!isToday && <p className="mt-3 px-1 text-sm text-slate-600">The wallet check only runs for today, because it compares with the balances right now.</p>}
+
+        <section aria-labelledby="cd-wallets" className="mt-3 rounded-2xl bg-white p-4 shadow-sm">
+          <h2 id="cd-wallets" className="text-[15px] font-semibold text-slate-900">Count every wallet first</h2>
+          <p className="mt-1 text-sm text-slate-700">Check what each wallet really holds against the system, and book any shortage or excess. Then come back and close.</p>
+          <Link to={walletsPath(date)} className={`${secondary} mt-3`}>Count the wallets</Link>
+        </section>
 
         <button type="button" onClick={() => setStep(2)} className={`${primary} mt-4`}>Next: count the cash</button>
         <Link to={accountsPath()} className={`${secondary} mt-2`}>Something looks wrong? Open Accounts</Link>
