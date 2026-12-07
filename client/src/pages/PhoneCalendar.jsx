@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { FiCheckSquare, FiAlertTriangle, FiFlag, FiCalendar, FiVolume2, FiChevronDown } from "react-icons/fi";
+import { FiCheckSquare, FiAlertTriangle, FiFlag, FiCalendar, FiVolume2, FiChevronDown, FiPackage, FiFileText, FiSun } from "react-icons/fi";
 import { getEvents } from "/src/services/eventsApi";
 import { LoadError, SectionTitle } from "@/components/phone/PhoneParts";
 import { plural } from "@/utils/phoneDash";
@@ -14,6 +14,9 @@ import { todayIST, addDays, ymdIST } from "@/utils/dates";
 const KINDS = {
   task: { text: "Task", icon: FiCheckSquare, tone: "bg-navy-100 text-navy-900" },
   expiry: { text: "Expiry", icon: FiAlertTriangle, tone: "bg-violet-100 text-violet-950" },
+  delivery: { text: "Delivery", icon: FiPackage, tone: "bg-sky-100 text-sky-950" },
+  application: { text: "Application", icon: FiFileText, tone: "bg-emerald-100 text-emerald-950" },
+  holiday: { text: "Holiday", icon: FiSun, tone: "bg-rose-100 text-rose-950" },
   deadline: { text: "Deadline", icon: FiFlag, tone: "bg-amber-100 text-amber-950" },
   announcement: { text: "Announcement", icon: FiVolume2, tone: "bg-slate-200 text-slate-900" },
   event: { text: "Event", icon: FiCalendar, tone: "bg-emerald-100 text-emerald-950" },
@@ -21,11 +24,30 @@ const KINDS = {
 const kindOf = (e) => {
   if (e.source === "task" || e.type === "task") return "task";
   if (e.event_type === "expiry") return "expiry";
+  // a delivery date comes from a service entry: "delivery-<id>", a service deadline
+  if (String(e.id).startsWith("delivery-") || (e.type === "service" && e.event_type === "deadline")) return "delivery";
   if (e.event_type === "announcement") return "announcement";
+  if (e.type === "application") return "application";
+  if (e.type === "holiday") return "holiday";
   if (e.event_type === "deadline") return "deadline";
   return "event";
 };
-const FILTERS = [["all", "Everything"], ["task", "Tasks"], ["expiry", "Expiries"], ["deadline", "Deadlines"], ["event", "Events"]];
+const isGlobal = (e) => String(e.visibility || "").toLowerCase() === "global";
+/* Which items a chip shows. Admins and superadmins start on "Applications", as on the
+   computer calendar: a centre's expiries and deliveries would bury everything else, so
+   they are one tap away, not shown by default. Events for everyone always get through. */
+const MATCH = {
+  all: () => true,
+  application: (e) => e.kind === "application" || isGlobal(e),
+  task: (e) => e.kind === "task",
+  expiry: (e) => e.kind === "expiry",
+  delivery: (e) => e.kind === "delivery",
+  holiday: (e) => e.kind === "holiday",
+  other: (e) => !["task", "expiry", "delivery"].includes(e.kind),
+};
+const MANAGER_FILTERS = [["application", "Applications"], ["task", "Tasks"], ["expiry", "Expiries"], ["delivery", "Deliveries"], ["holiday", "Holidays"], ["all", "Everything"]];
+const STAFF_FILTERS = [["all", "Everything"], ["task", "Tasks"], ["expiry", "Expiries"], ["delivery", "Deliveries"], ["other", "Other"]];
+const NOTHING = { application: "No applications", task: "No tasks", expiry: "No expiries", delivery: "No deliveries", holiday: "No holidays", other: "Nothing else", all: "Nothing" };
 const RANGES = [["next", "Coming up"], ["past", "Last 7 days"]];
 
 const dayOf = (e) => {
@@ -57,7 +79,9 @@ const PhoneCalendar = () => {
   const [events, setEvents] = useState(null);
   const [failed, setFailed] = useState(false);
   const [range, setRange] = useState("next");
-  const [filter, setFilter] = useState("all");
+  const manager = role === "admin" || role === "superadmin";
+  const FILTERS = manager ? MANAGER_FILTERS : STAFF_FILTERS;
+  const [filter, setFilter] = useState(manager ? "application" : "all");
   const [open, setOpen] = useState(null);
 
   const load = useCallback(() => {
@@ -77,7 +101,7 @@ const PhoneCalendar = () => {
       const day = dayOf(e);
       const kind = kindOf(e);
       if (!day || day < from || day > to) return;
-      if (filter !== "all" && kind !== filter) return;
+      if (!MATCH[filter]({ ...e, kind })) return;
       (byDay[day] = byDay[day] || []).push({ ...e, kind, key: `${e.source || "event"}-${e.id}` });
     });
     const list = Object.keys(byDay).sort();
@@ -115,7 +139,8 @@ const PhoneCalendar = () => {
 
       {events === null ? <p className="px-1 text-sm text-slate-700">Loading…</p> : days.length === 0 ? (
         <p className="rounded-2xl bg-white/70 p-4 text-sm text-slate-700">
-          {range === "next" ? "Nothing in the next 60 days." : "Nothing in the last 7 days."}
+          {NOTHING[filter]} {range === "next" ? "in the next 60 days." : "in the last 7 days."}
+          {manager && filter === "application" ? " Expiries and deliveries are under their own buttons above." : ""}
         </p>
       ) : (
         <>
