@@ -73,11 +73,11 @@ import ServiceRequirementsPrint from './pages/staff/ServiceRequirementsPrint';
 import ExpenseEntry from "./pages/staff/ExpenseEntryPage";
 import StaffTeamDashboard from "./pages/staff/StaffTeamDashboard";
 import PendingPayments from "./pages/staff/PendingPaymentsPage";
-import TrackService from "./pages/staff/TrackServicePage";
+import TrackService from "./pages/staff/TrackServiceEntry";
 import MyProfile from "./pages/staff/MyProfile";
 import AllEntries from './pages/AllEntries';
 import StaffEntries from './pages/staff/StaffEntries';
-import CustomerProfileSystem from './pages/CustomerProfileSystem';
+import CustomerProfileSystem from './pages/CustomersEntry';
 import CampaignManagement from "./pages/campaign/CampaignManagement";
 import axios from "axios";
 import Login from "./pages/Login";
@@ -91,7 +91,7 @@ import AdminSettings from './pages/admin/AdminSettings';
 import OperationsHub from './pages/operationshub/OperationsHub';
 
 //Notification Page
-import NotificationsPage from './pages/notifications/NotificationsPage';
+import NotificationsPage from './pages/notifications/NotificationsEntry';
 import { NotificationProvider } from './context/NotificationContext';
 import { useTheme } from './context/ThemeContext';
 

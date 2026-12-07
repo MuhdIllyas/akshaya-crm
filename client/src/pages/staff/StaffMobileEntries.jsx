@@ -18,7 +18,7 @@ const isDue = (e) => Number(e.pendingAmount) > 0 || e.status === "pending";
 const STATUS = [["all", "All"], ["due", "Payment due"], ["done", "Completed"]];
 
 const Chip = ({ name, value, checked, onChange, children }) => (
-  <label className="shrink-0 cursor-pointer">
+  <label className="relative shrink-0 cursor-pointer">
     <input type="radio" name={name} value={value} checked={checked} onChange={onChange} className="peer sr-only" />
     <span className="flex min-h-[44px] items-center rounded-full border border-slate-400 bg-white px-4 text-sm font-medium text-slate-900 peer-checked:border-navy-700 peer-checked:bg-navy-700 peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-navy-500 peer-focus-visible:ring-offset-2">
       {children}

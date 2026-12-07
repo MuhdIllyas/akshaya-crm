@@ -47,7 +47,7 @@ const Chips = ({ name, value, onChange, options }) => (
     <legend className="sr-only">{name}</legend>
     <div className="flex gap-2 overflow-x-auto pb-1">
       {options.map(([v, text]) => (
-        <label key={v} className="shrink-0 cursor-pointer">
+        <label key={v} className="relative shrink-0 cursor-pointer">
           <input type="radio" name={name} checked={value === v} onChange={() => onChange(v)} className="peer sr-only" />
           <span className="flex min-h-[44px] items-center rounded-full border border-slate-400 bg-white px-4 text-sm font-medium text-slate-900 peer-checked:border-navy-700 peer-checked:bg-navy-700 peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-navy-500 peer-focus-visible:ring-offset-2">
             {text}

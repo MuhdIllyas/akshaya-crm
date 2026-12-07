@@ -43,7 +43,9 @@ const timeAgo = (dateString) => {
   return `${days} days ago`;
 };
 
-const mapDBNotificationToUI = (dbNotif) => {
+// Also used by the phone screen (PhoneNotifications.jsx)
+// eslint-disable-next-line react-refresh/only-export-components
+export const mapDBNotificationToUI = (dbNotif) => {
   const role = localStorage.getItem('role') || 'staff';
   // Construct a frontend route based on the entity
   let actionUrl = '#';

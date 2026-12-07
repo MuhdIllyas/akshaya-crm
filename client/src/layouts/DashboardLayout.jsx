@@ -56,6 +56,8 @@ const PHONE_OWN_HEADER = /\/(new-entry|close-day|scan|messenger)\/?$|\/flagged\/
 const PHONE_TITLES = [
   [/\/service_entry|\/token\/[^/]+\/service|\/online-service\//, "Service entry"],
   [/\/all-entries/, "Entries"],
+  [/\/track_service\/[^/]+/, "Application"],
+  [/\/customers\/[^/]+/, "Customer"],
   [/\/pending_payments/, "Pending payments"],
   [/\/expense_entry/, "Expenses"],
   [/\/my-profile/, "My profile"],

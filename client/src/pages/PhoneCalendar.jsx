@@ -123,17 +123,14 @@ const PhoneCalendar = () => {
           ))}
         </div>
       </fieldset>
-      <fieldset className="mb-3">
-        <legend className="sr-only">Kind</legend>
-        <div className="flex gap-2 overflow-x-auto pb-1">
-          {FILTERS.map(([v, text]) => (
-            <label key={v} className="shrink-0 cursor-pointer">
-              <input type="radio" name="cal-kind" checked={filter === v} onChange={() => { setFilter(v); setOpen(null); }} className="peer sr-only" />
-              <span className={chip}>{text}</span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      <div role="radiogroup" aria-label="Kind" className="mb-3 flex gap-2 overflow-x-auto pb-1">
+        {FILTERS.map(([v, text]) => (
+          <label key={v} className="relative shrink-0 cursor-pointer">
+            <input type="radio" name="cal-kind" checked={filter === v} onChange={() => { setFilter(v); setOpen(null); }} className="peer sr-only" />
+            <span className={chip}>{text}</span>
+          </label>
+        ))}
+      </div>
 
       {failed && <LoadError text="Couldn't load the calendar." onRetry={load} />}
 
