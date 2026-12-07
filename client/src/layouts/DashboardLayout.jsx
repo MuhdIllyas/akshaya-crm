@@ -942,7 +942,10 @@ const DashboardLayout = () => {
         {showStaffTabs && !phoneOwnHeader && (
           <header className="sticky top-0 z-30 flex min-h-[56px] items-center gap-1 bg-navy-50 px-2 pt-[env(safe-area-inset-top)]">
             {phoneIsTabRoot ? (
-              <p className="flex-1 truncate pl-2 text-lg font-bold text-navy-900">Akshaya Sahayi</p>
+              <p className="flex min-w-0 flex-1 items-center gap-2 pl-2 text-lg font-bold text-navy-900">
+                <img src="/logo-128.png" alt="" width="32" height="32" className="h-8 w-8 shrink-0 rounded-lg bg-white object-contain p-0.5" />
+                <span className="truncate">Akshaya Sahayi</span>
+              </p>
             ) : (
               <>
                 <button type="button" onClick={phoneBack} aria-label="Back"

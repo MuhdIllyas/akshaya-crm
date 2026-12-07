@@ -6,6 +6,7 @@ import {
   FiChevronRight, FiBook, FiCheckCircle, FiList, FiBriefcase, FiSettings, FiCamera, FiInbox, FiSmartphone,
 } from "react-icons/fi";
 import { useNotifications } from "../../context/NotificationContext";
+import MyAvatar from "@/components/phone/MyAvatar";
 
 /* "More" in the phone bottom bar: every staff page as a grid, so nothing is more
    than two taps away without opening the side menu. Keep the list in step with the
@@ -42,9 +43,6 @@ const CENTRE_ITEMS = [
   { to: "/dashboard/supervisor/settings", label: "Settings", icon: FiSettings },
 ];
 
-const initials = (name) =>
-  String(name || "").trim().split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase() || "").join("") || "?";
-
 const StaffMore = () => {
   const name = localStorage.getItem("name") || "";
   const role = localStorage.getItem("role") || "staff";
@@ -54,9 +52,7 @@ const StaffMore = () => {
   return (
     <div className="-m-3 min-h-full bg-navy-50 md:rounded-2xl p-4 pb-6 sm:-m-5 md:m-0 md:max-w-2xl">
       <header className="mb-4 flex items-center gap-3">
-        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-navy-700 text-base font-bold text-white" aria-hidden="true">
-          {initials(name)}
-        </span>
+        <MyAvatar name={name} />
         <div className="min-w-0">
           <h1 className="truncate text-xl font-semibold text-slate-900">{name}</h1>
           <p className="text-sm capitalize text-slate-600">{role}</p>
