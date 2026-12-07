@@ -2264,6 +2264,16 @@ const MessengerPage = ({ user }) => {
     return n ? { label: `${n} to do`, tone: "blue" } : null;
   })();
   const showChatOnMobile = activeView === "chats" && !!activeConversation;
+  // Phones: an open chat takes the whole screen. The dashboard layout hides its bottom bar
+  // while this is on (see "sahayi:phone-immersive" there); then the height is measured again.
+  useEffect(() => {
+    const tell = (on) => {
+      window.dispatchEvent(new CustomEvent("sahayi:phone-immersive", { detail: on }));
+      requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
+    };
+    tell(showChatOnMobile);
+    return () => tell(false);
+  }, [showChatOnMobile]);
 
   // Room for it: toggle the Details column. Otherwise: toggle the panel that slides in over the chat.
   const handleOpenDetails = () => {
@@ -3192,7 +3202,7 @@ const renderTasksView = () => {
     <div
       ref={messengerRootRef}
       style={{ height: messengerHeight ? `${messengerHeight}px` : "100dvh" }}
-      className="relative flex flex-col md:flex-row w-full overflow-hidden bg-slate-50"
+      className="relative flex flex-col md:flex-row w-full overflow-hidden bg-slate-50 max-md:-m-3 max-md:w-[calc(100%+1.5rem)]"
     >
       <AnimatePresence mode="wait">
         {isNewChatModalOpen && (<NewChatModal key="new-chat-modal" isOpen={isNewChatModalOpen} onClose={() => setIsNewChatModalOpen(false)} onCreate={handleCreateConversation} staffList={staffList} centresMap={centresMap} />)}

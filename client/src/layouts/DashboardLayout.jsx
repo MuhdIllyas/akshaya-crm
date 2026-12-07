@@ -51,7 +51,7 @@ const SUPERADMIN_TABS = [
 const PHONE_TABS = { staff: STAFF_TABS, supervisor: SUPERVISOR_TABS, admin: ADMIN_TABS, superadmin: SUPERADMIN_TABS };
 
 // Phone app bar. Pages that draw their own header (a back arrow and a title) get no bar.
-const PHONE_OWN_HEADER = /\/(new-entry|close-day|scan)\/?$|\/flagged\//;
+const PHONE_OWN_HEADER = /\/(new-entry|close-day|scan|messenger)\/?$|\/flagged\//;
 // Titles for pages that are not in the side menu
 const PHONE_TITLES = [
   [/\/service_entry|\/token\/[^/]+\/service|\/online-service\//, "Service entry"],
@@ -557,6 +557,14 @@ const DashboardLayout = () => {
     if (window.history.state?.idx > 0) navigate(-1);
     else navigate(phoneTabs?.[0]?.to || "/dashboard");
   };
+  // A page can ask for the whole screen (an open chat): the bottom bar steps aside
+  const [phoneImmersive, setPhoneImmersive] = useState(false);
+  useEffect(() => {
+    const onImmersive = (e) => setPhoneImmersive(!!e.detail);
+    window.addEventListener("sahayi:phone-immersive", onImmersive);
+    return () => window.removeEventListener("sahayi:phone-immersive", onImmersive);
+  }, []);
+  useEffect(() => { setPhoneImmersive(false); }, [location.pathname]);
   // The More page's "All pages" row opens the full menu
   useEffect(() => {
     const open = () => setIsMobileOpen(true);
@@ -1096,7 +1104,7 @@ const DashboardLayout = () => {
         )}
 
         {/* Hidden scrollbar. On the phone frame pages go edge to edge: no card around them. */}
-        <main className={`flex-1 min-w-0 overflow-auto main-content-scrollbar ${showStaffTabs ? "bg-white pb-20" : ""}`}>
+        <main className={`flex-1 min-w-0 overflow-auto main-content-scrollbar ${showStaffTabs ? `bg-white ${phoneImmersive ? "" : "pb-[calc(4.5rem+env(safe-area-inset-bottom))]"}` : ""}`}>
           {showStaffTabs ? (
             <div className="min-h-full p-3">
               <Outlet />
@@ -1112,7 +1120,7 @@ const DashboardLayout = () => {
       </div>
 
       {/* Phone bottom bar for staff (the "staff app"): Home, Entries, Messages, More */}
-      {showStaffTabs && (
+      {showStaffTabs && !phoneImmersive && (
         <nav
           aria-label="Main pages"
           className="fixed inset-x-0 bottom-0 z-30 grid border-t border-navy-200 bg-navy-100 px-1 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"

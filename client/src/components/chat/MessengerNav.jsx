@@ -53,18 +53,19 @@ const MessengerNav = ({ activeView, onChange, unreadTotal = 0, hideMobileBar = f
               <Icon size={20} />
               {id === "chats" && <Badge count={unreadTotal} />}
             </span>
-            <span className={`text-[10px] ${active ? "font-semibold" : "font-medium"}`}>{label}</span>
+            <span className={`text-[11px] ${active ? "font-bold" : "font-medium"}`}>{label}</span>
           </button>
         );
       })}
     </nav>
     )}
 
-    {/* Mobile bottom bar */}
+    {/* Phones: a strip of tabs at the top. The app's own bar (Home, Entries, …) is at the
+        bottom, and two bars stacked there were hard to tell apart. */}
     {!hideMobileBar && (
       <nav
-        className="md:hidden order-last shrink-0 grid grid-cols-6 bg-white border-t border-slate-200"
-        style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+        aria-label="Messenger sections"
+        className="md:hidden order-first shrink-0 grid grid-cols-6 bg-navy-50 border-b border-navy-200"
       >
         {MESSENGER_NAV_ITEMS.map(({ id, label, icon: Icon }) => {
           const active = activeView === id;
@@ -72,15 +73,16 @@ const MessengerNav = ({ activeView, onChange, unreadTotal = 0, hideMobileBar = f
             <button
               key={id}
               onClick={() => onChange(id)}
-              className={`flex flex-col items-center justify-center gap-0.5 py-2 transition ${
-                active ? "text-navy-700" : "text-slate-400"
+              aria-current={active ? "page" : undefined}
+              className={`flex min-h-[52px] flex-col items-center justify-center gap-0.5 py-1.5 transition ${
+                active ? "border-b-2 border-navy-700 text-navy-900" : "border-b-2 border-transparent text-slate-700"
               }`}
             >
               <span className="relative">
                 <Icon size={20} />
                 {id === "chats" && <Badge count={unreadTotal} />}
               </span>
-              <span className={`text-[10px] ${active ? "font-semibold" : "font-medium"}`}>{label}</span>
+              <span className={`text-[11px] ${active ? "font-bold" : "font-medium"}`}>{label}</span>
             </button>
           );
         })}
