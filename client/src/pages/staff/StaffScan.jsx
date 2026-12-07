@@ -234,6 +234,13 @@ const clamp01 = (v) => Math.min(1, Math.max(0, v));
 // on its own, so a page photographed at an angle can be marked exactly; the dots in the
 // middle of the sides move a whole side. While a corner is held a magnifier shows what
 // is under the finger. A move that would cross the corners over is not taken.
+// How tall the photo may be, in pixels: about half the screen, and a fixed size
+// where the app cannot tell how tall the screen is.
+const boxHeight = () => {
+  const h = window.innerHeight || 0;
+  return h > 400 ? Math.min(Math.max(Math.round(h * 0.5), 300), 560) : 400;
+};
+
 const QuadBox = ({ src, ratio, quad, onChange }) => {
   const box = useRef(null);
   const start = useRef(null); // { p, quad } when the finger went down
@@ -284,10 +291,12 @@ const QuadBox = ({ src, ratio, quad, onChange }) => {
   const held = loupe && quad[loupe.i];
   return (
     <div className="relative flex justify-center overflow-hidden rounded-2xl bg-slate-800 p-6">
-      {/* The size is worked out from the photo's shape. Left to the picture itself
-          ("as wide as fits"), some phones give the box no size at all. */}
-      <div ref={box} className="relative shrink-0 select-none" style={{ width: `min(100%, ${(52 * ratio).toFixed(2)}vh)`, aspectRatio: String(ratio) }}>
-        <img src={src} alt="The photo. Put the four corners on the corners of the document." draggable={false} className="block h-full w-full" />
+      {/* The size is worked out here in plain pixels from the photo's shape. Sizes
+          taken from the picture itself or from the screen height ("vh") come out as
+          nothing inside some phone apps, and the box then has no size at all. */}
+      <div className="min-w-0 max-w-full" style={{ width: Math.round(boxHeight() * ratio) }}>
+      <div ref={box} className="relative h-0 w-full select-none" style={{ paddingBottom: `${(100 / ratio).toFixed(3)}%` }}>
+        <img src={src} alt="The photo. Put the four corners on the corners of the document." draggable={false} className="absolute inset-0 block h-full w-full" />
         <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           <path d={`M0 0H100V100H0Z M${pts.join(" L")}Z`} fillRule="evenodd" fill="rgba(15,23,42,0.6)" />
           <polygon points={pts.join(" ")} fill="none" stroke="#fff" strokeWidth="2" vectorEffect="non-scaling-stroke" />
@@ -309,6 +318,7 @@ const QuadBox = ({ src, ratio, quad, onChange }) => {
             <span className={`h-6 w-6 rounded-full border-2 border-navy-700 ${loupe?.i === i ? "bg-transparent" : "bg-white/90"}`} aria-hidden="true" />
           </button>
         ))}
+      </div>
       </div>
       {held && (
         <div aria-hidden="true"
@@ -524,7 +534,7 @@ const StaffScan = () => {
         {header("How should it come out?", () => { setStep("pages"); setTooBig(null); setError(""); })}
         {preview && (
           <div className="mb-4 flex justify-center rounded-2xl bg-slate-800 p-3">
-            <img src={preview} alt={`Page ${current + 1} with the chosen look`} className="max-h-[32vh] max-w-full" />
+            <img src={preview} alt={`Page ${current + 1} with the chosen look`} className="max-w-full" style={{ maxHeight: Math.round(boxHeight() * 0.62) }} />
           </div>
         )}
         <div className="space-y-4">
