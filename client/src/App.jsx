@@ -56,7 +56,7 @@ import NotesPage from "./pages/notes/NotesPage";
 import CampaignTokenManagementStaff from "./pages/staff/CampaignTokenManagementStaff";
 import ServiceWorkspace from './components/ServiceWorkspace';
 import StaffPerformance from './pages/staff/StaffPerformance';
-import StaffAttendance from "./pages/staff/StaffAttendance";
+import StaffAttendance from "./pages/staff/StaffAttendancePage";
 import StaffHome from "./pages/staff/StaffHome";
 import StaffMore from "./pages/staff/StaffMore";
 import StaffQuickEntry from "./pages/staff/StaffQuickEntry";

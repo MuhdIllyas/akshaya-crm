@@ -60,6 +60,7 @@ const PHONE_TITLES = [
   [/\/expense_entry/, "Expenses"],
   [/\/my-profile/, "My profile"],
   [/\/staff\/scans/, "Scans"],
+  [/\/staff\/attendance/, "Attendance and salary"],
   [/\/expiry-review/, "Expiry review"],
   [/\/supervisor\/mywork/, "My work"],
 ];
