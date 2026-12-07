@@ -81,7 +81,7 @@ const StaffMobileHome = () => {
   const summary = data?.performance?.summary;
 
   return (
-    <div className="-m-3 min-h-full rounded-2xl bg-navy-50 p-4 pb-6">
+    <div className="-m-3 min-h-full bg-navy-50 md:rounded-2xl p-4 pb-6">
       <header className="mb-4">
         <p className="text-sm text-slate-600">{greeting()}</p>
         <h1 className="text-2xl font-semibold text-slate-900">{name}</h1>

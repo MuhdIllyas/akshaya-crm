@@ -373,7 +373,7 @@ const StaffScan = () => {
     setPages([]); setCurrent(0); setSent([]); setCustomer(""); setError(""); setTooBig(null); setStep("pages");
   };
 
-  const shell = "-m-3 min-h-full rounded-2xl bg-navy-50 p-4 pb-6 sm:-m-5 md:m-0 md:max-w-xl";
+  const shell = "-m-3 min-h-full bg-navy-50 md:rounded-2xl p-4 pb-6 sm:-m-5 md:m-0 md:max-w-xl";
   const header = (title, back) => (
     <div className="mb-3 flex items-center gap-2">
       {back

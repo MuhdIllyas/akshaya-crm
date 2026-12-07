@@ -171,7 +171,7 @@ const CloseDay = () => {
   const top = useRef(null);
   useEffect(() => { top.current?.scrollIntoView({ block: "start" }); }, [step]);
 
-  const shell = "-m-3 min-h-full rounded-2xl bg-navy-50 p-4 pb-6 sm:-m-5 md:m-0 md:max-w-xl";
+  const shell = "-m-3 min-h-full bg-navy-50 p-4 pb-6 md:m-0 md:rounded-2xl md:max-w-xl";
   const header = (
     <div ref={top} className="scroll-mt-4 mb-3 flex items-center gap-2">
       {step > 1 && step < 4

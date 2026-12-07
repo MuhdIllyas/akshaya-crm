@@ -68,7 +68,7 @@ const AdminMobileHome = () => {
     && !(stats.pendingLeaves > 0) && !(stats.salaryPending > 0) && !(stats.pendingPayments > 0);
 
   return (
-    <div className="-m-3 min-h-full rounded-2xl bg-navy-50 p-4 pb-6">
+    <div className="-m-3 min-h-full bg-navy-50 md:rounded-2xl p-4 pb-6">
       <PhoneHeader name={name} role="Admin" icon={FiShield} loading={loading} onRefresh={load} />
       {failed && <LoadError text="Couldn't load the centre's numbers." onRetry={load} />}
 

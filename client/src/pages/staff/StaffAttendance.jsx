@@ -1261,11 +1261,11 @@ const StaffAttendance = () => {
 
   return (
     <ErrorBoundary>
-      <div className="min-h-screen bg-gradient-to-br from-gray-50 to-indigo-50 p-4 sm:p-6">
+      <div className="min-h-screen bg-gradient-to-br from-gray-50 to-indigo-50 p-4 max-md:-m-3 max-md:min-h-full max-md:bg-navy-50 max-md:bg-none sm:p-6">
         <div className="w-full">
-          {/* Header */}
+          {/* Header (on a phone the app bar already gives the page's name) */}
           <div className="mb-6 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-            <div>
+            <div className="max-md:hidden">
               <h1 className="text-2xl font-bold text-slate-900 md:text-3xl">Attendance & Salary</h1>
               <p className="mt-1 text-sm text-slate-500">Your attendance, leave applications and payslips</p>
             </div>

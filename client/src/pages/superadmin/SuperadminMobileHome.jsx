@@ -71,7 +71,7 @@ const SuperadminMobileHome = () => {
   const closedToday = (closings?.todayRows || []).filter((r) => r.status === "closed").length;
 
   return (
-    <div className="-m-3 min-h-full rounded-2xl bg-navy-50 p-4 pb-6">
+    <div className="-m-3 min-h-full bg-navy-50 md:rounded-2xl p-4 pb-6">
       <PhoneHeader name={name} role="Superadmin · all centres" icon={FiGlobe} loading={loading} onRefresh={load} />
       {failed && <LoadError text="Couldn't load the centres' numbers." onRetry={load} />}
 

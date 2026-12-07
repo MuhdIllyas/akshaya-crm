@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { socket } from '@/services/socket';
-import { FiHome, FiList, FiMessageSquare, FiGrid, FiBookOpen, FiMapPin } from 'react-icons/fi';
+import { FiHome, FiList, FiMessageSquare, FiGrid, FiBookOpen, FiMapPin, FiArrowLeft, FiBell } from 'react-icons/fi';
 import { useNotifications } from '../context/NotificationContext';
 import ThemeToggle from '../components/ThemeToggle';
 import QuickServiceModal from '@/components/QuickServiceModal';
@@ -49,6 +49,20 @@ const SUPERADMIN_TABS = [
   { to: "/dashboard/superadmin/more", label: "More", icon: FiGrid, match: (p) => p.startsWith("/dashboard/superadmin/more") },
 ];
 const PHONE_TABS = { staff: STAFF_TABS, supervisor: SUPERVISOR_TABS, admin: ADMIN_TABS, superadmin: SUPERADMIN_TABS };
+
+// Phone app bar. Pages that draw their own header (a back arrow and a title) get no bar.
+const PHONE_OWN_HEADER = /\/(new-entry|close-day|scan)\/?$|\/flagged\//;
+// Titles for pages that are not in the side menu
+const PHONE_TITLES = [
+  [/\/service_entry|\/token\/[^/]+\/service|\/online-service\//, "Service entry"],
+  [/\/all-entries/, "Entries"],
+  [/\/pending_payments/, "Pending payments"],
+  [/\/expense_entry/, "Expenses"],
+  [/\/my-profile/, "My profile"],
+  [/\/staff\/scans/, "Scans"],
+  [/\/expiry-review/, "Expiry review"],
+  [/\/supervisor\/mywork/, "My work"],
+];
 
 const DashboardLayout = () => {
   const role = localStorage.getItem("role");
@@ -524,6 +538,31 @@ const DashboardLayout = () => {
     jumpRef.current?.blur();
   };
   const quickTokenItem = userNavigation.find((item) => item.label === "Token Generator");
+
+  // ---- Phone frame (the "app" look): a slim bar instead of the website's top bar ----
+  const phonePath = location.pathname.replace(/\/+$/, "");
+  const phoneIsTabRoot = !!phoneTabs && (phoneTabs.some((t) => t.to === phonePath) || /\/more$/.test(phonePath));
+  const phoneOwnHeader = PHONE_OWN_HEADER.test(phonePath);
+  const phoneTitle = (() => {
+    const extra = PHONE_TITLES.find(([re]) => re.test(phonePath));
+    if (extra) return extra[1];
+    // the menu item whose path is the longest start of this page's path
+    const hit = userNavigation
+      .filter((item) => phonePath === item.path || phonePath.startsWith(`${item.path}/`))
+      .sort((a, b) => b.path.length - a.path.length)[0];
+    return hit ? hit.label : "Sahayi";
+  })();
+  const phoneBack = () => {
+    // history.state.idx is 0 on the first page of this visit: nothing to go back to
+    if (window.history.state?.idx > 0) navigate(-1);
+    else navigate(phoneTabs?.[0]?.to || "/dashboard");
+  };
+  // The More page's "All pages" row opens the full menu
+  useEffect(() => {
+    const open = () => setIsMobileOpen(true);
+    window.addEventListener("sahayi:open-menu", open);
+    return () => window.removeEventListener("sahayi:open-menu", open);
+  }, []);
   // Notification / event strip in the top bar (desktop only; not for customers or supervisors)
   // supervisors too: they serve customers like staff, even while on the Accounts pages
   const showTicker = ["staff", "supervisor", "admin", "superadmin"].includes(role) && !!notificationsItem;
@@ -588,7 +627,7 @@ const DashboardLayout = () => {
   useEffect(() => () => { if (baseTitleRef.current !== null) document.title = baseTitleRef.current; }, []);
 
   return (
-    <div className="flex min-h-[100dvh] bg-slate-50">
+    <div className={`flex min-h-[100dvh] ${showStaffTabs ? "bg-navy-50" : "bg-slate-50"}`}>
       {/* Phone: dimmed backdrop behind the open drawer */}
       {isMobileOpen && (
         <div
@@ -889,6 +928,42 @@ const DashboardLayout = () => {
         }`}
       >
         {/* Top bar: menu button on phones, jump-to-page search, quick actions, notifications, profile */}
+        {showStaffTabs && !phoneOwnHeader && (
+          <header className="sticky top-0 z-30 flex min-h-[56px] items-center gap-1 bg-navy-50 px-2 pt-[env(safe-area-inset-top)]">
+            {phoneIsTabRoot ? (
+              <p className="flex-1 truncate pl-2 text-lg font-bold text-navy-900">Akshaya Sahayi</p>
+            ) : (
+              <>
+                <button type="button" onClick={phoneBack} aria-label="Back"
+                  className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-900 hover:bg-navy-100">
+                  <FiArrowLeft className="h-5 w-5" aria-hidden="true" />
+                </button>
+                <h1 className="min-w-0 flex-1 truncate text-lg font-semibold text-slate-900">{phoneTitle}</h1>
+              </>
+            )}
+            {role === "supervisor" && myQueue && myQueueWaiting > 0 && (
+              <Link to="/dashboard/supervisor/mywork"
+                aria-label={`My queue: ${myQueue.tokens_waiting} tokens and ${myQueue.online_waiting} online bookings waiting`}
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-amber-100 px-3 text-sm font-semibold text-amber-900">
+                <span className="h-2 w-2 rounded-full bg-amber-600" aria-hidden="true" />{myQueueWaiting} waiting
+              </Link>
+            )}
+            {notificationsItem && (
+              <Link to={notificationsItem.path} aria-label={notificationsCount > 0 ? `Notifications, ${notificationsCount} unread` : "Notifications"}
+                className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-900 hover:bg-navy-100">
+                <FiBell className="h-5 w-5" aria-hidden="true" />
+                {notificationsCount > 0 && (
+                  <span className="absolute right-1 top-1 min-w-[18px] rounded-full bg-red-600 px-1 text-center text-[11px] font-bold leading-[18px] text-white" aria-hidden="true">
+                    {notificationsCount > 99 ? "99+" : notificationsCount}
+                  </span>
+                )}
+              </Link>
+            )}
+          </header>
+        )}
+        {/* The website's top bar: computers, and anyone without the phone frame.
+            Not on the phone frame: it carries the OTP and UPI strips, which stay off personal phones. */}
+        {!showStaffTabs && (
         <div className="sticky top-0 z-30 bg-slate-50 px-2 pb-2 pt-2 sm:px-4 sm:pt-4 md:px-6">
         <header className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3 py-2 shadow-sm sm:px-4">
           <button
@@ -1018,14 +1093,21 @@ const DashboardLayout = () => {
           </div>
         </header>
         </div>
+        )}
 
-        {/* Hidden scrollbar */}
-        <main className={`flex-1 min-w-0 overflow-auto main-content-scrollbar ${showStaffTabs ? "pb-20" : ""}`}>
+        {/* Hidden scrollbar. On the phone frame pages go edge to edge: no card around them. */}
+        <main className={`flex-1 min-w-0 overflow-auto main-content-scrollbar ${showStaffTabs ? "bg-white pb-20" : ""}`}>
+          {showStaffTabs ? (
+            <div className="min-h-full p-3">
+              <Outlet />
+            </div>
+          ) : (
           <div className="px-2 pb-2 sm:px-4 sm:pb-4 md:px-6 md:pb-6">
             <div className="bg-white rounded-2xl shadow-sm p-3 sm:p-5 md:p-6 min-h-full border border-slate-200">
               <Outlet />
             </div>
           </div>
+          )}
         </main>
       </div>
 

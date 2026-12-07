@@ -149,7 +149,7 @@ const SupervisorMobileHome = () => {
     && (!d.yLoaded || yStatus === "closed");
 
   return (
-    <div className="-m-3 min-h-full rounded-2xl bg-navy-50 p-4 pb-6">
+    <div className="-m-3 min-h-full bg-navy-50 md:rounded-2xl p-4 pb-6">
       <header className="mb-4 flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <p className="text-sm text-slate-600">{greeting()}</p>

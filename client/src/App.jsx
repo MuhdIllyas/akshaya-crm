@@ -72,6 +72,7 @@ import PendingPayments from './pages/staff/PendingPayments';
 import TrackService from "./pages/staff/TrackServicePage";
 import MyProfile from "./pages/staff/MyProfile";
 import AllEntries from './pages/AllEntries';
+import StaffEntries from './pages/staff/StaffEntries';
 import CustomerProfileSystem from './pages/CustomerProfileSystem';
 import CampaignManagement from "./pages/campaign/CampaignManagement";
 import axios from "axios";
@@ -632,7 +633,7 @@ const App = () => {
             />
             <Route
               path="staff/all-entries"
-              element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><AllEntries /></ProtectedRoute>}
+              element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><StaffEntries /></ProtectedRoute>}
             />
             <Route
               path="staff/expense_entry"

@@ -136,7 +136,7 @@ const StaffQuickEntry = () => {
     }
   };
 
-  const shell = "-m-3 min-h-full rounded-2xl bg-navy-50 p-4 pb-6 sm:-m-5 md:m-0 md:max-w-xl";
+  const shell = "-m-3 min-h-full bg-navy-50 md:rounded-2xl p-4 pb-6 sm:-m-5 md:m-0 md:max-w-xl";
   const header = (
     <div className="mb-3 flex items-center gap-2">
       <Link to={homePath()} aria-label="Back" className="grid h-11 w-11 place-items-center rounded-full text-slate-800 hover:bg-navy-100">

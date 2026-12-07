@@ -51,7 +51,7 @@ const StaffMore = () => {
   const badges = { notifications };
 
   return (
-    <div className="-m-3 min-h-full rounded-2xl bg-navy-50 p-4 pb-6 sm:-m-5 md:m-0 md:max-w-2xl">
+    <div className="-m-3 min-h-full bg-navy-50 md:rounded-2xl p-4 pb-6 sm:-m-5 md:m-0 md:max-w-2xl">
       <header className="mb-4 flex items-center gap-3">
         <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-navy-700 text-base font-bold text-white" aria-hidden="true">
           {initials(name)}
@@ -104,8 +104,13 @@ const StaffMore = () => {
         })}
       </nav>
 
+      <button type="button" onClick={() => window.dispatchEvent(new Event("sahayi:open-menu"))}
+        className="mt-4 flex min-h-[52px] w-full items-center justify-center rounded-full border border-slate-300 bg-white text-sm font-semibold text-navy-700">
+        Full menu, colour theme and sign out
+      </button>
+
       <p className="mt-5 px-1 text-sm text-slate-600">
-        Colours follow the theme you chose in Sahayi. Change it from the side menu.
+        Colours follow the theme you chose in Sahayi.
       </p>
     </div>
   );
