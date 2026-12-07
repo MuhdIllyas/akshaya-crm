@@ -26,7 +26,7 @@ const Chip = ({ name, value, checked, onChange, children }) => (
   </label>
 );
 
-const EntryCard = ({ entry, service }) => {
+const EntryCard = ({ entry, service, day }) => {
   const [open, setOpen] = useState(false);
   const due = Number(entry.pendingAmount) || 0;
   const panelId = `entry-${entry.id}`;
@@ -75,9 +75,9 @@ const EntryCard = ({ entry, service }) => {
               </ul>
             </>
           )}
-          <Link to={`/dashboard/staff/entry/${entry.id}`} state={{ entry, serviceLabel: service }}
+          <Link to={`/dashboard/staff/entry/${entry.id}`} state={{ entry, serviceLabel: service, day }}
             className="mt-3 flex min-h-[48px] items-center justify-center gap-2 rounded-full bg-navy-700 text-sm font-semibold text-white">
-            <FiEdit2 className="h-4 w-4" aria-hidden="true" /> Open and edit
+            <FiEdit2 className="h-4 w-4" aria-hidden="true" /> Open, edit and correct money
           </Link>
         </div>
       )}
@@ -203,7 +203,7 @@ const StaffMobileEntries = () => {
         {!entries ? "" : shown.length === entries.length ? plural(shown.length, "entry", "entries") : `${shown.length} of ${plural(entries.length, "entry", "entries")}`}
       </p>
       <ul className="mt-2 space-y-2">
-        {shown.map((e) => <EntryCard key={e.id} entry={e} service={serviceOf(e)} />)}
+        {shown.map((e) => <EntryCard key={e.id} entry={e} service={serviceOf(e)} day={day} />)}
       </ul>
       {entries && !failed && shown.length === 0 && (
         <p className="mt-2 rounded-2xl bg-white px-4 py-6 text-center text-[15px] text-slate-700 shadow-sm">
