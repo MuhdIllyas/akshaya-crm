@@ -35,7 +35,7 @@ const StaffQuickEntry = () => {
     Promise.all([getCategories(), getWallets()])
       .then(([c, w]) => {
         setCategories(c.data || []);
-        // Same wallets the desk form offers: this centre's cash, and online ones that are switched on
+        // Same wallets the desk form offers: this centre's cash, and bank / digital / card wallets marked online (how they behave, not on or off)
         setWallets((w.data || []).filter((x) => x.centre_id === centreId && (
           x.wallet_type === "cash" || (["digital", "bank", "card"].includes(x.wallet_type) && x.status === "online")
         )));

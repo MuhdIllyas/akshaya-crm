@@ -68,7 +68,7 @@ const StaffMobileEntry = () => {
     return () => { alive = false; };
   }, [handed, reload]);
 
-  // Same wallets the desk form offers: this centre's cash, and online ones that are switched on
+  // Same wallets the desk form offers: this centre's cash, and bank / digital / card wallets marked online (how they behave, not on or off)
   useEffect(() => {
     let alive = true;
     const centreId = parseInt(localStorage.getItem("centre_id"), 10);

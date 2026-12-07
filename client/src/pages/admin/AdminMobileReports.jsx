@@ -191,11 +191,14 @@ export const WalletsPhone = () => {
   }, []);
   useEffect(() => { load(); }, [load]);
 
-  // the server marks a wallet in use "online"; anything else (offline, inactive) is listed apart
-  const inUse = (w) => ["online", "active"].includes(String(w.status || "online").toLowerCase());
-  const active = (rows || []).filter(inUse);
-  const others = (rows || []).filter((w) => !active.includes(w));
-  const total = active.reduce((s, w) => s + n(w.balance), 0);
+  // A wallet's status says how it behaves, not whether it is used: "online" is bank-like
+  // (SBI, Federal), "offline" is held at the centre (cash, lamination). Every wallet is in use.
+  const all = rows || [];
+  const isOffline = (w) => String(w.status || "").toLowerCase() === "offline";
+  const online = all.filter((w) => !isOffline(w));
+  const offline = all.filter(isOffline);
+  const sum = (list) => list.reduce((s, w) => s + n(w.balance), 0);
+  const total = sum(all);
   const line = (w) => (
     <li key={w.id} className="flex min-h-[60px] items-center gap-3 rounded-2xl bg-white px-4 py-3 shadow-sm">
       <FiCreditCard className="h-5 w-5 shrink-0 text-navy-700" aria-hidden="true" />
@@ -203,7 +206,7 @@ export const WalletsPhone = () => {
         <p className="truncate text-base font-semibold text-slate-900">{w.name}</p>
         <p className="text-sm text-slate-700">
           {WALLET_KIND[String(w.wallet_type || "").toLowerCase()] || w.wallet_type || "Wallet"}
-          {w.is_shared ? " · shared" : ""}{inUse(w) ? "" : ` · ${w.status}`}
+          {w.is_shared ? " · shared" : ""}
         </p>
       </div>
       <p className={`shrink-0 text-base font-bold ${n(w.balance) < 0 ? "text-red-800" : "text-slate-900"}`}>{rupees(w.balance)}</p>
@@ -217,17 +220,21 @@ export const WalletsPhone = () => {
       {rows === null ? <p className="px-1 text-sm text-slate-700">Loading…</p> : (
         <>
           <div className="rounded-3xl bg-navy-100 p-4 text-navy-950">
-            <p className="text-sm">In all active wallets</p>
+            <p className="text-sm">In all wallets</p>
             <p className="text-3xl font-bold">{rupees(total)}</p>
-            <p className="mt-1 text-sm">{plural(active.length, "wallet")}</p>
+            <p className="mt-1 text-sm">{plural(all.length, "wallet")}</p>
           </div>
-          <SectionTitle>Wallets</SectionTitle>
-          {active.length === 0 && <p className="rounded-2xl bg-white/70 p-4 text-sm text-slate-700">No active wallets.</p>}
-          <ul className="space-y-2">{active.map(line)}</ul>
-          {others.length > 0 && (
+          {all.length === 0 && <p className="mt-3 rounded-2xl bg-white/70 p-4 text-sm text-slate-700">No wallets yet.</p>}
+          {online.length > 0 && (
             <>
-              <SectionTitle>Not in use</SectionTitle>
-              <ul className="space-y-2">{others.map(line)}</ul>
+              <SectionTitle>Online wallets · {rupees(sum(online))}</SectionTitle>
+              <ul className="space-y-2">{online.map(line)}</ul>
+            </>
+          )}
+          {offline.length > 0 && (
+            <>
+              <SectionTitle>Offline wallets · {rupees(sum(offline))}</SectionTitle>
+              <ul className="space-y-2">{offline.map(line)}</ul>
             </>
           )}
         </>
