@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { FiChevronLeft, FiChevronRight, FiRefreshCw, FiSearch } from "react-icons/fi";
 import { EntryPanel, DeleteEntryDialog, EditedTag } from "./EntryDialogs";
 import EntryFlagBox, { FlagTag } from "./EntryFlagBox";
@@ -147,7 +147,7 @@ const SupervisorEntries = () => {
   const staffName = (s) => (Number(s.staffId) === me ? `${s.staffName} (you)` : s.staffName);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 max-md:-m-3 max-md:min-h-full max-md:bg-navy-50 max-md:p-3 max-md:pb-6">
       {/* ===== Day ===== */}
       <section aria-label="Day" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -353,6 +353,13 @@ const SupervisorEntries = () => {
 
       {data && !data.chargeCheck && (
         <p className="text-sm text-slate-500">The charge check is off: this centre has no service charges set up to compare with.</p>
+      )}
+
+      {/* Admins reach this page on a phone in place of Service Logs */}
+      {localStorage.getItem("role") === "admin" && (
+        <Link to="/dashboard/admin/servicelogs?full=1" className="flex min-h-[48px] items-center justify-center rounded-full border border-slate-300 bg-white text-sm font-semibold text-navy-700 md:hidden">
+          Full service logs (other dates, export)
+        </Link>
       )}
 
       {deleting && (

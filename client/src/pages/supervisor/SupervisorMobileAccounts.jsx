@@ -6,17 +6,29 @@ import { inr2 } from "@/utils/closeDay";
 import { todayIST, addDays } from "@/utils/dates";
 import { LoadError, SectionTitle, Row, ClosingLine } from "@/components/phone/PhoneParts";
 
-/* The supervisor's Accounts on a phone: where the centre's money stands right now.
-   Shown instead of the computer's Accounts page below 768 px (see SupervisorAccounts.jsx).
+/* Accounts on a phone, for the supervisor and the admin: where the centre's money stands
+   right now. Shown below 768 px instead of the supervisor's Accounts page
+   (SupervisorAccounts.jsx) and the admin's Reports → Accounting (AdminReportsPage.jsx).
    It only reads: the day's money in and out, the closing, every wallet's balance and
    who still owes. Closing the day has its own phone screen; collecting a payment, the
    ledger, reconciliation and bank statements stay on the full page (the link at the bottom). */
 
-const FULL = "/dashboard/supervisor/accounts?full=1";
+// Where each role's own pages are
+const PATHS = {
+  supervisor: {
+    full: "/dashboard/supervisor/accounts?full=1", pending: "/dashboard/supervisor/accounts?full=1",
+    closeDay: "/dashboard/supervisor/close-day", expenses: "/dashboard/supervisor/expenses",
+  },
+  admin: {
+    full: "/dashboard/admin/reports?tab=accounting&full=1", pending: "/dashboard/admin/reports?tab=pendingPayments&full=1",
+    closeDay: "/dashboard/admin/close-day", expenses: "/dashboard/admin/expensemanagement",
+  },
+};
 const WALLET_ORDER = ["cash", "bank", "digital"];
 const WALLET_WORD = { cash: "Cash", bank: "Bank", digital: "Digital" };
 
 const SupervisorMobileAccounts = () => {
+  const paths = PATHS[localStorage.getItem("role")] || PATHS.supervisor;
   const [d, setD] = useState(null);
   const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -146,7 +158,7 @@ const SupervisorMobileAccounts = () => {
               : <p className="py-2.5 text-sm text-slate-600">Couldn't check yesterday's closing.</p>}
           </div>
         )}
-        <Link to="/dashboard/supervisor/close-day"
+        <Link to={paths.closeDay}
           className={`my-3 flex min-h-[52px] items-center justify-center gap-2 rounded-full text-base font-semibold ${todayOpen || !tView ? "bg-navy-700 text-white" : "border border-slate-300 text-navy-700"}`}>
           <FiCheckSquare className="h-5 w-5" aria-hidden="true" /> {todayOpen || !tView ? "Count cash and close the day" : "Open the close-day screen"}
         </Link>
@@ -158,12 +170,12 @@ const SupervisorMobileAccounts = () => {
           <SectionTitle>Waiting on you</SectionTitle>
           <div className="space-y-2">
             {toApprove.length > 0 && (
-              <Row to="/dashboard/supervisor/expenses" icon={FiFileText}
+              <Row to={paths.expenses} icon={FiFileText}
                 title={`${plural(toApprove.length, "expense")} to approve`}
                 sub={rupees(toApprove.reduce((s, e) => s + n(e.amount), 0))} />
             )}
             {pending.length > 0 && (
-              <Row to={FULL} icon={FiClock}
+              <Row to={paths.pending} icon={FiClock}
                 title={`${plural(pending.length, "payment")} still to collect`} sub={`${inr2(pendingDue)} in all`} />
             )}
           </div>
@@ -217,14 +229,14 @@ const SupervisorMobileAccounts = () => {
                 </li>
               ))}
             </ul>
-            <Link to={FULL} state={{ tab: "pending" }} className="flex min-h-[48px] items-center justify-between border-t border-slate-200 text-sm font-semibold text-navy-700">
+            <Link to={paths.pending} state={{ tab: "pending" }} className="flex min-h-[48px] items-center justify-between border-t border-slate-200 text-sm font-semibold text-navy-700">
               See all and collect a payment <FiChevronRight className="h-5 w-5" aria-hidden="true" />
             </Link>
           </section>
         </>
       )}
 
-      <Link to={FULL} className="mt-5 flex min-h-[48px] items-center justify-center gap-2 rounded-full border border-slate-300 px-4 text-center text-sm font-semibold text-navy-700">
+      <Link to={paths.full} className="mt-5 flex min-h-[48px] items-center justify-center gap-2 rounded-full border border-slate-300 px-4 text-center text-sm font-semibold text-navy-700">
         <FiMonitor className="h-4 w-4 shrink-0" aria-hidden="true" /> Full accounts (ledger, reconciliation, bank statements)
       </Link>
     </div>

@@ -1,15 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { FiSearch, FiPlus, FiChevronDown, FiRefreshCw, FiMonitor, FiX } from "react-icons/fi";
-import { getServiceEntries } from "@/services/serviceService";
+import { FiSearch, FiPlus, FiChevronDown, FiRefreshCw, FiMonitor, FiX, FiEdit2 } from "react-icons/fi";
+import { getServiceEntries, getCategories } from "@/services/serviceService";
 import CustomerPhone from "@/components/contact/CustomerPhone";
 import { todayIST, addDays } from "@/utils/dates";
 import { plural, shortDate } from "@/utils/phoneDash";
 
 /* Entries on a phone: one day at a time, as a list of cards. Shown instead of the
    computer's Entries page below 768 px (see StaffEntries.jsx). It reads the same list
-   (GET /entries) and changes nothing; editing an entry stays on the full page, which
-   the link at the bottom opens. */
+   (GET /entries); a card opens to the details and a button to the entry's own screen
+   (StaffMobileEntry), where it can be corrected. */
 
 const money = (v) => `₹${(Math.round((Number(v) || 0) * 100) / 100).toLocaleString("en-IN")}`;
 const timeOf = (v) => (v ? new Date(v).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" }) : "");
@@ -26,10 +26,9 @@ const Chip = ({ name, value, checked, onChange, children }) => (
   </label>
 );
 
-const EntryCard = ({ entry }) => {
+const EntryCard = ({ entry, service }) => {
   const [open, setOpen] = useState(false);
   const due = Number(entry.pendingAmount) || 0;
-  const service = [entry.category, entry.subcategory].filter(Boolean).join(" · ") || "Service";
   const panelId = `entry-${entry.id}`;
   return (
     <li className="rounded-2xl bg-white shadow-sm">
@@ -76,6 +75,10 @@ const EntryCard = ({ entry }) => {
               </ul>
             </>
           )}
+          <Link to={`/dashboard/staff/entry/${entry.id}`} state={{ entry, serviceLabel: service }}
+            className="mt-3 flex min-h-[48px] items-center justify-center gap-2 rounded-full bg-navy-700 text-sm font-semibold text-white">
+            <FiEdit2 className="h-4 w-4" aria-hidden="true" /> Open and edit
+          </Link>
         </div>
       )}
     </li>
@@ -92,6 +95,21 @@ const StaffMobileEntries = () => {
   const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const request = useRef(0);
+  const [serviceNames, setServiceNames] = useState({}); // service id -> name
+
+  // entries carry the service as an id; the names come from the service list
+  useEffect(() => {
+    let alive = true;
+    getCategories()
+      .then((res) => { if (alive) setServiceNames(Object.fromEntries((res.data || []).map((c) => [c.id, c.name]))); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
+  const serviceOf = useCallback((e) => {
+    const name = serviceNames[e.category];
+    const sub = e.subcategoryName;
+    return [name, sub && sub !== name ? sub : null].filter(Boolean).join(" · ") || "Service";
+  }, [serviceNames]);
 
   const load = useCallback(async () => {
     const mine = ++request.current;
@@ -115,9 +133,9 @@ const StaffMobileEntries = () => {
     const q = query.trim().toLowerCase();
     return (entries || [])
       .filter((e) => (status === "due" ? isDue(e) : status === "done" ? !isDue(e) : true))
-      .filter((e) => !q || [e.customerName, e.phone, e.category, e.subcategory, e.tokenId, e.id].some((v) => String(v ?? "").toLowerCase().includes(q)))
+      .filter((e) => !q || [e.customerName, e.phone, serviceOf(e), e.tokenId, e.id].some((v) => String(v ?? "").toLowerCase().includes(q)))
       .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-  }, [entries, status, query]);
+  }, [entries, status, query, serviceOf]);
 
   const total = (entries || []).reduce((s, e) => s + (Number(e.totalCharge) || 0), 0);
   const dueTotal = (entries || []).reduce((s, e) => s + (Number(e.pendingAmount) || 0), 0);
@@ -185,7 +203,7 @@ const StaffMobileEntries = () => {
         {!entries ? "" : shown.length === entries.length ? plural(shown.length, "entry", "entries") : `${shown.length} of ${plural(entries.length, "entry", "entries")}`}
       </p>
       <ul className="mt-2 space-y-2">
-        {shown.map((e) => <EntryCard key={e.id} entry={e} />)}
+        {shown.map((e) => <EntryCard key={e.id} entry={e} service={serviceOf(e)} />)}
       </ul>
       {entries && !failed && shown.length === 0 && (
         <p className="mt-2 rounded-2xl bg-white px-4 py-6 text-center text-[15px] text-slate-700 shadow-sm">
@@ -194,7 +212,7 @@ const StaffMobileEntries = () => {
       )}
 
       <Link to="/dashboard/staff/all-entries?full=1" className="mt-5 flex min-h-[48px] items-center justify-center gap-2 rounded-full border border-slate-300 text-sm font-semibold text-navy-700">
-        <FiMonitor className="h-4 w-4" aria-hidden="true" /> Full entries page (edit, export)
+        <FiMonitor className="h-4 w-4" aria-hidden="true" /> Full entries page (older entries, export)
       </Link>
 
       {/* New entry: above the bottom bar */}

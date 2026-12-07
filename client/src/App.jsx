@@ -39,6 +39,7 @@ import AdminTokenManagement from "./pages/admin/AdminTokenManagement";
 import AdminAttendance from './pages/admin/AdminAttendance';
 import AdminExpenseManagement from "./pages/admin/AdminExpenseManagement";
 import AdminReports from './pages/reports/AdminReports';
+import { AdminEntriesPage, AdminReportsPage } from './pages/admin/AdminPhonePages';
 import CentreManagement from "./pages/superadmin/CentreManagement";
 import SuperadminStaffManagement from './pages/superadmin/SuperadminStaffManagement';
 import WalletManagementSuperAdmin from './pages/superadmin/WalletManagementSuperAdmin';
@@ -60,6 +61,7 @@ import StaffHome from "./pages/staff/StaffHome";
 import StaffMore from "./pages/staff/StaffMore";
 import StaffQuickEntry from "./pages/staff/StaffQuickEntry";
 import StaffFlaggedEntry from "./pages/staff/StaffFlaggedEntry";
+import StaffMobileEntry from "./pages/staff/StaffMobileEntry";
 import StaffScan from "./pages/staff/StaffScan";
 import StaffScans from "./pages/staff/StaffScans";
 import ServiceEntry from "./pages/staff/ServiceEntry";
@@ -377,6 +379,7 @@ const App = () => {
             <Route path="staff/more" element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><StaffMore /></ProtectedRoute>} />
             {/* Phone entry form, and an entry the supervisor sent back */}
             <Route path="staff/new-entry" element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><StaffQuickEntry /></ProtectedRoute>} />
+            <Route path="staff/entry/:id" element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><StaffMobileEntry /></ProtectedRoute>} />
             <Route path="staff/flagged/:flagId" element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><StaffFlaggedEntry /></ProtectedRoute>} />
             {/* Supervisor home: centre accounts first, then their own work */}
             <Route path="supervisor" element={<ProtectedRoute allowedRoles={["supervisor"]}><SupervisorHome /></ProtectedRoute>} />
@@ -439,7 +442,7 @@ const App = () => {
             />
             <Route
               path="admin/servicelogs"
-              element={<ProtectedRoute allowedRoles={["admin", "superadmin"]}><ServiceLogs /></ProtectedRoute>}
+              element={<ProtectedRoute allowedRoles={["admin", "superadmin"]}><AdminEntriesPage /></ProtectedRoute>}
             />
             <Route
               path="admin/messenger"
@@ -491,7 +494,7 @@ const App = () => {
             />
             <Route
               path="admin/reports"
-              element={<ProtectedRoute allowedRoles={["admin", "superadmin"]}><AdminReports /></ProtectedRoute>}
+              element={<ProtectedRoute allowedRoles={["admin", "superadmin"]}><AdminReportsPage /></ProtectedRoute>}
             />
             <Route
               path="admin/analytics"

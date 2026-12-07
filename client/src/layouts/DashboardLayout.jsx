@@ -51,7 +51,7 @@ const SUPERADMIN_TABS = [
 const PHONE_TABS = { staff: STAFF_TABS, supervisor: SUPERVISOR_TABS, admin: ADMIN_TABS, superadmin: SUPERADMIN_TABS };
 
 // Phone app bar. Pages that draw their own header (a back arrow and a title) get no bar.
-const PHONE_OWN_HEADER = /\/(new-entry|close-day|scan|messenger)\/?$|\/flagged\//;
+const PHONE_OWN_HEADER = /\/(new-entry|close-day|scan|messenger)\/?$|\/flagged\/|\/staff\/entry\//;
 // Titles for pages that are not in the side menu
 const PHONE_TITLES = [
   [/\/service_entry|\/token\/[^/]+\/service|\/online-service\//, "Service entry"],
