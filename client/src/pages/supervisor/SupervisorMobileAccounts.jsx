@@ -16,7 +16,7 @@ import { LoadError, SectionTitle, Row, ClosingLine } from "@/components/phone/Ph
 // Where each role's own pages are
 const PATHS = {
   supervisor: {
-    full: "/dashboard/supervisor/accounts?full=1", pending: "/dashboard/supervisor/accounts?full=1",
+    full: "/dashboard/supervisor/accounts?full=1", pending: "/dashboard/staff/pending_payments?scope=centre",
     closeDay: "/dashboard/supervisor/close-day", expenses: "/dashboard/supervisor/expenses",
   },
   admin: {

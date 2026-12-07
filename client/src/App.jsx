@@ -72,7 +72,7 @@ import LiveScreens from "./pages/screens/LiveScreens";
 import ServiceRequirementsPrint from './pages/staff/ServiceRequirementsPrint';
 import ExpenseEntry from "./pages/staff/ExpenseEntry";
 import StaffTeamDashboard from "./pages/staff/StaffTeamDashboard";
-import PendingPayments from './pages/staff/PendingPayments';
+import PendingPayments from "./pages/staff/PendingPaymentsPage";
 import TrackService from "./pages/staff/TrackServicePage";
 import MyProfile from "./pages/staff/MyProfile";
 import AllEntries from './pages/AllEntries';

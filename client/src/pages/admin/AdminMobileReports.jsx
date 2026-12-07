@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import {
   FiBook, FiUsers, FiCreditCard, FiList, FiClock, FiChevronLeft, FiChevronRight, FiSearch, FiStar, FiChevronDown,
 } from "react-icons/fi";
-import { getPendingPayments } from "@/services/serviceService";
+import PendingPaymentsList from "@/components/phone/PendingPaymentsList";
 import { LoadError, SectionTitle, Figure, Row } from "@/components/phone/PhoneParts";
 import { rupees, plural, shortDate } from "@/utils/phoneDash";
 import { todayIST, addDays, monthStartIST, yearStartIST } from "@/utils/dates";
@@ -336,85 +336,10 @@ export const TransactionsPhone = () => {
 
 /* ---------- pending payments ---------- */
 
-const listOf = (res) => (Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : Array.isArray(res?.payments) ? res.payments : []);
-const daysSince = (iso) => {
-  const then = new Date(iso).getTime();
-  return Number.isFinite(then) ? Math.max(0, Math.floor((Date.now() - then) / 86400000)) : null;
-};
-
-export const PendingPaymentsPhone = () => {
-  const [rows, setRows] = useState(null);
-  const [failed, setFailed] = useState(false);
-  const [typed, setTyped] = useState("");
-  const [order, setOrder] = useState("due");
-
-  const load = useCallback(() => {
-    setFailed(false);
-    getPendingPayments({})
-      .then((d) => setRows(listOf(d).map((r) => ({
-        id: String(r.service_entry_id || r.id),
-        name: r.customer_name || "No name",
-        phone: r.customer_phone || "",
-        service: [r.service_name, r.subcategory_name].filter(Boolean).join(" · ") || "Service",
-        staff: r.staff_name || "",
-        total: n(r.total_charges), paid: n(r.paid_amount), due: n(r.pending_amount),
-        days: daysSince(r.created_at),
-      })).filter((r) => r.due > 0)))
-      .catch(() => { setFailed(true); setRows([]); });
-  }, []);
-  useEffect(() => { load(); }, [load]);
-
-  const q = typed.trim().toLowerCase();
-  const shown = useMemo(() => {
-    const list = (rows || []).filter((r) => !q || `${r.name} ${r.phone} ${r.service} ${r.staff}`.toLowerCase().includes(q));
-    return [...list].sort((a, b) => (order === "old" ? (b.days ?? 0) - (a.days ?? 0) : b.due - a.due));
-  }, [rows, q, order]);
-  const totalDue = (rows || []).reduce((s, r) => s + r.due, 0);
-
-  return (
-    <div className={shell}>
-      <Head title="Pending payments" />
-      {failed && <LoadError text="Couldn't load the pending payments." onRetry={load} />}
-      {rows === null ? <p className="px-1 text-sm text-slate-700">Loading…</p> : (
-        <>
-          <div className="rounded-3xl bg-navy-100 p-4 text-navy-950">
-            <p className="text-sm">Still to collect</p>
-            <p className="text-3xl font-bold">{rupees(totalDue)}</p>
-            <p className="mt-1 text-sm">from {plural(rows.length, "customer entry", "customer entries")}</p>
-          </div>
-
-          <div className="relative mb-3 mt-4">
-            <FiSearch className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500" aria-hidden="true" />
-            <label htmlFor="pp-search" className="sr-only">Search pending payments</label>
-            <input id="pp-search" type="search" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Search customer, phone, service or staff" className={`${field} pl-10`} />
-          </div>
-          <Chips name="Order" value={order} onChange={setOrder} options={[["due", "Biggest first"], ["old", "Oldest first"]]} />
-
-          {shown.length === 0 ? (
-            <p className="rounded-2xl bg-white/70 p-4 text-sm text-slate-700">{q ? "Nothing matches that search." : "Nobody owes anything."}</p>
-          ) : (
-            <ul className="space-y-2">
-              {shown.map((r) => (
-                <li key={r.id} className="rounded-2xl bg-white p-4 shadow-sm">
-                  <div className="flex items-start gap-3">
-                    <div className="min-w-0 flex-1">
-                      <p className="break-words text-base font-semibold text-slate-900">{r.name}</p>
-                      <p className="break-words text-sm text-slate-700">{r.service}</p>
-                    </div>
-                    <p className="shrink-0 text-base font-bold text-red-800">{rupees(r.due)}</p>
-                  </div>
-                  <p className="mt-1 text-sm text-slate-700">
-                    {r.paid > 0 ? `${rupees(r.paid)} paid of ${rupees(r.total)}` : `Nothing paid of ${rupees(r.total)}`}
-                    {r.days !== null ? ` · ${r.days === 0 ? "today" : plural(r.days, "day")}${r.days === 0 ? "" : " ago"}` : ""}
-                  </p>
-                  <p className="mt-0.5 break-words text-sm text-slate-600">{[r.phone, r.staff && `Entry by ${r.staff}`].filter(Boolean).join(" · ")}</p>
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
-      )}
-      <FullPage tab="pendingPayments" text="Full page (collect a payment, reminders, history)" />
-    </div>
-  );
-};
+export const PendingPaymentsPhone = () => (
+  <div className={shell}>
+    <Head title="Pending payments" />
+    <PendingPaymentsList summaryText="Still to collect in the centre" />
+    <FullPage tab="pendingPayments" text="Full page (reminders, documents, cleared history)" />
+  </div>
+);
