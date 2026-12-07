@@ -1,29 +1,32 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  FiArrowLeft, FiCamera, FiImage, FiRotateCw, FiTrash2, FiMaximize, FiCheckCircle, FiSend, FiPlus, FiAlertTriangle,
+  FiArrowLeft, FiCamera, FiImage, FiRotateCw, FiTrash2, FiMaximize, FiCheckCircle, FiSend, FiPlus, FiAlertTriangle, FiCrosshair,
 } from "react-icons/fi";
-import { applyLook, clampCrop, fitToSize, formatBytes } from "@/utils/scanImage";
+import {
+  applyLook, fitToSize, formatBytes, FULL_QUAD, detectCorners, isFullQuad, isRectQuad, quadSize, rotateQuad, validQuad, warpQuad,
+} from "@/utils/scanImage";
 import { uploadScan } from "/src/services/scans";
 
 /* /dashboard/staff/scan — Scan to desk. Take photos of a document with the phone,
-   crop each page, choose how it should come out (PDF or JPG, colour, clarity, a
+   mark the four corners of each page (they are found automatically where possible) so
+   it is cut out and straightened, choose how it should come out (PDF or JPG, colour, clarity, a
    maximum file size) and send it. It is then waiting in Scans on the same person's
    computer. All the image work happens on the phone; only the finished file is sent. */
 
 const MAX_PAGES = 15;
 const MAX_SIDE = 2000; // px: plenty for an A4 page, light enough for a phone
-const FULL = { x: 0, y: 0, w: 1, h: 1 };
 const PREFS_KEY = "scan-options";
 
 const FORMATS = [["pdf", "PDF"], ["jpg", "JPG"]];
 const COLOURS = [["colour", "Colour"], ["grey", "Greyscale"], ["bw", "Black & white"]];
-const CLARITY = [["enhance", "Auto enhance"], ["sharpen", "Sharpen text"], ["original", "Original"]];
+const CLARITY = [["enhance", "Auto enhance"], ["clean", "Clean page (no shadows)"], ["sharpen", "Sharpen text"], ["original", "Original"]];
 const SIZES = [[50, "50 KB"], [100, "100 KB"], [200, "200 KB"], [500, "500 KB"], [1024, "1 MB"], [0, "No limit"]];
 const KINDS = ["Aadhaar", "Ration card", "Photo", "Certificate", "Other"];
 const PRESETS = [
   { label: "ID card · PDF 200 KB", set: { format: "pdf", colour: "colour", clarity: "enhance", size: 200 } },
   { label: "Photo · JPG 50 KB", set: { format: "jpg", colour: "colour", clarity: "original", size: 50 } },
+  { label: "Clean document · PDF 500 KB", set: { format: "pdf", colour: "colour", clarity: "clean", size: 500 } },
   { label: "B&W document", set: { format: "pdf", colour: "bw", clarity: "sharpen", size: 500 } },
 ];
 const DEFAULTS = { format: "pdf", colour: "colour", clarity: "enhance", size: 500 };
@@ -89,17 +92,43 @@ const scaledTo = (canvas, maxSide) => {
   return c;
 };
 
-// The page as it will be sent: cropped, then the chosen look. `maxSide` keeps previews quick.
+// Look for the document's edges in a small copy of the photo. A quad, or null.
+function findQuad(canvas) {
+  try {
+    const small = scaledTo(canvas, 240);
+    const img = small.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, small.width, small.height);
+    return detectCorners(img);
+  } catch {
+    return null;
+  }
+}
+
+// The page as it will be sent: the four-cornered area pulled out flat and straight,
+// then the chosen look. `maxSide` keeps previews quick.
 function processed(page, look, maxSide = MAX_SIDE) {
-  const { canvas, crop } = page;
-  const sx = crop.x * canvas.width, sy = crop.y * canvas.height;
-  const sw = crop.w * canvas.width, sh = crop.h * canvas.height;
-  const k = Math.min(1, maxSide / Math.max(sw, sh));
-  const out = newCanvas(sw * k, sh * k);
-  const g = out.getContext("2d", { willReadFrequently: true });
-  g.fillStyle = "#fff";
-  g.fillRect(0, 0, out.width, out.height);
-  g.drawImage(canvas, sx, sy, sw, sh, 0, 0, out.width, out.height);
+  const { quad } = page;
+  const canvas = maxSide < MAX_SIDE ? scaledTo(page.canvas, maxSide * 1.6) : page.canvas;
+  const W = canvas.width, H = canvas.height;
+  let out, g;
+  if (isRectQuad(quad)) {
+    // an upright rectangle: a plain crop
+    const sx = quad[0][0] * W, sy = quad[0][1] * H;
+    const sw = (quad[1][0] - quad[0][0]) * W, sh = (quad[3][1] - quad[0][1]) * H;
+    const k = Math.min(1, maxSide / Math.max(sw, sh));
+    out = newCanvas(sw * k, sh * k);
+    g = out.getContext("2d", { willReadFrequently: true });
+    g.fillStyle = "#fff";
+    g.fillRect(0, 0, out.width, out.height);
+    g.drawImage(canvas, sx, sy, sw, sh, 0, 0, out.width, out.height);
+  } else {
+    const px = quad.map(([x, y]) => [x * W, y * H]);
+    const size = quadSize(px, maxSide);
+    const src = canvas.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, W, H);
+    const flat = warpQuad(src, px, size.width, size.height);
+    out = newCanvas(size.width, size.height);
+    g = out.getContext("2d", { willReadFrequently: true });
+    g.putImageData(new ImageData(flat.data, flat.width, flat.height), 0, 0);
+  }
   if (look.colour !== "colour" || look.clarity !== "original") {
     const img = g.getImageData(0, 0, out.width, out.height);
     applyLook(img, look);
@@ -123,7 +152,7 @@ const breathe = () => new Promise((r) => setTimeout(r, 0)); // lets the "Making�
 // The finished look of a page is worked out once and reused while the size is searched
 const lookCache = new WeakMap();
 function finished(page, look) {
-  const key = `${look.colour}/${look.clarity}/${page.crop.x},${page.crop.y},${page.crop.w},${page.crop.h}`;
+  const key = `${look.colour}/${look.clarity}/${page.quad.flat().join(",")}`;
   const hit = lookCache.get(page.canvas);
   if (hit?.key === key) return hit.canvas;
   const canvas = processed(page, look);
@@ -195,62 +224,105 @@ const Choice = ({ legend, name, options, value, onChange }) => (
   </fieldset>
 );
 
-const CORNERS = [
-  ["tl", "Top left corner", "left-0 top-0 -translate-x-1/2 -translate-y-1/2"],
-  ["tr", "Top right corner", "right-0 top-0 translate-x-1/2 -translate-y-1/2"],
-  ["bl", "Bottom left corner", "left-0 bottom-0 -translate-x-1/2 translate-y-1/2"],
-  ["br", "Bottom right corner", "right-0 bottom-0 translate-x-1/2 translate-y-1/2"],
-];
+const CORNER_NAMES = ["Top left corner", "Top right corner", "Bottom right corner", "Bottom left corner"];
+const EDGE_NAMES = ["Top edge", "Right edge", "Bottom edge", "Left edge"];
+const ARROWS = { ArrowLeft: [-0.01, 0], ArrowRight: [0.01, 0], ArrowUp: [0, -0.01], ArrowDown: [0, 0.01] };
+const LOUPE = 112, ZOOM = 2.5;
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
-// Move one corner of the crop to (fx, fy), fractions of the picture
-const moveCorner = (c, corner, fx, fy) => {
-  const right = c.x + c.w, bottom = c.y + c.h;
-  const left = corner[1] === "l" ? fx : c.x;
-  const top = corner[0] === "t" ? fy : c.y;
-  const r = corner[1] === "r" ? fx : right;
-  const b = corner[0] === "b" ? fy : bottom;
-  const x = Math.min(Math.max(left, 0), r - 0.08);
-  const y = Math.min(Math.max(top, 0), b - 0.08);
-  return clampCrop({ x, y, w: Math.min(r, 1) - x, h: Math.min(b, 1) - y });
-};
-
-const CropBox = ({ src, crop, onChange }) => {
+// The photo with four corners to put on the corners of the document. Each corner moves
+// on its own, so a page photographed at an angle can be marked exactly; the dots in the
+// middle of the sides move a whole side. While a corner is held a magnifier shows what
+// is under the finger. A move that would cross the corners over is not taken.
+const QuadBox = ({ src, quad, onChange }) => {
   const box = useRef(null);
+  const start = useRef(null); // { p, quad } when the finger went down
+  const [loupe, setLoupe] = useState(null); // { i, w, h } while a corner is held
+
   const at = (e) => {
     const r = box.current.getBoundingClientRect();
     return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
   };
-  const drag = (corner) => ({
-    onPointerDown: (e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); },
-    onPointerMove: (e) => {
-      if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
-      onChange(moveCorner(crop, corner, ...at(e)));
-    },
-    onKeyDown: (e) => {
-      const step = { ArrowLeft: [-0.02, 0], ArrowRight: [0.02, 0], ArrowUp: [0, -0.02], ArrowDown: [0, 0.02] }[e.key];
-      if (!step) return;
-      e.preventDefault();
-      const px = corner[1] === "l" ? crop.x : crop.x + crop.w;
-      const py = corner[0] === "t" ? crop.y : crop.y + crop.h;
-      onChange(moveCorner(crop, corner, px + step[0], py + step[1]));
-    },
-  });
+  // corner i (or side i: corners i and i+1) of `from`, moved by dx, dy and kept inside the photo
+  const moved = (from, i, side, dx, dy) => {
+    const ids = side ? [i, (i + 1) % 4] : [i];
+    const xs = ids.map((k) => from[k][0]), ys = ids.map((k) => from[k][1]);
+    const mx = Math.min(Math.max(dx, -Math.min(...xs)), 1 - Math.max(...xs));
+    const my = Math.min(Math.max(dy, -Math.min(...ys)), 1 - Math.max(...ys));
+    return from.map((pt, k) => (ids.includes(k) ? [clamp01(pt[0] + mx), clamp01(pt[1] + my)] : pt));
+  };
+  const take = (q) => { if (validQuad(q)) onChange(q); };
+  const drag = (i, side) => {
+    const end = () => { start.current = null; setLoupe(null); };
+    return {
+      onPointerDown: (e) => {
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        start.current = { p: at(e), quad };
+        if (!side) {
+          const r = box.current.getBoundingClientRect();
+          setLoupe({ i, w: r.width, h: r.height });
+        }
+      },
+      onPointerMove: (e) => {
+        if (!start.current || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
+        const pt = at(e);
+        take(moved(start.current.quad, i, side, pt[0] - start.current.p[0], pt[1] - start.current.p[1]));
+      },
+      onPointerUp: end,
+      onPointerCancel: end,
+      onKeyDown: (e) => {
+        const step = ARROWS[e.key];
+        if (!step) return;
+        e.preventDefault();
+        take(moved(quad, i, side, step[0], step[1]));
+      },
+    };
+  };
+
+  const pts = quad.map(([x, y]) => `${(x * 100).toFixed(2)} ${(y * 100).toFixed(2)}`);
+  const held = loupe && quad[loupe.i];
   return (
-    <div className="flex justify-center overflow-hidden rounded-2xl bg-slate-800 p-6">
+    <div className="relative flex justify-center overflow-hidden rounded-2xl bg-slate-800 p-6">
       <div ref={box} className="relative inline-block select-none">
-        <img src={src} alt="The page you are cropping" draggable={false} className="block max-h-[52vh] max-w-full" />
-        <div
-          className="pointer-events-none absolute border-2 border-white shadow-[0_0_0_9999px_rgba(15,23,42,0.6)]"
-          style={{ left: `${crop.x * 100}%`, top: `${crop.y * 100}%`, width: `${crop.w * 100}%`, height: `${crop.h * 100}%` }}
-        >
-          {CORNERS.map(([id, text, pos]) => (
-            <button key={id} type="button" aria-label={`${text}. Drag, or use the arrow keys.`} {...drag(id)}
-              className={`pointer-events-auto absolute grid h-11 w-11 touch-none place-items-center ${pos}`}>
-              <span className="h-5 w-5 rounded-full border-2 border-navy-700 bg-white" aria-hidden="true" />
+        <img src={src} alt="The photo. Put the four corners on the corners of the document." draggable={false} className="block max-h-[52vh] max-w-full" />
+        <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <path d={`M0 0H100V100H0Z M${pts.join(" L")}Z`} fillRule="evenodd" fill="rgba(15,23,42,0.6)" />
+          <polygon points={pts.join(" ")} fill="none" stroke="#fff" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+        </svg>
+        {quad.map((pt, i) => {
+          const n = quad[(i + 1) % 4];
+          return (
+            <button key={`e${i}`} type="button" aria-label={`${EDGE_NAMES[i]}. Drag, or use the arrow keys.`} {...drag(i, true)}
+              style={{ left: `${((pt[0] + n[0]) / 2) * 100}%`, top: `${((pt[1] + n[1]) / 2) * 100}%` }}
+              className="absolute grid h-9 w-9 -translate-x-1/2 -translate-y-1/2 touch-none place-items-center">
+              <span className="h-3 w-3 rounded-full border-2 border-navy-700 bg-white" aria-hidden="true" />
             </button>
-          ))}
-        </div>
+          );
+        })}
+        {quad.map((pt, i) => (
+          <button key={`c${i}`} type="button" aria-label={`${CORNER_NAMES[i]}. Drag, or use the arrow keys.`} {...drag(i, false)}
+            style={{ left: `${pt[0] * 100}%`, top: `${pt[1] * 100}%` }}
+            className="absolute grid h-11 w-11 -translate-x-1/2 -translate-y-1/2 touch-none place-items-center">
+            <span className={`h-6 w-6 rounded-full border-2 border-navy-700 ${loupe?.i === i ? "bg-transparent" : "bg-white/90"}`} aria-hidden="true" />
+          </button>
+        ))}
       </div>
+      {held && (
+        <div aria-hidden="true"
+          className="pointer-events-none absolute top-2 overflow-hidden rounded-full border-2 border-white bg-slate-900 shadow-lg"
+          style={{
+            width: LOUPE, height: LOUPE,
+            [held[0] < 0.5 ? "right" : "left"]: 8,
+            backgroundImage: `url(${src})`,
+            backgroundRepeat: "no-repeat",
+            backgroundSize: `${loupe.w * ZOOM}px ${loupe.h * ZOOM}px`,
+            backgroundPosition: `${LOUPE / 2 - held[0] * loupe.w * ZOOM}px ${LOUPE / 2 - held[1] * loupe.h * ZOOM}px`,
+          }}>
+          <span className="absolute left-1/2 top-0 h-full w-px -translate-x-1/2 bg-white/80" />
+          <span className="absolute left-0 top-1/2 h-px w-full -translate-y-1/2 bg-white/80" />
+        </div>
+      )}
     </div>
   );
 };
@@ -260,7 +332,7 @@ const CropBox = ({ src, crop, onChange }) => {
 const homePath = () => `/dashboard/${localStorage.getItem("role") === "supervisor" ? "supervisor" : "staff"}`;
 
 const StaffScan = () => {
-  const [pages, setPages] = useState([]); // { id, canvas, crop, thumb }
+  const [pages, setPages] = useState([]); // { id, canvas, quad, found, thumb }
   const [current, setCurrent] = useState(0);
   const [step, setStep] = useState("pages"); // pages | options | sent
   const [opts, setOpts] = useState(loadPrefs);
@@ -302,7 +374,8 @@ const StaffScan = () => {
       const added = [];
       for (const f of files.slice(0, room)) {
         const canvas = await fileToCanvas(f);
-        added.push({ id: nextId.current++, canvas, crop: FULL, thumb: scaledTo(canvas, 900).toDataURL("image/jpeg", 0.8) });
+        const quad = findQuad(canvas);
+        added.push({ id: nextId.current++, canvas, quad: quad || FULL_QUAD, found: quad ? "yes" : "no", thumb: scaledTo(canvas, 900).toDataURL("image/jpeg", 0.8) });
       }
       setPages((p) => [...p, ...added]);
       setCurrent(pages.length + added.length - 1);
@@ -317,7 +390,11 @@ const StaffScan = () => {
   const updatePage = (patch) => setPages((list) => list.map((p) => (p.id === page.id ? { ...p, ...patch } : p)));
   const rotatePage = () => {
     const canvas = rotated(page.canvas);
-    updatePage({ canvas, crop: FULL, thumb: scaledTo(canvas, 900).toDataURL("image/jpeg", 0.8) });
+    updatePage({ canvas, quad: rotateQuad(page.quad), thumb: scaledTo(canvas, 900).toDataURL("image/jpeg", 0.8) });
+  };
+  const findEdges = () => {
+    const quad = findQuad(page.canvas);
+    updatePage(quad ? { quad, found: "yes" } : { found: "failed" });
   };
   const removePage = () => {
     setPages((list) => list.filter((p) => p.id !== page.id));
@@ -432,7 +509,7 @@ const StaffScan = () => {
             <FiImage className="h-5 w-5" aria-hidden="true" /> Choose from photos
           </button>
         </div>
-        <p className="mt-4 px-1 text-sm text-slate-600">Lay the page flat in good light and fill the screen with it. Scans are private to you and are deleted after 7 days.</p>
+        <p className="mt-4 px-1 text-sm text-slate-600">Lay the page flat in good light on a plain surface, with a little of the surface showing all round. It does not have to be straight: the edges are found and the page is straightened. Scans are private to you and are deleted after 7 days.</p>
         {errorBox}
         <Link to="/dashboard/staff/scans" className="mt-4 flex min-h-[48px] items-center justify-center rounded-full border border-slate-300 text-sm font-semibold text-navy-700">See my scans</Link>
       </div>
@@ -492,7 +569,7 @@ const StaffScan = () => {
             <FiAlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <span>
               The smallest this can be made is {formatBytes(tooBig.bytes)}, which is over {SIZES.find(([v]) => v === opts.size)?.[1]}.
-              Try greyscale, fewer pages or a tighter crop, or send it as it is.
+              Try greyscale or fewer pages, or send it as it is.
             </span>
           </p>
         )}
@@ -507,24 +584,34 @@ const StaffScan = () => {
     );
   }
 
-  // step === "pages": crop each page
-  const isFull = page.crop.w > 0.999 && page.crop.h > 0.999;
+  // step === "pages": mark the corners of each page
+  const isFull = isFullQuad(page.quad);
+  const tool = "inline-flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-xl bg-white px-1 text-[13px] font-semibold text-slate-900 shadow-sm disabled:opacity-50";
+  const hint = {
+    yes: "The edges were found. If a corner is off, drag it onto the corner of the document; a magnifier shows where it sits.",
+    no: "Drag the four corners onto the corners of the document. It will be cut out and straightened.",
+    failed: "Couldn't find the edges on this photo. Drag the four corners onto the corners of the document yourself.",
+    hand: "Only what is inside the frame is kept, and it is straightened.",
+  }[page.found] || "";
   return (
     <div className={shell}>
       {header(`Page ${current + 1} of ${pages.length}`)}
       {pickers}
-      <CropBox key={page.id} src={page.thumb} crop={page.crop} onChange={(crop) => updatePage({ crop })} />
-      <p className="mt-2 px-1 text-sm text-slate-600">Drag the corners so only the document is inside the frame.</p>
+      <QuadBox key={page.id} src={page.thumb} quad={page.quad} onChange={(quad) => updatePage({ quad, found: "hand" })} />
+      <p role="status" className="mt-2 px-1 text-sm text-slate-700">{hint}</p>
 
-      <div className="mt-3 grid grid-cols-3 gap-2">
-        <button type="button" onClick={rotatePage} className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl bg-white text-sm font-semibold text-slate-900 shadow-sm">
-          <FiRotateCw className="h-4 w-4" aria-hidden="true" /> Rotate
+      <div className="mt-3 grid grid-cols-4 gap-2">
+        <button type="button" onClick={findEdges} className={tool}>
+          <FiCrosshair className="h-5 w-5" aria-hidden="true" /> Find edges
         </button>
-        <button type="button" onClick={() => updatePage({ crop: FULL })} disabled={isFull} className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl bg-white text-sm font-semibold text-slate-900 shadow-sm disabled:opacity-50">
-          <FiMaximize className="h-4 w-4" aria-hidden="true" /> Whole photo
+        <button type="button" onClick={() => updatePage({ quad: FULL_QUAD, found: "hand" })} disabled={isFull} className={tool}>
+          <FiMaximize className="h-5 w-5" aria-hidden="true" /> Whole photo
         </button>
-        <button type="button" onClick={removePage} className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl bg-white text-sm font-semibold text-red-700 shadow-sm">
-          <FiTrash2 className="h-4 w-4" aria-hidden="true" /> Remove
+        <button type="button" onClick={rotatePage} className={tool}>
+          <FiRotateCw className="h-5 w-5" aria-hidden="true" /> Rotate
+        </button>
+        <button type="button" onClick={removePage} className={`${tool} !text-red-700`}>
+          <FiTrash2 className="h-5 w-5" aria-hidden="true" /> Remove
         </button>
       </div>
 
