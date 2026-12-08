@@ -7,6 +7,7 @@ import ThemeToggle from '../components/ThemeToggle';
 import QuickServiceModal from '@/components/QuickServiceModal';
 import YearRecapGate from '@/components/recap/YearRecapGate';
 import StaffChatDock, { ChatBubblesButton } from '@/components/staff/StaffChatDock';
+import LudoHost from '@/components/ludo/LudoHost';
 import { getWalletsForCentre } from '@/services/walletService';
 import { toast } from 'react-toastify';
 import { customerAuthHeaders } from '@/tenancy/centres';
@@ -948,7 +949,7 @@ const DashboardLayout = () => {
           <header className="sticky top-0 z-30 flex min-h-[56px] items-center gap-1 bg-navy-50 px-2 pt-[env(safe-area-inset-top)]">
             {phoneIsTabRoot ? (
               <p className="flex min-w-0 flex-1 items-center gap-2 pl-2 text-lg font-bold text-navy-900">
-                <img src="/logo-128.png" alt="" width="32" height="32" className="h-8 w-8 shrink-0 rounded-lg bg-white object-contain p-0.5" />
+                <img src="/logo-128.png" alt="" width="32" height="32" data-hold-logo draggable={false} className="h-8 w-8 shrink-0 select-none rounded-lg bg-white object-contain p-0.5" />
                 <span className="truncate">Akshaya Sahayi</span>
               </p>
             ) : (
@@ -1164,6 +1165,9 @@ const DashboardLayout = () => {
       )}
 
       {role?.toLowerCase() !== "customer" && <StaffChatDock />}
+
+      {/* Hidden game room: no menu item; opened by typing "ludo" on an empty part of a page (see LudoHost) */}
+      {role?.toLowerCase() !== "customer" && <LudoHost />}
 
       {quickEnabled && <YearRecapGate />}
 

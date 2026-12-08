@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { QRCodeCanvas } from 'qrcode.react';
-import { FiSmartphone, FiPrinter, FiShield, FiRefreshCw, FiTrash2, FiImage, FiCreditCard, FiClock, FiStar, FiMapPin } from 'react-icons/fi';
+import { FiSmartphone, FiPrinter, FiShield, FiRefreshCw, FiTrash2, FiImage, FiCreditCard, FiClock, FiStar, FiMapPin, FiGrid } from 'react-icons/fi';
 import { toast } from 'react-toastify';
 import AdminPrintSettings from '../printing/AdminPrintSettings';
 import PostersSettings from '../printing/PostersSettings';
@@ -10,6 +10,7 @@ import WalletUpiSettings from '../../components/upi/WalletUpiSettings';
 import SupervisorCloseTimeSettings from '../../components/SupervisorCloseTimeSettings';
 import YearRecapSettings from '../../components/recap/YearRecapSettings';
 import AttendanceLocationSettings from '../../components/AttendanceLocationSettings';
+import LudoSettings from '../../components/ludo/LudoSettings';
 
 // A supervisor only gets what the accounts need: the companion phone and the UPI payment check.
 const SETTINGS_TABS = [
@@ -21,6 +22,8 @@ const SETTINGS_TABS = [
     { id: 'attendance', label: 'GPS attendance', icon: FiMapPin, roles: ['admin', 'superadmin'] },
     { id: 'supervisor', label: 'Supervisor', icon: FiClock, roles: ['admin'] },
     { id: 'recap', label: 'Year recap', icon: FiStar, roles: ['admin', 'superadmin'] },
+    // The hidden Ludo game: this switch is the only place it is named. A superadmin has no centre of their own.
+    { id: 'games', label: 'Game room', icon: FiGrid, roles: ['admin'] },
 ];
 
 const AdminSettings = () => {
@@ -62,6 +65,7 @@ const AdminSettings = () => {
                 {activeTab === 'posters' && tabs.some((t) => t.id === 'posters') && <PostersSettings />}
                 {activeTab === 'security' && tabs.some((t) => t.id === 'security') && <SignInHistory />}
                 {activeTab === 'recap' && tabs.some((t) => t.id === 'recap') && <YearRecapSettings />}
+                {activeTab === 'games' && tabs.some((t) => t.id === 'games') && <LudoSettings />}
             </div>
         </div>
     );
