@@ -286,6 +286,7 @@ function Lobby({ tables, act }) {
           <h3 className="text-lg font-semibold">House rules</h3>
           <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm text-slate-700">
             <li>A 6 brings a token out, and gives another roll.</li>
+            <li>If only one token can move, it moves by itself. You pick only when there is a choice.</li>
             <li>Sending a token back, or getting one home, gives another roll.</li>
             <li>Three 6s in a row lose the turn.</li>
             <li>Stars and the coloured start squares are safe: nobody is sent back there.</li>
@@ -382,7 +383,9 @@ function Game({ table, act, turnSeconds, reactions, onLeave }) {
   const myTurn = !!cur && table.turn === myIndex;
   const rolling = !!table.lastRoll && table.lastRoll.n !== settledRoll;
   const canRoll = myTurn && table.dice === null && !rolling;
-  const canMove = myTurn && table.dice !== null && !rolling;
+  // With a single possible move the server plays it; there is nothing to pick.
+  const choice = table.legal.length > 1;
+  const canMove = myTurn && table.dice !== null && !rolling && choice;
 
   // A chime when it becomes my turn (once the dice has stopped), and one for the result.
   const myTurnReady = myTurn && table.dice === null && !rolling;
@@ -409,7 +412,7 @@ function Game({ table, act, turnSeconds, reactions, onLeave }) {
   if (!playing) status = "Game over";
   else if (table.paused) status = "Paused: everyone is away from the table.";
   else if (rolling) status = `${who(roller)} rolled…`;
-  else if (myTurn && table.dice !== null) status = `You rolled ${table.dice}. Pick a token to move.`;
+  else if (myTurn && table.dice !== null) status = choice ? `You rolled ${table.dice}. Pick a token to move.` : `You rolled ${table.dice}.`;
   else if (lr?.passed && lr.reason === "three_sixes") status = `${who(roller)} rolled three 6s and lost the turn. ${myTurn ? "Your turn." : `${cur?.name}'s turn.`}`;
   else if (lr?.passed) status = `${who(roller)} rolled ${lr.value}: no token can move. ${myTurn ? "Your turn." : `${cur?.name}'s turn.`}`;
   else if (myTurn) status = "Your turn. Roll the dice.";

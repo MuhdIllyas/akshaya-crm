@@ -10,6 +10,9 @@
 // finished game between real people is saved, for the leaderboard
 // (migrations/2026-12-17-ludo.sql). The dice is always rolled here.
 //
+// A roll that leaves only one possible move is played automatically; a player
+// picks a token only when there is a choice.
+//
 // Work comes first: a player who misses three turns in a row (or whose browser
 // goes away) is marked "away" and skipped; they keep their seat and carry on
 // when they come back. If every person at a table is away for 5 minutes the
@@ -182,6 +185,14 @@ function schedule(t, settle = 0) {
 
   const cur = g.players[g.turn];
   const act = () => (g.dice === null ? doRoll(t) : doMove(t, Ludo.pickMove(g)));
+
+  // Only one token can move: it moves by itself, nobody has to click. A player
+  // picks only when there is a real choice (two tokens out, or a 6 that could
+  // bring a new token out instead of moving one that is already out).
+  if (g.dice !== null && g.legal.length === 1) {
+    t.timer = setTimeout(() => doMove(t, g.legal[0]), Math.max(settle, 300));
+    return;
+  }
 
   if (cur.bot) {
     t.timer = setTimeout(act, BOT_MS + settle);
