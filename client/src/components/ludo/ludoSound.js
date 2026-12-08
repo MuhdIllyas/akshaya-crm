@@ -81,3 +81,11 @@ export const play = (name) => {
     try { SOUNDS[name](ac); } catch { /* sound is never worth an error */ }
   }
 };
+
+// The dice roll and the tokens' walk are the game itself, so they play even when
+// the computer has animations switched off (Windows "Animation effects" off makes
+// every browser ask for reduced motion, and on office PCs it very often is off).
+// Someone who wants a still board switches it off in the game room instead.
+const MOTION_KEY = "ludo_motion";
+export const isStill = () => localStorage.getItem(MOTION_KEY) === "off";
+export const setStill = (value) => localStorage.setItem(MOTION_KEY, value ? "off" : "on");

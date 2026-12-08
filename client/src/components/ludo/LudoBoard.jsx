@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   SEAT_COLOURS, TRACK, START_SQUARES, STAR_SQUARES, HOME_LANES, yardOrigin, yardSpot, tokenXY, DICE_PIPS,
 } from "./ludoGeometry";
-import { play } from "./ludoSound";
+import { play, isStill } from "./ludoSound";
 
 /* The Ludo board and the dice, drawn as SVG in cell units (15 × 15).
    The server decides everything; this only draws the state it is given. */
@@ -13,7 +13,7 @@ const STAR = "M0 -0.36 L0.11 -0.12 L0.36 -0.09 L0.17 0.08 L0.22 0.33 L0 0.2 L-0.
 const EMPTY = [-1, -1, -1, -1];
 const STEP_MS = 180; // one square of a token's walk
 
-const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+const reducedMotion = isStill;
 
 /* A moved token walks square by square instead of jumping; tokens that were
    sent back go to their yard once it arrives. */
@@ -149,7 +149,7 @@ export function LudoBoard({ table, myIndex, canMove, onMove }) {
             tabIndex={movable ? 0 : undefined}
             onClick={movable ? () => onMove(tk.t) : undefined}
             onKeyDown={movable ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onMove(tk.t); } } : undefined}
-            className={movable ? "ludo-movable" : undefined}
+            className={movable ? "ludo-token ludo-movable" : "ludo-token"}
           >
             {movable && <circle r={r + 0.2} fill="none" stroke={INK} strokeWidth="0.09" className="ludo-pulse" />}
             {/* a bigger invisible target, easier to hit on a phone */}
@@ -247,6 +247,7 @@ export const LudoStyles = () => (
     .ludo-hop{animation:ludoHop 170ms ease-out;transform-box:fill-box;transform-origin:center}
     .ludo-pulse{animation:ludoPulse 1s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
     .ludo-movable:focus-visible .ludo-pulse{stroke-width:.16}
-    @media (prefers-reduced-motion: reduce){.ludo-dice-throw,.ludo-dice-shadow-rolling,.ludo-hop,.ludo-pulse{animation:none}}
+    .ludo-still .ludo-dice-throw,.ludo-still .ludo-dice-shadow-rolling,.ludo-still .ludo-hop,.ludo-still .ludo-pulse{animation:none}
+    .ludo-still .ludo-token{transition:none !important}
   `}</style>
 );

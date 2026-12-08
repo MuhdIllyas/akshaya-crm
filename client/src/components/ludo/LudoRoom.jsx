@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FiX, FiArrowLeft, FiStar, FiAward, FiUser, FiCpu, FiClock, FiVolume2, FiVolumeX } from "react-icons/fi";
+import { FiX, FiArrowLeft, FiStar, FiAward, FiUser, FiCpu, FiClock, FiVolume2, FiVolumeX, FiZap, FiZapOff } from "react-icons/fi";
 import { socket } from "@/services/socket";
 import { loadStaffDirectory, useOnlineUsers } from "@/components/staff/staffDirectory";
 import { LudoBoard, Dice, LudoStyles } from "./LudoBoard";
 import { SEAT_COLOURS } from "./ludoGeometry";
-import { play, isMuted, setMuted } from "./ludoSound";
+import { play, isMuted, setMuted, isStill, setStill } from "./ludoSound";
 
 /* The hidden game room: opened by LudoHost when someone types "ludo" on an
    empty part of the app. It sits over the page (which stays as it was) and
@@ -46,6 +46,7 @@ export default function LudoRoom({ onClose, joinTableId = null }) {
   const [ready, setReady] = useState(false);
   const [reactions, setReactions] = useState({});
   const [soundOff, setSoundOff] = useState(isMuted());
+  const [still, setStillState] = useState(isStill());
   const tableRef = useRef(null);
   const panelRef = useRef(null);
   tableRef.current = table;
@@ -124,7 +125,7 @@ export default function LudoRoom({ onClose, joinTableId = null }) {
   return (
     <div className="fixed inset-0 z-[9990] overflow-y-auto bg-navy-900/85 p-3 sm:p-8" role="dialog" aria-modal="true" aria-label="Game room">
       <LudoStyles />
-      <div ref={panelRef} tabIndex={-1} className="mx-auto flex max-w-5xl flex-col gap-5 rounded-2xl bg-slate-50 p-4 text-slate-900 outline-none sm:p-7">
+      <div ref={panelRef} tabIndex={-1} className={`mx-auto flex max-w-5xl flex-col gap-5 rounded-2xl bg-slate-50 p-4 text-slate-900 outline-none sm:p-7 ${still ? "ludo-still" : ""}`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-2xl font-bold text-slate-900">{table ? table.name : "Game room"}</h2>
@@ -152,6 +153,16 @@ export default function LudoRoom({ onClose, joinTableId = null }) {
               onClick={() => { setMuted(!soundOff); setSoundOff(!soundOff); if (soundOff) play("turn"); }}
             >
               {soundOff ? <FiVolumeX className="h-5 w-5" aria-hidden="true" /> : <FiVolume2 className="h-5 w-5" aria-hidden="true" />}
+            </button>
+            <button
+              type="button"
+              className={btnPlain}
+              aria-pressed={!still}
+              aria-label={still ? "Animations are off. Switch animations on" : "Animations are on. Switch animations off"}
+              title={still ? "Animations off" : "Animations on"}
+              onClick={() => { setStill(!still); setStillState(!still); }}
+            >
+              {still ? <FiZapOff className="h-5 w-5" aria-hidden="true" /> : <FiZap className="h-5 w-5" aria-hidden="true" />}
             </button>
             <button type="button" className={btnPlain} onClick={onClose}><FiX aria-hidden="true" /> Hide (Esc)</button>
           </div>
