@@ -14,6 +14,8 @@ self.addEventListener("push", (event) => {
     self.registration.showNotification(title, {
       body: typeof data.body === "string" ? data.body : "",
       tag: typeof data.tag === "string" ? data.tag : undefined,
+      // A newer one with the same tag takes the old one's place; without this it would do so silently
+      renotify: typeof data.tag === "string" && data.tag !== "",
       icon: "/logo-128.png",
       badge: "/logo-128.png",
       data: { url: typeof data.url === "string" && data.url.startsWith("/") ? data.url : "/dashboard" },

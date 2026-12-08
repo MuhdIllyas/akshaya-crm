@@ -57,11 +57,12 @@ export const pushPublicKey = () => (ready ? PUBLIC_KEY : null);
 const cleanTitle = (title) =>
   String(title || 'New notification').replace(/^[^\p{L}\p{N}]+/u, '').trim().slice(0, 120) || 'New notification';
 
-// The notifications page of the person's role (supervisors use the staff pages)
-const notificationsPath = (role) => {
+// The person's own pages (supervisors use the staff pages)
+const rolePath = (role, page) => {
   const r = String(role || '').toLowerCase();
-  return `/dashboard/${r === 'admin' || r === 'superadmin' ? r : 'staff'}/notifications`;
+  return `/dashboard/${r === 'admin' || r === 'superadmin' ? r : 'staff'}/${page}`;
 };
+const notificationsPath = (role) => rolePath(role, 'notifications');
 
 /** What goes to the phone for one notification row. Title only. */
 export const pushPayload = (notification, role) => ({
@@ -75,7 +76,7 @@ const sendWeb = (sub, payload) =>
   webpush.sendNotification(
     { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
     JSON.stringify(payload),
-    { TTL: 60 * 60 * 12, urgency: 'normal' }
+    { TTL: 60 * 60 * 12, urgency: 'high' } // "normal" waits while a phone is asleep
   );
 
 // The app shows the notification itself, so everything goes as plain text "data"
@@ -101,7 +102,7 @@ async function sendApp(sub, payload) {
 }
 
 /** Send to every subscription of one staff member. Returns how many were accepted. */
-export async function pushToStaff(staffId, payloadFor) {
+export async function pushToStaff(staffId, payloadFor, what = 'notification') {
   if ((!ready && !fcm) || !staffId) return 0;
   const { rows } = await pool.query(
     `SELECT p.id, p.kind, p.endpoint, p.p256dh, p.auth, s.role
@@ -111,6 +112,7 @@ export async function pushToStaff(staffId, payloadFor) {
     [staffId]
   );
   let sent = 0;
+  let dropped = 0;
   for (const sub of rows) {
     const viaApp = sub.kind === 'fcm';
     if (viaApp ? !fcm : !ready) continue; // that way out is not set up on this server
@@ -123,18 +125,54 @@ export async function pushToStaff(staffId, payloadFor) {
       // 404 / 410: the browser dropped this subscription (uninstalled, permission removed)
       if (err?.statusCode === 404 || err?.statusCode === 410) {
         await pool.query(`DELETE FROM push_subscriptions WHERE id = $1`, [sub.id]);
+        dropped += 1;
       } else {
         await pool.query(`UPDATE push_subscriptions SET fail_count = fail_count + 1 WHERE id = $1`, [sub.id]);
         console.error(`[push] send failed (${err?.statusCode || err?.code || 'error'}) for subscription ${sub.id}`);
       }
     }
   }
+  // One line per try, so the server log shows why somebody got nothing
+  console.log(
+    rows.length
+      ? `[push] ${what} for staff ${staffId}: ${sent} of ${rows.length} device(s) took it${dropped ? `, ${dropped} no longer exist` : ''}`
+      : `[push] ${what} for staff ${staffId}: no phone or browser switched on`
+  );
   return sent;
 }
 
 /** Called after a notification row is saved. Never throws, never awaited by the caller. */
 export function pushNotification(notification) {
   if ((!ready && !fcm) || !notification?.recipient_staff_id) return;
-  pushToStaff(notification.recipient_staff_id, (role) => pushPayload(notification, role))
+  pushToStaff(notification.recipient_staff_id, (role) => pushPayload(notification, role), `notification ${notification.id}`)
     .catch((err) => console.error('[push] could not send:', err.message));
+}
+
+/* A chat message makes no notification row, so it is pushed from here (utils/messageRouter.js).
+   Only who it is from, never the text, and a customer's name is left out too.
+   It waits a few seconds first: somebody who has the chat open reads the message at once,
+   and their phone should stay quiet. */
+const CHAT_WAIT_MS = 5000;
+export function pushChatMessage({ messageId, conversationId, recipientStaffId, senderName, fromCustomer = false, note = false }) {
+  if ((!ready && !fcm) || !recipientStaffId || !messageId) return;
+  const title = fromCustomer
+    ? 'New message from a customer'
+    : `${note ? 'New note' : 'New message'} from ${cleanTitle(senderName || 'a colleague').slice(0, 60)}`;
+  const send = async () => {
+    const { rows } = await pool.query(
+      `SELECT 1 FROM chat_messages m
+        WHERE m.id = $1 AND m.is_deleted = false
+          AND NOT EXISTS (SELECT 1 FROM chat_message_reads r WHERE r.message_id = m.id AND r.staff_id = $2)`,
+      [messageId, recipientStaffId]
+    );
+    if (!rows.length) return; // already read, or deleted
+    await pushToStaff(recipientStaffId, (role) => ({
+      title,
+      body: 'Open Sahayi to read it.',
+      tag: `c-${conversationId}`, // one line per chat, however many messages
+      url: rolePath(role, 'messenger'),
+    }), `message ${messageId}`);
+  };
+  const timer = setTimeout(() => send().catch((err) => console.error('[push] could not send:', err.message)), CHAT_WAIT_MS);
+  timer.unref?.();
 }

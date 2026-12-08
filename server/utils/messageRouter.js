@@ -2,6 +2,7 @@ import pool from "../db.js";
 import { addStaffToConversation } from './conversationService.js';
 import { triggerNotification } from "./communication/notificationEngine.js";
 import { orgUploadPath } from '../tenancy/uploads.js';
+import { pushChatMessage } from './push.js';
 
 /**
  * 🧮 Centralized Unread Count Calculator
@@ -214,9 +215,35 @@ export async function sendMessage({
       // Normalize ID to prevent strict equality (===) bugs in React
       const safeConvId = Number(conversation_id);
 
+      // Phone notification bar (see utils/push.js). Who gets one:
+      // - a colleague's message or staff-only note: everyone else in the chat, each time
+      //   (a person who was @mentioned already gets the "You were mentioned" notification)
+      // - a customer's message: once, when it is the first unread one in that chat
+      // - a staff reply to a customer, or a system line: nobody
+      const customerChat = ['whatsapp', 'portal'].includes(conversation.channel);
+      const fromStaff = sender_type === 'staff';
+      const fromCustomer = sender_type === 'customer';
+      const mentionList = Array.isArray(completeMessage.mentions) ? completeMessage.mentions : [];
+      const mentioned = new Set(mentionList.filter((m) => m?.mention_type === 'staff').map((m) => Number(m.entity_id)));
+
       for (const p of participantsRes.rows) {
         // 🔥 Use our centralized helper!
         const unreadCount = await getUnreadCount(p.staff_id, safeConvId);
+
+        const isSender = fromStaff && Number(p.staff_id) === Number(sender_id);
+        const wanted = fromStaff
+          ? !isSender && (!customerChat || internalNote) && !mentioned.has(Number(p.staff_id))
+          : fromCustomer && unreadCount === 1;
+        if (wanted) {
+          pushChatMessage({
+            messageId: savedMessage.id,
+            conversationId: safeConvId,
+            recipientStaffId: p.staff_id,
+            senderName: completeMessage?.sender_name,
+            fromCustomer,
+            note: internalNote,
+          });
+        }
 
         console.log(`📡 [Backend] Emit unread to user:${p.staff_id} | Conv: ${safeConvId} | Count: ${unreadCount}`);
 
