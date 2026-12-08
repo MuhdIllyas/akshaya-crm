@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router-dom";
 import { useNotifications } from "@/context/NotificationContext";
 import { LoadError } from "@/components/phone/PhoneParts";
+import PushCard from "@/components/phone/PushCard";
 import { plural } from "@/utils/phoneDash";
 import { mapDBNotificationToUI } from "./NotificationsPage";
 
@@ -78,6 +79,7 @@ const PhoneNotifications = () => {
 
   return (
     <div className="-m-3 min-h-full bg-navy-50 p-4 pb-6 sm:-m-5 md:m-0 md:max-w-2xl md:rounded-2xl">
+      <PushCard />
       <div className="mb-3 flex items-center gap-2">
         <fieldset className="min-w-0 flex-1">
           <legend className="sr-only">Which notifications</legend>

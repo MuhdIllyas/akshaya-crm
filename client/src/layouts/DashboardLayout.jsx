@@ -17,6 +17,7 @@ import UpiChip from '@/components/upi/UpiChip';
 import ScreenShareChip from '@/components/screenshare/ScreenShareChip';
 import { copyOtp, otpTimeLeft } from '@/utils/otpAlert';
 import { FiCopy } from 'react-icons/fi';
+import { pushReconcile } from '@/utils/pushClient';
 
 // Phone bottom bar for staff. `match` decides which tab is lit for a path.
 const STAFF_TABS = [
@@ -71,6 +72,8 @@ const PHONE_TITLES = [
 
 const DashboardLayout = () => {
   const role = localStorage.getItem("role");
+  // A notification-bar subscription left in this browser by someone else is dropped
+  useEffect(() => { pushReconcile(); }, []);
   const staffName = localStorage.getItem("name");
   const customerName = localStorage.getItem("customer_name");
   const [collapsedPref, setCollapsedPref] = useState(false);
