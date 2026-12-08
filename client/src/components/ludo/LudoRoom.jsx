@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FiX, FiArrowLeft, FiStar, FiAward, FiUser, FiCpu, FiClock } from "react-icons/fi";
+import { FiX, FiArrowLeft, FiStar, FiAward, FiUser, FiCpu, FiClock, FiVolume2, FiVolumeX } from "react-icons/fi";
 import { socket } from "@/services/socket";
 import { loadStaffDirectory, useOnlineUsers } from "@/components/staff/staffDirectory";
 import { LudoBoard, Dice, LudoStyles } from "./LudoBoard";
 import { SEAT_COLOURS } from "./ludoGeometry";
+import { play, isMuted, setMuted } from "./ludoSound";
 
 /* The hidden game room: opened by LudoHost when someone types "ludo" on an
    empty part of the app. It sits over the page (which stays as it was) and
@@ -44,6 +45,7 @@ export default function LudoRoom({ onClose, joinTableId = null }) {
   const [notice, setNotice] = useState("");
   const [ready, setReady] = useState(false);
   const [reactions, setReactions] = useState({});
+  const [soundOff, setSoundOff] = useState(isMuted());
   const tableRef = useRef(null);
   const panelRef = useRef(null);
   tableRef.current = table;
@@ -141,6 +143,16 @@ export default function LudoRoom({ onClose, joinTableId = null }) {
                 <button type="button" className={tab === "board" ? btnMain : btnPlain} aria-pressed={tab === "board"} onClick={() => setTab("board")}>Leaderboard</button>
               </>
             )}
+            <button
+              type="button"
+              className={btnPlain}
+              aria-pressed={!soundOff}
+              aria-label={soundOff ? "Sound is off. Switch sound on" : "Sound is on. Switch sound off"}
+              title={soundOff ? "Sound off" : "Sound on"}
+              onClick={() => { setMuted(!soundOff); setSoundOff(!soundOff); if (soundOff) play("turn"); }}
+            >
+              {soundOff ? <FiVolumeX className="h-5 w-5" aria-hidden="true" /> : <FiVolume2 className="h-5 w-5" aria-hidden="true" />}
+            </button>
             <button type="button" className={btnPlain} onClick={onClose}><FiX aria-hidden="true" /> Hide (Esc)</button>
           </div>
         </div>
@@ -360,6 +372,14 @@ function Game({ table, act, turnSeconds, reactions, onLeave }) {
   const rolling = !!table.lastRoll && table.lastRoll.n !== settledRoll;
   const canRoll = myTurn && table.dice === null && !rolling;
   const canMove = myTurn && table.dice !== null && !rolling;
+
+  // A chime when it becomes my turn (once the dice has stopped), and one for the result.
+  const myTurnReady = myTurn && table.dice === null && !rolling;
+  useEffect(() => { if (myTurnReady) play("turn"); }, [myTurnReady]);
+  useEffect(() => {
+    if (table.status === "finished") play(mine?.place === 1 ? "win" : "over");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [table.status]);
 
   // Countdown from the server's clock, not this computer's.
   useEffect(() => {

@@ -149,7 +149,7 @@ function doRoll(t) {
   if (!r.ok) return;
   t.lastRoll = { n: ++t.rolls, player, value, passed: r.passed, reason: r.reason || null };
   // Let the dice animation finish on screen before the next thing happens.
-  schedule(t, 900);
+  schedule(t, 1100);
   pushTable(t);
 }
 
