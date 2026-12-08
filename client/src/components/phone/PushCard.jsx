@@ -6,7 +6,7 @@ import { pushState, pushOn, pushOff, pushTest } from "@/utils/pushClient";
    phone or browser in hand. Only the title of a notification is shown there. */
 
 const WHY = {
-  app: "Notifications in the phone's notification bar are not in the Android app yet. They will come with a later version of the app.",
+  app: "This version of the app can't show notifications in the notification bar. Update the app to get them.",
   "ios-install": "On an iPhone, first add Sahayi to the Home Screen (Share, then Add to Home Screen) and open it from there. Then you can switch notifications on here.",
   unsupported: "This browser can't show notifications in the notification bar.",
 };

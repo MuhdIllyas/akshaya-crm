@@ -4,7 +4,9 @@
 
    Works in: Chrome / Edge / Firefox on Android and computers, and on an iPhone ONLY when
    Sahayi was added to the Home Screen and opened from there (iOS 16.4 or newer).
-   Does not work inside the Android app's own screen (a WebView has no push). */
+   Inside the Android app there is no Web Push (its screen is a WebView), so the app
+   brings its own: it hands the website a Firebase token through window.SahayiApp
+   (pushToken, pushPermission, pushAsk, pushReset; app version 1.6 and newer). */
 
 const API = import.meta.env.VITE_API_URL;
 const auth = (token) => ({ Authorization: `Bearer ${token || localStorage.getItem("token")}` });
@@ -13,11 +15,30 @@ const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.p
 const isStandalone = () => window.matchMedia?.("(display-mode: standalone)").matches || navigator.standalone === true;
 const inApp = () => typeof window.SahayiApp !== "undefined";
 
+// The app can push when it is new enough and was built with Firebase
+const appPush = () => {
+  try { return inApp() && typeof window.SahayiApp.pushReady === "function" && window.SahayiApp.pushReady() === true; }
+  catch { return false; }
+};
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Ask the app until `read` gives something, for at most `ms`. */
+const poll = async (read, ms) => {
+  const until = Date.now() + ms;
+  for (;;) {
+    const v = read();
+    if (v) return v;
+    if (Date.now() > until) return "";
+    await wait(400);
+  }
+};
+const appToken = () => { try { return String(window.SahayiApp.pushToken() || ""); } catch { return ""; } };
+const appPermission = () => { try { return String(window.SahayiApp.pushPermission() || ""); } catch { return ""; } };
+
 /** Why push can't be used here, or "" when it can:
-    "app" (inside the Android app), "ios-install" (iPhone, not opened from the Home Screen),
-    "unsupported" (this browser has no push). */
+    "app" (an Android app too old to push), "ios-install" (iPhone, not opened from the Home
+    Screen), "unsupported" (this browser has no push). */
 export function pushBlocker() {
-  if (inApp()) return "app";
+  if (inApp()) return appPush() ? "" : "app";
   const has = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
   if (!has) return isIOS() && !isStandalone() ? "ios-install" : "unsupported";
   return "";
@@ -58,6 +79,11 @@ const call = async (path, options = {}) => {
 export async function pushState() {
   const blocker = pushBlocker();
   if (blocker) return { blocker, available: false, on: false, denied: false };
+  if (inApp()) {
+    const token = await poll(appToken, 4000);
+    const status = await call(`/status${token ? `?endpoint=${encodeURIComponent(token)}` : ""}`);
+    return { blocker: "", available: !!status.appAvailable, on: !!token && !!status.on && appPermission() === "granted", denied: appPermission() === "denied" };
+  }
   const sub = await currentSubscription().catch(() => null);
   const status = await call(`/status${sub ? `?endpoint=${encodeURIComponent(sub.endpoint)}` : ""}`);
   return { blocker: "", available: !!status.available, on: !!sub && !!status.on, denied: Notification.permission === "denied" };
@@ -66,6 +92,18 @@ export async function pushState() {
 /** Switch on here. Must be called from a tap (the browser asks for permission). */
 export async function pushOn() {
   const status = await call("/status");
+  if (inApp()) {
+    if (!status.appAvailable) throw new Error("Notifications for the app are not set up on the server yet.");
+    if (appPermission() !== "granted") {
+      window.SahayiApp.pushAsk(); // the phone's own "Allow notifications?" box
+      const answer = await poll(() => (appPermission() === "ask" ? "" : appPermission()), 60000);
+      if (answer !== "granted") throw new Error("Notifications are blocked for Sahayi on this phone. Allow them in the phone's settings, then try again.");
+    }
+    const token = await poll(appToken, 15000);
+    if (!token) throw new Error("The phone didn't give a notification address. Check the internet and try again.");
+    await call("/subscribe", { method: "POST", body: JSON.stringify({ appToken: token, device: "Android app" }) });
+    return;
+  }
   if (!status.available || !status.publicKey) throw new Error("Phone notifications are not set up on the server yet.");
   const permission = await Notification.requestPermission();
   if (permission !== "granted") {
@@ -88,6 +126,11 @@ export async function pushOn() {
 
 /** Switch off here. */
 export async function pushOff() {
+  if (inApp()) {
+    const token = appToken();
+    if (token) await call("/unsubscribe", { method: "POST", body: JSON.stringify({ endpoint: token }) });
+    return;
+  }
   const sub = await currentSubscription();
   if (!sub) return;
   await call("/unsubscribe", { method: "POST", body: JSON.stringify({ endpoint: sub.endpoint }) });
@@ -101,10 +144,17 @@ export const pushTest = () => call("/test", { method: "POST" });
 export async function pushSignOut(token) {
   try {
     if (pushBlocker()) return;
-    const sub = await currentSubscription();
-    if (!sub) return;
-    const endpoint = sub.endpoint;
-    await sub.unsubscribe().catch(() => {});
+    let endpoint;
+    if (inApp()) {
+      endpoint = appToken();
+      if (!endpoint) return;
+      try { window.SahayiApp.pushReset(); } catch { /* older app */ } // the old address stops working
+    } else {
+      const sub = await currentSubscription();
+      if (!sub) return;
+      endpoint = sub.endpoint;
+      await sub.unsubscribe().catch(() => {});
+    }
     if (token) {
       await fetch(`${API}/api/push/unsubscribe`, {
         method: "POST", keepalive: true,
@@ -121,6 +171,15 @@ export async function pushSignOut(token) {
 export async function pushReconcile() {
   try {
     if (pushBlocker() || !localStorage.getItem("token")) return;
+    if (inApp()) {
+      // Only an address the phone was actually using can belong to someone else
+      if (appPermission() !== "granted") return;
+      const token = appToken();
+      if (!token) return;
+      const status = await call(`/status?endpoint=${encodeURIComponent(token)}`);
+      if (!status.on && status.taken) window.SahayiApp.pushReset();
+      return;
+    }
     const sub = await currentSubscription();
     if (!sub) return;
     const status = await call(`/status?endpoint=${encodeURIComponent(sub.endpoint)}`);

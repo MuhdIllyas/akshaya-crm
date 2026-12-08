@@ -7,10 +7,15 @@
    - The centre's OTPs and UPI credits are not notifications and never come through here.
    - Sending is best effort and never blocks or fails the thing that made the notification.
 
-   Web Push needs VAPID keys in .env (VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY; make a pair with
-   `npx web-push generate-vapid-keys`). Without them push is simply off. */
+   Two ways out, each off until it is set up in .env:
+   - Web Push (browsers, iPhone Home Screen): VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY
+     (make a pair with `npx web-push generate-vapid-keys`).
+   - Firebase (the Android app, whose screen cannot take Web Push): FIREBASE_SERVICE_ACCOUNT,
+     the path of the service account key file downloaded from the Firebase console. */
 
+import fs from 'fs';
 import webpush from 'web-push';
+import { JWT } from 'google-auth-library';
 import pool from '../db.js';
 import { activeStaffSql } from './staffStatus.js';
 
@@ -28,7 +33,24 @@ if (PUBLIC_KEY && PRIVATE_KEY) {
   }
 }
 
+// ---- Firebase (Android app) ----
+let fcm = null; // { projectId, auth }
+const keyPath = process.env.FIREBASE_SERVICE_ACCOUNT || '';
+if (keyPath) {
+  try {
+    const key = JSON.parse(fs.readFileSync(keyPath, 'utf8'));
+    if (!key.project_id || !key.client_email || !key.private_key) throw new Error('not a service account key file');
+    fcm = {
+      projectId: key.project_id,
+      auth: new JWT({ email: key.client_email, key: key.private_key, scopes: ['https://www.googleapis.com/auth/firebase.messaging'] }),
+    };
+  } catch (err) {
+    console.error('[push] Firebase key could not be read, push to the Android app is off:', err.message);
+  }
+}
+
 export const pushEnabled = () => ready;
+export const appPushEnabled = () => !!fcm;
 export const pushPublicKey = () => (ready ? PUBLIC_KEY : null);
 
 // Emoji and stray symbols at the start of a title look odd in a notification bar
@@ -56,9 +78,31 @@ const sendWeb = (sub, payload) =>
     { TTL: 60 * 60 * 12, urgency: 'normal' }
   );
 
+// The app shows the notification itself, so everything goes as plain text "data"
+async function sendApp(sub, payload) {
+  const { token } = await fcm.auth.getAccessToken();
+  const res = await fetch(`https://fcm.googleapis.com/v1/projects/${fcm.projectId}/messages:send`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      message: {
+        token: sub.endpoint,
+        data: { title: String(payload.title), body: String(payload.body), tag: String(payload.tag), url: String(payload.url) },
+        android: { priority: 'HIGH', ttl: `${60 * 60 * 12}s` },
+      },
+    }),
+  });
+  if (res.ok) return;
+  const body = await res.json().catch(() => null);
+  const err = new Error(body?.error?.message || `FCM ${res.status}`);
+  // 404 UNREGISTERED: the app was removed or its token was reset
+  err.statusCode = res.status === 404 || body?.error?.details?.some?.((d) => d.errorCode === 'UNREGISTERED') ? 410 : res.status;
+  throw err;
+}
+
 /** Send to every subscription of one staff member. Returns how many were accepted. */
 export async function pushToStaff(staffId, payloadFor) {
-  if (!ready || !staffId) return 0;
+  if ((!ready && !fcm) || !staffId) return 0;
   const { rows } = await pool.query(
     `SELECT p.id, p.kind, p.endpoint, p.p256dh, p.auth, s.role
        FROM push_subscriptions p
@@ -68,9 +112,11 @@ export async function pushToStaff(staffId, payloadFor) {
   );
   let sent = 0;
   for (const sub of rows) {
-    if (sub.kind !== 'web') continue; // the Android app (Firebase) is not wired up yet
+    const viaApp = sub.kind === 'fcm';
+    if (viaApp ? !fcm : !ready) continue; // that way out is not set up on this server
     try {
-      await sendWeb(sub, payloadFor(sub.role));
+      if (viaApp) await sendApp(sub, payloadFor(sub.role));
+      else await sendWeb(sub, payloadFor(sub.role));
       sent += 1;
       await pool.query(`UPDATE push_subscriptions SET last_ok_at = NOW(), fail_count = 0 WHERE id = $1`, [sub.id]);
     } catch (err) {
@@ -88,7 +134,7 @@ export async function pushToStaff(staffId, payloadFor) {
 
 /** Called after a notification row is saved. Never throws, never awaited by the caller. */
 export function pushNotification(notification) {
-  if (!ready || !notification?.recipient_staff_id) return;
+  if ((!ready && !fcm) || !notification?.recipient_staff_id) return;
   pushToStaff(notification.recipient_staff_id, (role) => pushPayload(notification, role))
     .catch((err) => console.error('[push] could not send:', err.message));
 }

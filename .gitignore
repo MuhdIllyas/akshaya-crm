@@ -5,3 +5,6 @@
 
 # Dependencies: installed with `npm ci`, never committed
 node_modules/
+
+# Firebase service account key (push to the Android app). A password: never commit it.
+firebase-service-account*.json

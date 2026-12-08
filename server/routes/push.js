@@ -5,12 +5,14 @@
 import express from 'express';
 import pool from '../db.js';
 import { authMiddleware } from './staff.js';
-import { pushEnabled, pushPublicKey, pushToStaff } from '../utils/push.js';
+import { pushEnabled, appPushEnabled, pushPublicKey, pushToStaff } from '../utils/push.js';
 
 const router = express.Router();
 router.use(authMiddleware(['staff', 'admin', 'superadmin'])); // "staff" lets supervisors in too
 
 const text = (v, max) => String(v ?? '').trim().slice(0, max);
+// The Android app's Firebase token: one long run of letters, digits and : _ -
+const validAppToken = (v) => typeof v === 'string' && /^[A-Za-z0-9:_-]{50,500}$/.test(v);
 // A push service address: https only, a sane length
 const validEndpoint = (v) => typeof v === 'string' && v.length <= 1000 && /^https:\/\/[^\s]+$/.test(v);
 
@@ -19,11 +21,13 @@ router.get('/status', async (req, res) => {
   try {
     const endpoint = text(req.query.endpoint, 1000);
     let on = false;
+    let taken = false; // switched on here by someone else (their session ended without signing out)
     if (endpoint) {
-      const r = await pool.query(`SELECT 1 FROM push_subscriptions WHERE endpoint = $1 AND staff_id = $2`, [endpoint, req.user.id]);
-      on = r.rows.length > 0;
+      const r = await pool.query(`SELECT staff_id FROM push_subscriptions WHERE endpoint = $1`, [endpoint]);
+      on = r.rows.length > 0 && Number(r.rows[0].staff_id) === Number(req.user.id);
+      taken = r.rows.length > 0 && !on;
     }
-    res.json({ available: pushEnabled(), publicKey: pushPublicKey(), on });
+    res.json({ available: pushEnabled(), appAvailable: appPushEnabled(), publicKey: pushPublicKey(), on, taken });
   } catch (err) {
     console.error('push status error:', err);
     res.status(500).json({ error: 'Could not check notifications' });
@@ -32,6 +36,26 @@ router.get('/status', async (req, res) => {
 
 // Switch on for this browser. The same browser signed in as someone else moves to them.
 router.post('/subscribe', async (req, res) => {
+  // The Android app sends its Firebase token instead of a browser subscription
+  if (req.body?.appToken !== undefined) {
+    if (!appPushEnabled()) return res.status(503).json({ error: 'Notifications for the app are not set up on the server yet' });
+    const token = req.body.appToken;
+    if (!validAppToken(token)) return res.status(400).json({ error: 'The app did not give a usable token' });
+    try {
+      await pool.query(
+        `INSERT INTO push_subscriptions (staff_id, kind, endpoint, device)
+         VALUES ($1, 'fcm', $2, $3)
+         ON CONFLICT (endpoint) DO UPDATE
+           SET staff_id = EXCLUDED.staff_id, kind = 'fcm', p256dh = NULL, auth = NULL,
+               device = EXCLUDED.device, fail_count = 0`,
+        [req.user.id, token, text(req.body?.device, 40) || 'Android app']
+      );
+      return res.json({ on: true });
+    } catch (err) {
+      console.error('push subscribe (app) error:', err);
+      return res.status(500).json({ error: 'Could not switch notifications on' });
+    }
+  }
   if (!pushEnabled()) return res.status(503).json({ error: 'Phone notifications are not set up on the server yet' });
   const sub = req.body?.subscription;
   const endpoint = sub?.endpoint;
@@ -69,7 +93,7 @@ router.post('/unsubscribe', async (req, res) => {
 
 // "Send me a test"
 router.post('/test', async (req, res) => {
-  if (!pushEnabled()) return res.status(503).json({ error: 'Phone notifications are not set up on the server yet' });
+  if (!pushEnabled() && !appPushEnabled()) return res.status(503).json({ error: 'Phone notifications are not set up on the server yet' });
   try {
     const sent = await pushToStaff(req.user.id, (role) => ({
       title: 'Sahayi notifications are on',
