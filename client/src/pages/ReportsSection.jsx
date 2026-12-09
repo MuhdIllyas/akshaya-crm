@@ -950,12 +950,12 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
     })).filter(w => w.value > 0); 
 
     // 2. TRANSFORM MONTHLY TREND FOR RECHARTS
-    const monthlyTrend = monthlyTrendRaw.revenueCollected ? 
-        monthlyTrendRaw.revenueCollected.map((rev, i) => ({
+    const monthlyTrend = monthlyTrendRaw.grossProfit ? 
+        monthlyTrendRaw.grossProfit.map((charges, i) => ({
             month: ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][i],
-            revenue: rev,
+            serviceCharges: charges || 0,
             expenses: monthlyTrendRaw.operatingExpenses[i] || 0
-        })).filter(m => m.revenue > 0 || m.expenses > 0)
+        })).filter(m => m.serviceCharges > 0 || m.expenses > 0)
         : [];
 
     // 3. SAFE FALLBACKS FOR UN-WIRED TABS 
@@ -1106,7 +1106,7 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                             )}
 
                             {/* Dynamic Trend Chart */}
-                            {TREND_REPORTS.includes(report?.id) && monthlyTrend.length > 0 && renderChartCard('Billed vs Operating Expenses, by Month', 
+                            {TREND_REPORTS.includes(report?.id) && monthlyTrend.length > 0 && renderChartCard('Service Charges vs Operating Expenses, by Month', 
                                 <ResponsiveContainer width="100%" height="100%">
                                     <BarChart data={monthlyTrend} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                                         <defs>
@@ -1118,7 +1118,7 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                                         <YAxis tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={formatAxisRupee} axisLine={false} tickLine={false} />
                                         <Tooltip content={<CustomTooltipComponent formatter={formatCurrency} />} />
                                         <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '8px' }} />
-                                        <Bar dataKey="revenue" name="Billed" fill="url(#revenueGrad)" radius={[4, 4, 0, 0]} animationDuration={800} />
+                                        <Bar dataKey="serviceCharges" name="Service Charges" fill="url(#revenueGrad)" radius={[4, 4, 0, 0]} animationDuration={800} />
                                         <Bar dataKey="expenses" name="Operating Expenses" fill="url(#expenseGrad)" radius={[4, 4, 0, 0]} animationDuration={800} />
                                     </BarChart>
                                 </ResponsiveContainer>
@@ -4158,15 +4158,16 @@ const ReportsSection = () => {
         { label: 'Net profit', value: ovValue(ovFin.netProfit), note: 'Selected period', reportId: 2, reportName: 'Profit & Loss' },
     ];
     const ovMonthly = overview?.data?.financials?.monthly || {};
-    const overviewTrend = (ovMonthly.revenueCollected || [])
-        .map((billed, i) => ({
+    // Service charges are what the centre earns; billed amounts include department fees passed on
+    const overviewTrend = (ovMonthly.grossProfit || [])
+        .map((charges, i) => ({
             month: ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][i],
-            billed: billed || 0,
+            serviceCharges: charges || 0,
             expenses: (ovMonthly.operatingExpenses || [])[i] || 0,
         }))
-        .filter(m => m.billed > 0 || m.expenses > 0);
+        .filter(m => m.serviceCharges > 0 || m.expenses > 0);
     const overviewServices = [...(overview?.data?.serviceRevenue || [])]
-        .map(sv => ({ name: sv.service_name, value: Number(sv.revenue_collected || 0) }))
+        .map(sv => ({ name: sv.service_name, value: Number(sv.gross_profit || 0), billed: Number(sv.revenue_collected || 0) }))
         .filter(sv => sv.value > 0)
         .sort((a, b) => b.value - a.value)
         .slice(0, 6);
@@ -4293,8 +4294,8 @@ const ReportsSection = () => {
             {/* ─── OVERVIEW CHARTS (shown once, here) ─── */}
             <div className="grid grid-cols-1 xl:grid-cols-5 gap-4 mb-6">
                 <div className="xl:col-span-3 bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-                    <h3 className="font-semibold text-slate-900 text-sm">Billed and operating expenses, by month</h3>
-                    <p className="text-xs text-slate-500 mt-0.5 mb-3">This year. The current month is a part month.</p>
+                    <h3 className="font-semibold text-slate-900 text-sm">Service charges and operating expenses, by month</h3>
+                    <p className="text-xs text-slate-500 mt-0.5 mb-3">This year. Service charges are what the centre earns, without department fees. The current month is a part month.</p>
                     {overviewTrend.length > 0 ? (
                         <div className="h-64">
                             <ResponsiveContainer width="100%" height="100%">
@@ -4304,28 +4305,31 @@ const ReportsSection = () => {
                                     <YAxis tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={formatAxisRupee} axisLine={false} tickLine={false} width={52} />
                                     <Tooltip content={<CustomTooltip formatter={formatCurrency} />} cursor={{ fill: '#f1f5f9' }} />
                                     <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '8px' }} />
-                                    <Bar dataKey="billed" name="Billed" fill="#2f6fb8" radius={[4, 4, 0, 0]} maxBarSize={28} />
+                                    <Bar dataKey="serviceCharges" name="Service charges" fill="#2f6fb8" radius={[4, 4, 0, 0]} maxBarSize={28} />
                                     <Bar dataKey="expenses" name="Operating expenses" fill="#cf6a0a" radius={[4, 4, 0, 0]} maxBarSize={28} />
                                 </BarChart>
                             </ResponsiveContainer>
                         </div>
                     ) : (
                         <p className="h-64 flex items-center justify-center text-sm text-slate-500">
-                            {isOverviewLoading ? 'Loading…' : 'No billing or expenses recorded this year.'}
+                            {isOverviewLoading ? 'Loading…' : 'No service charges or expenses recorded this year.'}
                         </p>
                     )}
                 </div>
 
                 <div className="xl:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-                    <h3 className="font-semibold text-slate-900 text-sm">Top services by revenue</h3>
-                    <p className="text-xs text-slate-500 mt-0.5 mb-4">Selected period</p>
+                    <h3 className="font-semibold text-slate-900 text-sm">Top services by service charges</h3>
+                    <p className="text-xs text-slate-500 mt-0.5 mb-4">Selected period · billed amount, with department fees, in grey</p>
                     {overviewServices.length > 0 ? (
                         <div className="space-y-3">
                             {overviewServices.map((sv) => (
                                 <div key={sv.name}>
                                     <div className="flex justify-between gap-3 text-sm">
                                         <span className="text-slate-700 truncate">{sv.name}</span>
-                                        <span className="font-semibold text-slate-900">{rupee(sv.value)}</span>
+                                        <span className="whitespace-nowrap">
+                                            <span className="font-semibold text-slate-900">{rupee(sv.value)}</span>
+                                            {sv.billed > sv.value && <span className="text-xs text-slate-500"> of {rupee(sv.billed)} billed</span>}
+                                        </span>
                                     </div>
                                     <div className="h-2 bg-slate-100 rounded mt-1">
                                         <div className="h-2 rounded" style={{ width: `${Math.max((sv.value / overviewServiceMax) * 100, 1)}%`, backgroundColor: '#2f6fb8' }} />
@@ -4335,7 +4339,7 @@ const ReportsSection = () => {
                         </div>
                     ) : (
                         <p className="py-16 text-center text-sm text-slate-500">
-                            {isOverviewLoading ? 'Loading…' : 'No service revenue in this period.'}
+                            {isOverviewLoading ? 'Loading…' : 'No service charges in this period.'}
                         </p>
                     )}
                     <button type="button" onClick={() => openReport(15)} className="mt-4 text-sm font-semibold text-navy-700 hover:underline">
