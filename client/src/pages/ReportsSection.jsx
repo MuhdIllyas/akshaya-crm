@@ -182,8 +182,10 @@ const CustomTooltip = ({ active, payload, label, formatter, labelFormatter }) =>
 };
 
 // ₹1,234 and −₹1,234 (the minus goes before the rupee sign)
-const formatRupee = (n) => `${Number(n) < 0 ? '−' : ''}₹${Math.abs(Number(n || 0)).toLocaleString('en-IN')}`;
-const formatCurrency = (value) => `₹${value.toLocaleString('en-IN')}`;
+// Amounts on screen are shown in whole rupees; the Excel files keep the paise
+const WHOLE_RUPEES = { maximumFractionDigits: 0 };
+const formatRupee = (n) => `${Number(n) < 0 ? '−' : ''}₹${Math.abs(Number(n || 0)).toLocaleString('en-IN', WHOLE_RUPEES)}`;
+const formatCurrency = (value) => `₹${value.toLocaleString('en-IN', WHOLE_RUPEES)}`;
 // Axis labels in Indian units: ₹850, ₹12k, ₹4.65L, ₹1.2Cr
 const formatAxisRupee = (v) => {
     const n = Math.abs(Number(v) || 0);
@@ -1224,8 +1226,8 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                                 <>
                                     <div className="grid grid-cols-3 gap-3">
                                         <StatCard title="Total Transactions" value={ledgerSummary.count} subtitle="Selected Period" icon={FiActivity} color="bg-navy-700" />
-                                        <StatCard title="Total Credit (In)" value={`₹${ledgerSummary.credit.toLocaleString('en-IN')}`} subtitle="Selected Period" icon={FiTrendingUp} color="bg-emerald-600" />
-                                        <StatCard title="Total Debit (Out)" value={`₹${ledgerSummary.debit.toLocaleString('en-IN')}`} subtitle="Selected Period" icon={FiTrendingDown} color="bg-rose-600" />
+                                        <StatCard title="Total Credit (In)" value={`₹${ledgerSummary.credit.toLocaleString('en-IN', WHOLE_RUPEES)}`} subtitle="Selected Period" icon={FiTrendingUp} color="bg-emerald-600" />
+                                        <StatCard title="Total Debit (Out)" value={`₹${ledgerSummary.debit.toLocaleString('en-IN', WHOLE_RUPEES)}`} subtitle="Selected Period" icon={FiTrendingDown} color="bg-rose-600" />
                                     </div>
                                     {renderChartCard('Transaction Volume by Category',
                                         <ResponsiveContainer width="100%" height="100%">
@@ -1248,7 +1250,7 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                             {report?.id === 8 && pendingCollectionsData.length > 0 && (
                                 <>
                                     <div className="grid grid-cols-2 gap-3">
-                                        <StatCard title="Total Outstanding" value={`₹${pendingSummary.totalDue.toLocaleString('en-IN')}`} subtitle="From Selected Period" icon={FiClock} color="bg-amber-600" />
+                                        <StatCard title="Total Outstanding" value={`₹${pendingSummary.totalDue.toLocaleString('en-IN', WHOLE_RUPEES)}`} subtitle="From Selected Period" icon={FiClock} color="bg-amber-600" />
                                         <StatCard title="Pending Customers" value={pendingSummary.count} subtitle="With Unpaid Balances" icon={FiUsers} color="bg-rose-600" />
                                     </div>
                                     {renderChartCard('Top 10 Highest Pending Balances',
@@ -1276,7 +1278,7 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                                         <StatCard 
                                             title="Top Performer" 
                                             value={topPerformer?.staff_name || '-'} 
-                                            subtitle={`₹${(topPerformer?.total_revenue || 0).toLocaleString('en-IN')} Generated`} 
+                                            subtitle={`₹${(topPerformer?.total_revenue || 0).toLocaleString('en-IN', WHOLE_RUPEES)} Generated`} 
                                             icon={FiAward} 
                                             color="bg-amber-500" 
                                         />
@@ -1306,9 +1308,9 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                             {report?.id === 11 && salaryData.length > 0 && (
                                 <>
                                     <div className="grid grid-cols-3 gap-3">
-                                        <StatCard title="Total Net Payroll" value={`₹${salarySummary.totalPayroll.toLocaleString('en-IN')}`} subtitle="For Selected Months" icon={FiDollarSign} color="bg-navy-700" />
+                                        <StatCard title="Total Net Payroll" value={`₹${salarySummary.totalPayroll.toLocaleString('en-IN', WHOLE_RUPEES)}`} subtitle="For Selected Months" icon={FiDollarSign} color="bg-navy-700" />
                                         <StatCard title="Pending Payouts" value={salarySummary.pendingPayouts} subtitle="Awaiting 'Send' Status" icon={FiClock} color="bg-amber-500" />
-                                        <StatCard title="Total Deductions" value={`₹${salarySummary.totalDeductions.toLocaleString('en-IN')}`} subtitle="Recovered / Withheld" icon={FiTrendingDown} color="bg-rose-600" />
+                                        <StatCard title="Total Deductions" value={`₹${salarySummary.totalDeductions.toLocaleString('en-IN', WHOLE_RUPEES)}`} subtitle="Recovered / Withheld" icon={FiTrendingDown} color="bg-rose-600" />
                                     </div>
                                     {renderChartCard('Net Salary Distribution',
                                         <ResponsiveContainer width="100%" height="100%">
@@ -1331,9 +1333,9 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                             {report?.id === 34 && salaryAdvanceData.length > 0 && (
                                 <>
                                     <div className="grid grid-cols-3 gap-3">
-                                        <StatCard title="Total Advances Given" value={`₹${advanceSummary.totalGiven.toLocaleString('en-IN')}`} subtitle="In Selected Period" icon={FiTrendingUp} color="bg-amber-500" />
-                                        <StatCard title="Total Recovered" value={`₹${advanceSummary.totalRecovered.toLocaleString('en-IN')}`} subtitle="Deducted from salary" icon={FiCheckCircle} color="bg-emerald-600" />
-                                        <StatCard title="Pending Balances" value={`₹${advanceSummary.totalPending.toLocaleString('en-IN')}`} subtitle="Yet to be recovered" icon={FiClock} color="bg-rose-600" />
+                                        <StatCard title="Total Advances Given" value={`₹${advanceSummary.totalGiven.toLocaleString('en-IN', WHOLE_RUPEES)}`} subtitle="In Selected Period" icon={FiTrendingUp} color="bg-amber-500" />
+                                        <StatCard title="Total Recovered" value={`₹${advanceSummary.totalRecovered.toLocaleString('en-IN', WHOLE_RUPEES)}`} subtitle="Deducted from salary" icon={FiCheckCircle} color="bg-emerald-600" />
+                                        <StatCard title="Pending Balances" value={`₹${advanceSummary.totalPending.toLocaleString('en-IN', WHOLE_RUPEES)}`} subtitle="Yet to be recovered" icon={FiClock} color="bg-rose-600" />
                                     </div>
                                     {renderChartCard('Pending vs Recovered Advances by Staff',
                                         <ResponsiveContainer width="100%" height="100%">
@@ -1359,7 +1361,7 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                             {report?.id === 12 && incentiveData.length > 0 && (
                                 <>
                                     <div className="grid grid-cols-2 gap-3">
-                                        <StatCard title="Total Suggested Bonuses" value={`₹${totalSuggestedBonus.toLocaleString('en-IN')}`} subtitle="If 100% approved" icon={FiStar} color="bg-amber-500" />
+                                        <StatCard title="Total Suggested Bonuses" value={`₹${totalSuggestedBonus.toLocaleString('en-IN', WHOLE_RUPEES)}`} subtitle="If 100% approved" icon={FiStar} color="bg-amber-500" />
                                         <StatCard title="Highest KPI Score" value={`${incentiveData[0]?.incentive_score || 0}/100`} subtitle={`Achieved by ${incentiveData[0]?.staff_name}`} icon={FiAward} color="bg-navy-700" />
                                     </div>
                                     {renderChartCard('Staff KPI Scores (Performance & Efficiency)',
@@ -1441,8 +1443,8 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                             {report?.id === 16 && serviceProfitData.length > 0 && (
                                 <>
                                     <div className="grid grid-cols-2 gap-3">
-                                        <StatCard title="Total Service Profit" value={`₹${profitSummary.totalProfit.toLocaleString('en-IN')}`} subtitle="Across all completed services" icon={FiTrendingUp} color="bg-navy-700" />
-                                        <StatCard title="Most Profitable Service" value={profitSummary.mostProfitable?.service_name || '-'} subtitle={`Generated ₹${(profitSummary.mostProfitable?.gross_profit || 0).toLocaleString('en-IN')}`} icon={FiAward} color="bg-emerald-600" />
+                                        <StatCard title="Total Service Profit" value={`₹${profitSummary.totalProfit.toLocaleString('en-IN', WHOLE_RUPEES)}`} subtitle="Across all completed services" icon={FiTrendingUp} color="bg-navy-700" />
+                                        <StatCard title="Most Profitable Service" value={profitSummary.mostProfitable?.service_name || '-'} subtitle={`Generated ₹${(profitSummary.mostProfitable?.gross_profit || 0).toLocaleString('en-IN', WHOLE_RUPEES)}`} icon={FiAward} color="bg-emerald-600" />
                                     </div>
                                     {renderChartCard('Top 10 Most Profitable Services',
                                         <ResponsiveContainer width="100%" height="100%">
@@ -1606,7 +1608,7 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                             {report?.id === 22 && (
                                 <div className="grid grid-cols-2 gap-3">
                                     <StatCard title="Total New Customers" value={newCustomerData.length} subtitle="Acquired in Period" icon={FiUserPlus} color="bg-emerald-600" />
-                                    <StatCard title="Total Initial Revenue" value={`₹${newCustomerData.reduce((sum, c) => sum + c.total_spent, 0).toLocaleString('en-IN')}`} subtitle="Generated by new clients" icon={FiDollarSign} color="bg-navy-700" />
+                                    <StatCard title="Total Initial Revenue" value={`₹${newCustomerData.reduce((sum, c) => sum + c.total_spent, 0).toLocaleString('en-IN', WHOLE_RUPEES)}`} subtitle="Generated by new clients" icon={FiDollarSign} color="bg-navy-700" />
                                 </div>
                             )}
 
@@ -1615,7 +1617,7 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                                 <>
                                     <div className="grid grid-cols-3 gap-3">
                                         <StatCard title="Total Repeat Customers" value={repeatStats.totalVips} subtitle="Visited in this period" icon={FiRefreshCw} color="bg-emerald-600" />
-                                        <StatCard title="Avg Lifetime Value (LTV)" value={`₹${avgLTV.toLocaleString('en-IN')}`} subtitle="Per returning customer" icon={FiTrendingUp} color="bg-navy-700" />
+                                        <StatCard title="Avg Lifetime Value (LTV)" value={`₹${avgLTV.toLocaleString('en-IN', WHOLE_RUPEES)}`} subtitle="Per returning customer" icon={FiTrendingUp} color="bg-navy-700" />
                                         <StatCard title="Most Loyal VIP" value={repeatStats.mostFrequent?.customer_name || '-'} subtitle={`${repeatStats.mostFrequent?.lifetime_visits || 0} lifetime visits`} icon={FiAward} color="bg-amber-500" />
                                     </div>
                                     
@@ -1651,7 +1653,7 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                                     <div className="grid grid-cols-3 gap-3">
                                         <StatCard title="Total Interactions" value={activityData.length} subtitle="Services logged in period" icon={FiActivity} color="bg-navy-700" />
                                         <StatCard title="Unique Customers" value={new Set(activityData.map(a => a.phone)).size} subtitle="Distinct individuals" icon={FiUsers} color="bg-emerald-600" />
-                                        <StatCard title="Total Value Generated" value={`₹${activityData.reduce((sum, a) => sum + a.amount, 0).toLocaleString('en-IN')}`} subtitle="Across all logged activity" icon={FiDollarSign} color="bg-amber-500" />
+                                        <StatCard title="Total Value Generated" value={`₹${activityData.reduce((sum, a) => sum + a.amount, 0).toLocaleString('en-IN', WHOLE_RUPEES)}`} subtitle="Across all logged activity" icon={FiDollarSign} color="bg-amber-500" />
                                     </div>
                                     {renderChartCard('Customer Footfall Timeline',
                                         <ResponsiveContainer width="100%" height="100%">
@@ -1700,9 +1702,9 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                             {report?.id === 26 && teamFinData.length > 0 && (
                                 <>
                                     <div className="grid grid-cols-3 gap-3">
-                                        <StatCard title="Team Gross Profit" value={`₹${teamStats.totalRev.toLocaleString('en-IN')}`} subtitle="Across all active teams" icon={FiTrendingUp} color="bg-emerald-600" />
-                                        <StatCard title="Team Overhead Expenses" value={`₹${teamStats.totalExp.toLocaleString('en-IN')}`} subtitle="Directly mapped team costs" icon={FiTrendingDown} color="bg-rose-600" />
-                                        <StatCard title="Most Profitable Team" value={teamStats.topTeam?.team_name || '-'} subtitle={`₹${(teamStats.topTeam?.net_profit || 0).toLocaleString('en-IN')} Net Profit`} icon={FiAward} color="bg-navy-700" />
+                                        <StatCard title="Team Gross Profit" value={`₹${teamStats.totalRev.toLocaleString('en-IN', WHOLE_RUPEES)}`} subtitle="Across all active teams" icon={FiTrendingUp} color="bg-emerald-600" />
+                                        <StatCard title="Team Overhead Expenses" value={`₹${teamStats.totalExp.toLocaleString('en-IN', WHOLE_RUPEES)}`} subtitle="Directly mapped team costs" icon={FiTrendingDown} color="bg-rose-600" />
+                                        <StatCard title="Most Profitable Team" value={teamStats.topTeam?.team_name || '-'} subtitle={`₹${(teamStats.topTeam?.net_profit || 0).toLocaleString('en-IN', WHOLE_RUPEES)} Net Profit`} icon={FiAward} color="bg-navy-700" />
                                     </div>
                                     {renderChartCard('Team Performance (Gross Profit vs Overhead)',
                                         <ResponsiveContainer width="100%" height="100%">
@@ -1748,7 +1750,7 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                             {report?.id === 28 && teamContribData.length > 0 && (
                                 <>
                                     <div className="grid grid-cols-2 gap-3">
-                                        <StatCard title="Top Overall Contributor" value={topOverallContributor?.staff_name || '-'} subtitle={`Generated ₹${(topOverallContributor?.gross_profit || 0).toLocaleString('en-IN')} in profit`} icon={FiAward} color="bg-amber-500" />
+                                        <StatCard title="Top Overall Contributor" value={topOverallContributor?.staff_name || '-'} subtitle={`Generated ₹${(topOverallContributor?.gross_profit || 0).toLocaleString('en-IN', WHOLE_RUPEES)} in profit`} icon={FiAward} color="bg-amber-500" />
                                         <StatCard title="Total Assigned Members" value={teamContribData.length} subtitle="Staff members mapped to teams" icon={FiUsers} color="bg-navy-700" />
                                     </div>
                                     <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 flex items-center space-x-3">
@@ -1767,8 +1769,8 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                             {report?.id === 29 && centreComparisonData.length > 0 && (
                                 <>
                                     <div className="grid grid-cols-3 gap-3">
-                                        <StatCard title="Highest Revenue" value={topRevenueCentre?.centre_name || '-'} subtitle={`₹${(topRevenueCentre?.total_revenue || 0).toLocaleString('en-IN')}`} icon={FiTrendingUp} color="bg-emerald-600" />
-                                        <StatCard title="Highest Net Profit" value={topProfitCentre?.centre_name || '-'} subtitle={`₹${(topProfitCentre?.net_profit || 0).toLocaleString('en-IN')}`} icon={FiAward} color="bg-navy-700" />
+                                        <StatCard title="Highest Revenue" value={topRevenueCentre?.centre_name || '-'} subtitle={`₹${(topRevenueCentre?.total_revenue || 0).toLocaleString('en-IN', WHOLE_RUPEES)}`} icon={FiTrendingUp} color="bg-emerald-600" />
+                                        <StatCard title="Highest Net Profit" value={topProfitCentre?.centre_name || '-'} subtitle={`₹${(topProfitCentre?.net_profit || 0).toLocaleString('en-IN', WHOLE_RUPEES)}`} icon={FiAward} color="bg-navy-700" />
                                         <StatCard title="Highest Service Volume" value={topVolumeCentre?.centre_name || '-'} subtitle={`${topVolumeCentre?.total_services || 0} services`} icon={FiActivity} color="bg-amber-500" />
                                     </div>
                                     {renderChartCard('Centre Comparison (Gross Profit vs Expenses)',
@@ -1795,9 +1797,9 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                             {report?.id === 30 && revCentreSummary.length > 0 && (
                                 <>
                                     <div className="grid grid-cols-3 gap-3">
-                                        <StatCard title="Total Global Revenue" value={`₹${totalGlobalRevenue.toLocaleString('en-IN')}`} subtitle="Across all centres" icon={FiDollarSign} color="bg-navy-700" />
-                                        <StatCard title="Top Generating Centre" value={topRevCentreObj?.centre_name || '-'} subtitle={`Generated ₹${(topRevCentreObj?.total_revenue || 0).toLocaleString('en-IN')}`} icon={FiAward} color="bg-emerald-600" />
-                                        <StatCard title="Average per Centre" value={`₹${avgRevenuePerCentre.toLocaleString('en-IN')}`} subtitle="Baseline comparison" icon={FiActivity} color="bg-amber-500" />
+                                        <StatCard title="Total Global Revenue" value={`₹${totalGlobalRevenue.toLocaleString('en-IN', WHOLE_RUPEES)}`} subtitle="Across all centres" icon={FiDollarSign} color="bg-navy-700" />
+                                        <StatCard title="Top Generating Centre" value={topRevCentreObj?.centre_name || '-'} subtitle={`Generated ₹${(topRevCentreObj?.total_revenue || 0).toLocaleString('en-IN', WHOLE_RUPEES)}`} icon={FiAward} color="bg-emerald-600" />
+                                        <StatCard title="Average per Centre" value={`₹${avgRevenuePerCentre.toLocaleString('en-IN', WHOLE_RUPEES)}`} subtitle="Baseline comparison" icon={FiActivity} color="bg-amber-500" />
                                     </div>
                                     
                                     {renderChartCard('Daily Revenue Timeline Comparison',
@@ -1832,8 +1834,8 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                             {report?.id === 31 && profitCentreSummary.length > 0 && (
                                 <>
                                     <div className="grid grid-cols-3 gap-3">
-                                        <StatCard title="Total Global Net Profit" value={`₹${totalGlobalProfit.toLocaleString('en-IN')}`} subtitle="Across all centres" icon={FiDollarSign} color="bg-navy-700" />
-                                        <StatCard title="Most Profitable Centre" value={topProfitCentreObj2?.centre_name || '-'} subtitle={`Generated ₹${(topProfitCentreObj2?.net_profit || 0).toLocaleString('en-IN')}`} icon={FiAward} color="bg-emerald-600" />
+                                        <StatCard title="Total Global Net Profit" value={`₹${totalGlobalProfit.toLocaleString('en-IN', WHOLE_RUPEES)}`} subtitle="Across all centres" icon={FiDollarSign} color="bg-navy-700" />
+                                        <StatCard title="Most Profitable Centre" value={topProfitCentreObj2?.centre_name || '-'} subtitle={`Generated ₹${(topProfitCentreObj2?.net_profit || 0).toLocaleString('en-IN', WHOLE_RUPEES)}`} icon={FiAward} color="bg-emerald-600" />
                                         <StatCard title="Profitable Centres" value={`${profitableCentresCount} / ${profitCentreSummary.length}`} subtitle="Operating in the green" icon={FiTrendingUp} color={profitableCentresCount === profitCentreSummary.length ? "bg-emerald-500" : "bg-amber-500"} />
                                     </div>
                                     
@@ -1949,9 +1951,9 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                                                     <tr key={idx} className="hover:bg-slate-50 transition-colors">
                                                         <td className="px-4 py-3 text-sm font-bold text-slate-900"><StaffName id={row.staff_id} name={row.staff_name} /></td>
                                                         <td className="px-4 py-3 text-sm text-slate-600">{new Date(row.date_given).toLocaleDateString('en-IN')}</td>
-                                                        <td className="px-4 py-3 text-sm font-medium text-slate-900 text-right">₹{row.amount_given.toLocaleString('en-IN')}</td>
-                                                        <td className="px-4 py-3 text-sm font-medium text-emerald-600 text-right">₹{row.amount_recovered.toLocaleString('en-IN')}</td>
-                                                        <td className="px-4 py-3 text-sm font-bold text-rose-600 text-right">₹{row.pending_balance.toLocaleString('en-IN')}</td>
+                                                        <td className="px-4 py-3 text-sm font-medium text-slate-900 text-right">₹{row.amount_given.toLocaleString('en-IN', WHOLE_RUPEES)}</td>
+                                                        <td className="px-4 py-3 text-sm font-medium text-emerald-600 text-right">₹{row.amount_recovered.toLocaleString('en-IN', WHOLE_RUPEES)}</td>
+                                                        <td className="px-4 py-3 text-sm font-bold text-rose-600 text-right">₹{row.pending_balance.toLocaleString('en-IN', WHOLE_RUPEES)}</td>
                                                         <td className="px-4 py-3 text-center">
                                                             <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-bold tracking-wider ${row.status === 'cleared' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
                                                                 {row.status.toUpperCase()}
@@ -1985,7 +1987,7 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                                                         <td className="px-4 py-3 text-sm font-bold text-slate-900">{row.centre_name}</td>
                                                         <td className="px-4 py-3 text-sm text-slate-600">{row.service_category}</td>
                                                         <td className="px-4 py-3 text-sm text-slate-600 text-center font-medium">{row.volume}</td>
-                                                        <td className="px-4 py-3 text-sm text-emerald-600 text-right font-medium">₹{row.revenue.toLocaleString('en-IN')}</td>
+                                                        <td className="px-4 py-3 text-sm text-emerald-600 text-right font-medium">₹{row.revenue.toLocaleString('en-IN', WHOLE_RUPEES)}</td>
                                                     </tr>
                                                 ))
                                             ) : (
@@ -2053,10 +2055,10 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                                                                 {row.centre_name}
                                                             </div>
                                                         </td>
-                                                        <td className="px-4 py-3 text-sm text-emerald-600 text-right font-medium">₹{row.gross_profit.toLocaleString('en-IN')}</td>
-                                                        <td className="px-4 py-3 text-sm text-rose-600 text-right font-medium">- ₹{row.total_expenses.toLocaleString('en-IN')}</td>
+                                                        <td className="px-4 py-3 text-sm text-emerald-600 text-right font-medium">₹{row.gross_profit.toLocaleString('en-IN', WHOLE_RUPEES)}</td>
+                                                        <td className="px-4 py-3 text-sm text-rose-600 text-right font-medium">- ₹{row.total_expenses.toLocaleString('en-IN', WHOLE_RUPEES)}</td>
                                                         <td className={`px-4 py-3 text-sm text-right font-bold ${row.net_profit >= 0 ? 'text-navy-700 bg-slate-100/30' : 'text-rose-600 bg-rose-50/30'}`}>
-                                                            ₹{row.net_profit.toLocaleString('en-IN')}
+                                                            ₹{row.net_profit.toLocaleString('en-IN', WHOLE_RUPEES)}
                                                         </td>
                                                         <td className="px-4 py-3 text-center">
                                                             <span className={`inline-flex items-center px-2.5 py-1 rounded text-xs font-bold tracking-wider ${row.net_profit >= 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}`}>
@@ -2102,9 +2104,9 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                                                             </div>
                                                         </td>
                                                         <td className="px-4 py-3 text-sm text-slate-600 text-center font-medium">{row.total_services}</td>
-                                                        <td className="px-4 py-3 text-sm text-emerald-600 text-right font-medium">₹{row.total_revenue.toLocaleString('en-IN')}</td>
-                                                        <td className="px-4 py-3 text-sm text-rose-600 text-right font-medium">- ₹{row.total_dept_charges.toLocaleString('en-IN')}</td>
-                                                        <td className="px-4 py-3 text-sm text-navy-700 text-right font-bold bg-slate-100/30">₹{row.gross_profit.toLocaleString('en-IN')}</td>
+                                                        <td className="px-4 py-3 text-sm text-emerald-600 text-right font-medium">₹{row.total_revenue.toLocaleString('en-IN', WHOLE_RUPEES)}</td>
+                                                        <td className="px-4 py-3 text-sm text-rose-600 text-right font-medium">- ₹{row.total_dept_charges.toLocaleString('en-IN', WHOLE_RUPEES)}</td>
+                                                        <td className="px-4 py-3 text-sm text-navy-700 text-right font-bold bg-slate-100/30">₹{row.gross_profit.toLocaleString('en-IN', WHOLE_RUPEES)}</td>
                                                     </tr>
                                                 ))
                                             ) : (
@@ -2151,10 +2153,10 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                                                             </span>
                                                         </td>
                                                         <td className="px-4 py-3 text-sm text-slate-600 text-center font-medium">{row.total_services}</td>
-                                                        <td className="px-4 py-3 text-sm text-slate-600 text-right">₹{row.total_revenue.toLocaleString('en-IN')}</td>
-                                                        <td className="px-4 py-3 text-sm text-emerald-600 text-right font-medium">₹{row.gross_profit.toLocaleString('en-IN')}</td>
-                                                        <td className="px-4 py-3 text-sm text-rose-600 text-right font-medium">- ₹{row.total_expenses.toLocaleString('en-IN')}</td>
-                                                        <td className="px-4 py-3 text-sm text-navy-700 text-right font-bold bg-slate-100/30">₹{row.net_profit.toLocaleString('en-IN')}</td>
+                                                        <td className="px-4 py-3 text-sm text-slate-600 text-right">₹{row.total_revenue.toLocaleString('en-IN', WHOLE_RUPEES)}</td>
+                                                        <td className="px-4 py-3 text-sm text-emerald-600 text-right font-medium">₹{row.gross_profit.toLocaleString('en-IN', WHOLE_RUPEES)}</td>
+                                                        <td className="px-4 py-3 text-sm text-rose-600 text-right font-medium">- ₹{row.total_expenses.toLocaleString('en-IN', WHOLE_RUPEES)}</td>
+                                                        <td className="px-4 py-3 text-sm text-navy-700 text-right font-bold bg-slate-100/30">₹{row.net_profit.toLocaleString('en-IN', WHOLE_RUPEES)}</td>
                                                     </tr>
                                                 ))
                                             ) : (
@@ -2213,7 +2215,7 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                                                                                     {data.totalServices} Total Services
                                                                                 </span>
                                                                                 <span className="text-xs font-bold text-emerald-700 bg-emerald-100/80 px-2 py-0.5 rounded-full uppercase tracking-wider">
-                                                                                    ₹{data.totalProfit.toLocaleString('en-IN')} Team Profit
+                                                                                    ₹{data.totalProfit.toLocaleString('en-IN', WHOLE_RUPEES)} Team Profit
                                                                                 </span>
                                                                             </div>
                                                                         </div>
@@ -2236,10 +2238,10 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                                                                             {row.services_completed}
                                                                         </td>
                                                                         <td className="px-4 py-3 text-sm text-slate-600 text-right">
-                                                                            ₹{row.revenue_generated.toLocaleString('en-IN')}
+                                                                            ₹{row.revenue_generated.toLocaleString('en-IN', WHOLE_RUPEES)}
                                                                         </td>
                                                                         <td className={`px-4 py-3 text-sm text-right font-bold ${row.gross_profit === 0 ? 'text-slate-400' : 'text-navy-700'}`}>
-                                                                            ₹{row.gross_profit.toLocaleString('en-IN')}
+                                                                            ₹{row.gross_profit.toLocaleString('en-IN', WHOLE_RUPEES)}
                                                                         </td>
                                                                     </tr>
                                                                 ))}
@@ -2345,16 +2347,16 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                                                             {row.total_services}
                                                         </td>
                                                         <td className="px-4 py-3 text-sm text-slate-600 text-right">
-                                                            ₹{row.total_revenue.toLocaleString('en-IN')}
+                                                            ₹{row.total_revenue.toLocaleString('en-IN', WHOLE_RUPEES)}
                                                         </td>
                                                         <td className="px-4 py-3 text-sm text-emerald-600 text-right font-medium">
-                                                            ₹{row.gross_profit.toLocaleString('en-IN')}
+                                                            ₹{row.gross_profit.toLocaleString('en-IN', WHOLE_RUPEES)}
                                                         </td>
                                                         <td className="px-4 py-3 text-sm text-rose-600 text-right font-medium">
-                                                            - ₹{row.total_expenses.toLocaleString('en-IN')}
+                                                            - ₹{row.total_expenses.toLocaleString('en-IN', WHOLE_RUPEES)}
                                                         </td>
                                                         <td className="px-4 py-3 text-sm text-navy-700 text-right font-bold bg-slate-100/30">
-                                                            ₹{row.net_profit.toLocaleString('en-IN')}
+                                                            ₹{row.net_profit.toLocaleString('en-IN', WHOLE_RUPEES)}
                                                         </td>
                                                     </tr>
                                                 ))
@@ -2462,7 +2464,7 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                                                             </span>
                                                         </td>
                                                         <td className="px-4 py-3 text-sm text-navy-700 text-right font-bold">
-                                                            ₹{row.amount.toLocaleString('en-IN')}
+                                                            ₹{row.amount.toLocaleString('en-IN', WHOLE_RUPEES)}
                                                         </td>
                                                     </tr>
                                                 ))
@@ -2514,7 +2516,7 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                                                             </span>
                                                         </td>
                                                         <td className="px-4 py-3 text-sm text-navy-700 text-right font-bold">
-                                                            ₹{row.lifetime_spent.toLocaleString('en-IN')}
+                                                            ₹{row.lifetime_spent.toLocaleString('en-IN', WHOLE_RUPEES)}
                                                         </td>
                                                         <td className="px-4 py-3 text-sm text-slate-500 text-right">
                                                             {new Date(row.first_visit).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' })}
@@ -2572,7 +2574,7 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                                                             {row.total_services}
                                                         </td>
                                                         <td className="px-4 py-3 text-sm text-emerald-600 text-right font-bold">
-                                                            ₹{row.total_spent.toLocaleString('en-IN')}
+                                                            ₹{row.total_spent.toLocaleString('en-IN', WHOLE_RUPEES)}
                                                         </td>
                                                     </tr>
                                                 ))
@@ -2629,7 +2631,7 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                                                             {row.total_services}
                                                         </td>
                                                         <td className="px-4 py-3 text-sm text-emerald-600 text-right font-bold">
-                                                            ₹{row.total_spent.toLocaleString('en-IN')}
+                                                            ₹{row.total_spent.toLocaleString('en-IN', WHOLE_RUPEES)}
                                                         </td>
                                                     </tr>
                                                 ))
@@ -2734,7 +2736,7 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                                                                                     {data.totalServices} Total Services
                                                                                 </span>
                                                                                 <span className="text-xs font-bold text-emerald-700 bg-emerald-100/80 px-2 py-0.5 rounded-full uppercase tracking-wider">
-                                                                                    ₹{data.totalProfit.toLocaleString('en-IN')} Profit
+                                                                                    ₹{data.totalProfit.toLocaleString('en-IN', WHOLE_RUPEES)} Profit
                                                                                 </span>
                                                                             </div>
                                                                         </div>
@@ -2748,9 +2750,9 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                                                                             {row.service_name}
                                                                         </td>
                                                                         <td className="px-4 py-3 text-sm text-slate-600 text-center">{row.total_requests}</td>
-                                                                        <td className="px-4 py-3 text-sm text-slate-600 text-right font-medium">₹{row.revenue_collected.toLocaleString('en-IN')}</td>
+                                                                        <td className="px-4 py-3 text-sm text-slate-600 text-right font-medium">₹{row.revenue_collected.toLocaleString('en-IN', WHOLE_RUPEES)}</td>
                                                                         <td className="px-4 py-3 text-sm text-navy-700 text-right font-bold">
-                                                                            ₹{row.gross_profit.toLocaleString('en-IN')}
+                                                                            ₹{row.gross_profit.toLocaleString('en-IN', WHOLE_RUPEES)}
                                                                         </td>
                                                                     </tr>
                                                                 ))}
@@ -2905,10 +2907,10 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                                                             </div>
                                                         </td>
                                                         <td className="px-4 py-3 text-sm text-slate-600 text-center">{row.total_requests}</td>
-                                                        <td className="px-4 py-3 text-sm text-emerald-600 text-right">₹{row.revenue_collected.toLocaleString('en-IN')}</td>
-                                                        <td className="px-4 py-3 text-sm text-rose-600 text-right">- ₹{row.department_charges.toLocaleString('en-IN')}</td>
+                                                        <td className="px-4 py-3 text-sm text-emerald-600 text-right">₹{row.revenue_collected.toLocaleString('en-IN', WHOLE_RUPEES)}</td>
+                                                        <td className="px-4 py-3 text-sm text-rose-600 text-right">- ₹{row.department_charges.toLocaleString('en-IN', WHOLE_RUPEES)}</td>
                                                         <td className="px-4 py-3 text-sm text-navy-700 text-right font-bold bg-slate-100/30">
-                                                            ₹{row.gross_profit.toLocaleString('en-IN')}
+                                                            ₹{row.gross_profit.toLocaleString('en-IN', WHOLE_RUPEES)}
                                                         </td>
                                                     </tr>
                                                 ))
@@ -3059,7 +3061,7 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                                                     <tr key={idx} className="hover:bg-slate-50 transition-colors">
                                                         <td className="px-4 py-3 text-sm text-slate-900 font-bold"><StaffName id={row.staff_id} name={row.staff_name} /></td>
                                                         <td className="px-4 py-3 text-sm text-slate-600 text-center">{row.services_completed}</td>
-                                                        <td className="px-4 py-3 text-sm text-emerald-600 text-right font-medium">₹{row.service_charge_earned.toLocaleString('en-IN')}</td>
+                                                        <td className="px-4 py-3 text-sm text-emerald-600 text-right font-medium">₹{row.service_charge_earned.toLocaleString('en-IN', WHOLE_RUPEES)}</td>
                                                         <td className="px-4 py-3 text-sm text-slate-600 text-center">
                                                             {row.avg_staff_rating > 0 ? (
                                                                 <span className="flex items-center justify-center text-amber-500 font-bold">
@@ -3076,7 +3078,7 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                                                             </span>
                                                         </td>
                                                         <td className="px-4 py-3 text-sm text-navy-700 text-right font-bold">
-                                                            ₹{row.suggested_bonus.toLocaleString('en-IN')}
+                                                            ₹{row.suggested_bonus.toLocaleString('en-IN', WHOLE_RUPEES)}
                                                         </td>
                                                     </tr>
                                                 ))
@@ -3123,14 +3125,14 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                                                             <div className="text-xs text-navy-500 font-medium mt-0.5">Based on hours</div>
                                                         </td>
                                                         <td className="px-4 py-3 text-sm text-slate-600 text-right">
-                                                            <div>₹{row.basic.toLocaleString('en-IN')} Basic</div>
-                                                            <div className="text-xs text-slate-500">+ ₹{row.total_allowances.toLocaleString('en-IN')} Alwcs & Bonus</div>
+                                                            <div>₹{row.basic.toLocaleString('en-IN', WHOLE_RUPEES)} Basic</div>
+                                                            <div className="text-xs text-slate-500">+ ₹{row.total_allowances.toLocaleString('en-IN', WHOLE_RUPEES)} Alwcs & Bonus</div>
                                                         </td>
                                                         <td className="px-4 py-3 text-sm text-rose-600 text-right font-medium">
-                                                            - ₹{row.deductions.toLocaleString('en-IN')}
+                                                            - ₹{row.deductions.toLocaleString('en-IN', WHOLE_RUPEES)}
                                                         </td>
                                                         <td className="px-4 py-3 text-sm text-navy-700 text-right font-black bg-slate-100/30">
-                                                            ₹{row.net_salary.toLocaleString('en-IN')}
+                                                            ₹{row.net_salary.toLocaleString('en-IN', WHOLE_RUPEES)}
                                                         </td>
                                                         <td className="px-4 py-3 text-center">
                                                             {/* 👇 Safely handles both 'sent' (old engine) and 'paid' (new engine) */}
@@ -3180,8 +3182,8 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                                                             </div>
                                                         </td>
                                                         <td className="px-4 py-3 text-sm text-slate-600 text-center">{row.total_services}</td>
-                                                        <td className="px-4 py-3 text-sm text-emerald-600 text-right font-medium">₹{row.total_revenue.toLocaleString('en-IN')}</td>
-                                                        <td className="px-4 py-3 text-sm text-navy-700 text-right font-bold">₹{row.gross_profit.toLocaleString('en-IN')}</td>
+                                                        <td className="px-4 py-3 text-sm text-emerald-600 text-right font-medium">₹{row.total_revenue.toLocaleString('en-IN', WHOLE_RUPEES)}</td>
+                                                        <td className="px-4 py-3 text-sm text-navy-700 text-right font-bold">₹{row.gross_profit.toLocaleString('en-IN', WHOLE_RUPEES)}</td>
                                                     </tr>
                                                 ))
                                             ) : (
@@ -3304,9 +3306,9 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                                                         </td>
                                                         <td className="px-4 py-3 text-sm text-slate-600">{row.phone}</td>
                                                         <td className="px-4 py-3 text-sm text-slate-600">{row.service_name}</td>
-                                                        <td className="px-4 py-3 text-sm text-slate-500 text-right">₹{row.total_charges.toLocaleString('en-IN')}</td>
+                                                        <td className="px-4 py-3 text-sm text-slate-500 text-right">₹{row.total_charges.toLocaleString('en-IN', WHOLE_RUPEES)}</td>
                                                         <td className="px-4 py-3 text-sm text-amber-600 text-right font-bold">
-                                                            ₹{row.balance_due.toLocaleString('en-IN')}
+                                                            ₹{row.balance_due.toLocaleString('en-IN', WHOLE_RUPEES)}
                                                         </td>
                                                     </tr>
                                                 ))
@@ -3361,7 +3363,7 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                                                             </span>
                                                         </td>
                                                         <td className={`px-4 py-3 text-sm text-right font-bold ${row.type === 'credit' ? 'text-emerald-600' : 'text-rose-600'}`}>
-                                                            {row.type === 'credit' ? '+' : '-'}₹{row.amount.toLocaleString('en-IN')}
+                                                            {row.type === 'credit' ? '+' : '-'}₹{row.amount.toLocaleString('en-IN', WHOLE_RUPEES)}
                                                         </td>
                                                     </tr>
                                                 ))
@@ -3404,10 +3406,10 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                                                         <td className="px-4 py-3 text-sm text-slate-900 font-medium">
                                                             {new Date(row.date).toLocaleDateString('en-IN', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' })}
                                                         </td>
-                                                        <td className="px-4 py-3 text-sm text-emerald-600 text-right font-medium">₹{row.inflow.toLocaleString('en-IN')}</td>
-                                                        <td className="px-4 py-3 text-sm text-rose-600 text-right font-medium">₹{row.outflow.toLocaleString('en-IN')}</td>
+                                                        <td className="px-4 py-3 text-sm text-emerald-600 text-right font-medium">₹{row.inflow.toLocaleString('en-IN', WHOLE_RUPEES)}</td>
+                                                        <td className="px-4 py-3 text-sm text-rose-600 text-right font-medium">₹{row.outflow.toLocaleString('en-IN', WHOLE_RUPEES)}</td>
                                                         <td className={`px-4 py-3 text-sm text-right font-bold ${row.net_flow >= 0 ? 'text-navy-700' : 'text-rose-600'}`}>
-                                                            ₹{row.net_flow.toLocaleString('en-IN')}
+                                                            ₹{row.net_flow.toLocaleString('en-IN', WHOLE_RUPEES)}
                                                         </td>
                                                     </tr>
                                                 ))
@@ -3448,10 +3450,10 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                                         {walletSummaryData.map((row, idx) => (
                                             <tr key={idx} className="hover:bg-slate-50">
                                                 <td className="px-4 py-3 text-sm text-slate-900 font-medium">{row.wallet_name}</td>
-                                                <td className="px-4 py-3 text-sm text-slate-600 text-right font-medium">₹{row.opening_balance.toLocaleString('en-IN')}</td>
-                                                <td className="px-4 py-3 text-sm text-emerald-600 text-right font-medium">₹{row.credit.toLocaleString('en-IN')}</td>
-                                                <td className="px-4 py-3 text-sm text-rose-600 text-right font-medium">₹{row.debit.toLocaleString('en-IN')}</td>
-                                                <td className="px-4 py-3 text-sm text-navy-700 text-right font-bold">₹{row.closing_balance.toLocaleString('en-IN')}</td>
+                                                <td className="px-4 py-3 text-sm text-slate-600 text-right font-medium">₹{row.opening_balance.toLocaleString('en-IN', WHOLE_RUPEES)}</td>
+                                                <td className="px-4 py-3 text-sm text-emerald-600 text-right font-medium">₹{row.credit.toLocaleString('en-IN', WHOLE_RUPEES)}</td>
+                                                <td className="px-4 py-3 text-sm text-rose-600 text-right font-medium">₹{row.debit.toLocaleString('en-IN', WHOLE_RUPEES)}</td>
+                                                <td className="px-4 py-3 text-sm text-navy-700 text-right font-bold">₹{row.closing_balance.toLocaleString('en-IN', WHOLE_RUPEES)}</td>
                                             </tr>
                                         ))}
                                     </tbody>
@@ -3471,7 +3473,7 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                                             <tr key={idx} className="hover:bg-slate-50">
                                                 <td className="px-4 py-3 text-sm text-slate-900 font-medium">{row.category}</td>
                                                 <td className="px-4 py-3 text-sm text-slate-600 text-center">{row.transactions}</td>
-                                                <td className="px-4 py-3 text-sm text-rose-600 text-right font-bold">₹{row.amount.toLocaleString('en-IN')}</td>
+                                                <td className="px-4 py-3 text-sm text-rose-600 text-right font-bold">₹{row.amount.toLocaleString('en-IN', WHOLE_RUPEES)}</td>
                                             </tr>
                                         ))}
                                     </tbody>
@@ -3491,8 +3493,8 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                                             <tr key={idx} className="hover:bg-slate-50">
                                                 <td className="px-4 py-3 text-sm text-slate-900 font-medium">{row.service_name}</td>
                                                 <td className="px-4 py-3 text-sm text-slate-600 text-center">{row.total_requests}</td>
-                                                <td className="px-4 py-3 text-sm text-emerald-600 text-right font-medium">₹{row.revenue_collected.toLocaleString('en-IN')}</td>
-                                                <td className="px-4 py-3 text-sm text-navy-700 text-right font-bold">₹{row.gross_profit.toLocaleString('en-IN')}</td>
+                                                <td className="px-4 py-3 text-sm text-emerald-600 text-right font-medium">₹{row.revenue_collected.toLocaleString('en-IN', WHOLE_RUPEES)}</td>
+                                                <td className="px-4 py-3 text-sm text-navy-700 text-right font-bold">₹{row.gross_profit.toLocaleString('en-IN', WHOLE_RUPEES)}</td>
                                             </tr>
                                         ))}
                                     </tbody>
@@ -3514,16 +3516,16 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                                                     <tr key={idx} className="hover:bg-slate-50 transition-colors">
                                                         <td className="px-4 py-3 text-sm text-slate-900 font-medium">{row.label}</td>
                                                         <td className="px-4 py-3 text-sm text-slate-600 text-right font-medium">
-                                                            ₹{row.revenue.toLocaleString('en-IN')}
+                                                            ₹{row.revenue.toLocaleString('en-IN', WHOLE_RUPEES)}
                                                         </td>
                                                         <td className="px-4 py-3 text-sm text-emerald-600 text-right font-medium">
-                                                            ₹{(row.grossProfit || 0).toLocaleString('en-IN')}
+                                                            ₹{(row.grossProfit || 0).toLocaleString('en-IN', WHOLE_RUPEES)}
                                                         </td>
                                                         <td className="px-4 py-3 text-sm text-rose-600 text-right font-medium">
-                                                            ₹{row.expenses.toLocaleString('en-IN')}
+                                                            ₹{row.expenses.toLocaleString('en-IN', WHOLE_RUPEES)}
                                                         </td>
                                                         <td className={`px-4 py-3 text-sm text-right font-bold ${row.profit >= 0 ? 'text-navy-700' : 'text-rose-600'}`}>
-                                                            ₹{row.profit.toLocaleString('en-IN')}
+                                                            ₹{row.profit.toLocaleString('en-IN', WHOLE_RUPEES)}
                                                         </td>
                                                     </tr>
                                                 );
@@ -3533,17 +3535,17 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                                             <tr>
                                                 <td className="px-4 py-3 text-sm font-bold text-slate-900">Total</td>
                                                 <td className="px-4 py-3 text-sm font-bold text-slate-600 text-right">
-                                                    ₹{displayTrend.reduce((sum, r) => sum + r.revenue, 0).toLocaleString('en-IN')}
+                                                    ₹{displayTrend.reduce((sum, r) => sum + r.revenue, 0).toLocaleString('en-IN', WHOLE_RUPEES)}
                                                 </td>
                                                 <td className="px-4 py-3 text-sm font-bold text-emerald-600 text-right">
-                                                    ₹{displayTrend.reduce((sum, r) => sum + (r.grossProfit || 0), 0).toLocaleString('en-IN')}
+                                                    ₹{displayTrend.reduce((sum, r) => sum + (r.grossProfit || 0), 0).toLocaleString('en-IN', WHOLE_RUPEES)}
                                                 </td>
                                                 <td className="px-4 py-3 text-sm font-bold text-rose-600 text-right">
-                                                    ₹{displayTrend.reduce((sum, r) => sum + r.expenses, 0).toLocaleString('en-IN')}
+                                                    ₹{displayTrend.reduce((sum, r) => sum + r.expenses, 0).toLocaleString('en-IN', WHOLE_RUPEES)}
                                                 </td>
                                                 <td className="px-4 py-3 text-sm font-bold text-navy-700 text-right">
                                                     {/* 👇 This is the exact fix for your buggy Net Profit total! */}
-                                                    ₹{displayTrend.reduce((sum, r) => sum + r.profit, 0).toLocaleString('en-IN')}
+                                                    ₹{displayTrend.reduce((sum, r) => sum + r.profit, 0).toLocaleString('en-IN', WHOLE_RUPEES)}
                                                 </td>
                                             </tr>
                                         </tfoot>
@@ -4092,17 +4094,17 @@ const ReportsSection = () => {
     const quickReports = [
         { 
             label: "Today's Collection", reportId: 3, 
-            value: quickMetrics.isLoading ? '...' : `₹${quickMetrics.collection.toLocaleString('en-IN')}`, 
+            value: quickMetrics.isLoading ? '...' : `₹${quickMetrics.collection.toLocaleString('en-IN', WHOLE_RUPEES)}`, 
             icon: FiTrendingUp, color: 'bg-emerald-600' 
         },
         { 
             label: "Today's Expenses", reportId: 4, 
-            value: quickMetrics.isLoading ? '...' : `₹${quickMetrics.expenses.toLocaleString('en-IN')}`, 
+            value: quickMetrics.isLoading ? '...' : `₹${quickMetrics.expenses.toLocaleString('en-IN', WHOLE_RUPEES)}`, 
             icon: FiFileText, color: 'bg-rose-600' 
         },
         { 
             label: "Today's Profit", reportId: 2, 
-            value: quickMetrics.isLoading ? '...' : `₹${quickMetrics.profit.toLocaleString('en-IN')}`, 
+            value: quickMetrics.isLoading ? '...' : `₹${quickMetrics.profit.toLocaleString('en-IN', WHOLE_RUPEES)}`, 
             icon: FiDollarSign, color: 'bg-navy-700' 
         },
         { 
@@ -4117,7 +4119,7 @@ const ReportsSection = () => {
         },
         { 
             label: "Overall Pending", reportId: 8, 
-            value: quickMetrics.isLoading ? '...' : `₹${quickMetrics.pendingAmount.toLocaleString('en-IN')}`, 
+            value: quickMetrics.isLoading ? '...' : `₹${quickMetrics.pendingAmount.toLocaleString('en-IN', WHOLE_RUPEES)}`, 
             icon: FiClock, color: 'bg-amber-600' 
         },
     ];

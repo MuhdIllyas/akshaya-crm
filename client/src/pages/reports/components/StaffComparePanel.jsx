@@ -17,7 +17,7 @@ const authHeaders = () => ({
     Authorization: `Bearer ${localStorage.getItem('token')}`,
 });
 
-const rupee = (n) => `${Number(n) < 0 ? '−' : ''}₹${Math.abs(Number(n || 0)).toLocaleString('en-IN')}`;
+const rupee = (n) => `${Number(n) < 0 ? '−' : ''}₹${Math.abs(Number(n || 0)).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
 const hours = (h) => {
     if (h == null) return '—';
     if (h < 1) return 'under 1 h';
@@ -31,7 +31,7 @@ const shortDate = (ymd) => new Date(`${ymd}T00:00:00`).toLocaleDateString('en-IN
 const METRICS = [
     ['Services completed', (s) => s.services_completed, (v) => v.toLocaleString('en-IN'), true],
     ['Service charges earned', (s) => s.service_charges, rupee, true],
-    ['Billed to customers', (s) => s.revenue, rupee, true],
+    ['Billed to customers', (s) => s.revenue, rupee, null], // includes department fees, so not judged
     ['Department charges', (s) => s.department_charges, rupee, null],
     ['Customers served', (s) => s.customers, (v) => v.toLocaleString('en-IN'), true],
     ['Service charge per service', (s) => s.avg_charge_per_service, rupee, true],
