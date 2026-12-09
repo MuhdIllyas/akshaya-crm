@@ -4,8 +4,9 @@ import { toast } from "react-toastify";
 import AddAdminForm from "../../components/AddAdminForm";
 import {
   FiPlus, FiSearch, FiX, FiGrid, FiList, FiEye, FiEdit2, FiTrash2, FiUserPlus, FiPhone, FiClock,
-  FiHome, FiUserCheck, FiAlertCircle, FiMessageCircle, FiUser,
+  FiHome, FiUserCheck, FiAlertCircle, FiMessageCircle, FiUser, FiMapPin, FiRefreshCw,
 } from "react-icons/fi";
+import { getBestPosition } from "@/utils/attendanceLocation";
 import StaffName from '@/components/staff/StaffName';
 import { activeStaffOptions } from "@/utils/staffStatus";
 
@@ -43,6 +44,26 @@ const CentreManagement = () => {
   const [admins, setAdmins] = useState([]);
   const [loading, setLoading] = useState(false);
   const [centreForm, setCentreForm] = useState(EMPTY_CENTRE_FORM);
+  // "Fetch GPS": fills latitude/longitude from this device (used for GPS attendance)
+  const [fetchingGps, setFetchingGps] = useState(false);
+  const [gpsNote, setGpsNote] = useState("");
+  const fetchGps = async () => {
+    setFetchingGps(true);
+    setGpsNote("");
+    try {
+      const pos = await getBestPosition({ maxWaitMs: 25000, goodEnoughM: 5 });
+      if (pos.accuracy > 20) {
+        setGpsNote(`That reading is only accurate to ±${Math.round(pos.accuracy)} m, so it was not used. Try from a phone, near a door or window.`);
+        return;
+      }
+      setCentreForm((f) => ({ ...f, latitude: pos.lat.toFixed(7), longitude: pos.lng.toFixed(7) }));
+      setGpsNote(`Filled from this device, accurate to ±${Math.round(pos.accuracy)} m. Save the centre to keep it.`);
+    } catch (err) {
+      setGpsNote(err.message);
+    } finally {
+      setFetchingGps(false);
+    }
+  };
   const [editingCentreId, setEditingCentreId] = useState(null);
   const [showAddAdminForm, setShowAddAdminForm] = useState(null);
   const [showCentreDetails, setShowCentreDetails] = useState(null);
@@ -522,6 +543,24 @@ const CentreManagement = () => {
                   {editingCentreId && (
                     <p className="text-xs text-gray-500 mt-1">Select a new file to overwrite the current logo.</p>
                   )}
+                </div>
+
+                <div className="md:col-span-2 rounded-lg border border-slate-200 bg-slate-50 p-4">
+                  <p className="text-sm font-medium text-gray-700">Centre location (used for GPS attendance)</p>
+                  <p className="mt-1 text-sm text-gray-600">
+                    If you are inside the centre now, fetch the location from this device. If you are not, the
+                    centre's admin can do it from Settings → GPS attendance.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={fetchGps}
+                    disabled={loading || fetchingGps}
+                    className="mt-3 inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-navy-300 bg-white px-4 text-sm font-semibold text-navy-700 hover:bg-navy-50 disabled:opacity-50"
+                  >
+                    {fetchingGps ? <FiRefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" /> : <FiMapPin className="h-4 w-4" aria-hidden="true" />}
+                    {fetchingGps ? "Finding your location…" : "Fetch GPS from this device"}
+                  </button>
+                  {gpsNote && <p role="status" className="mt-2 text-sm text-gray-700">{gpsNote}</p>}
                 </div>
 
                 <div>

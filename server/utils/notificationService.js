@@ -1,6 +1,7 @@
 import pool from '../db.js';
 import socketNotifications from '../utils/socketNotifications.js';
 import { NOTIFICATION_TYPES } from '../utils/notificationTemplates.js';
+import { pushNotification } from '../utils/push.js';
 
 // 🔥 UPDATED: Uses 'pool' instead of 'client' so it reads committed data outside the transaction
 const syncUnreadCount = async (staffId) => {
@@ -147,6 +148,9 @@ const notificationService = {
         socketNotifications.emitNotification(recipientStaffId, enrichedNotification);
       }
       
+      // Phone notification bar (title only, best effort; see utils/push.js)
+      pushNotification(enrichedNotification);
+
       // Update the badge count securely
       await syncUnreadCount(recipientStaffId);
 
@@ -255,6 +259,7 @@ const notificationService = {
       // 3. EMIT SOCKETS SECURELY AFTER COMMIT
       for (const notif of enrichedNotifications) {
         socketNotifications.emitNotification(notif.recipient_staff_id, notif);
+        pushNotification(notif);
         await syncUnreadCount(notif.recipient_staff_id);
       }
       
@@ -306,6 +311,7 @@ const notificationService = {
       `, [bumpIds]);
       for (const notif of enriched.rows) {
         socketNotifications.emitNotificationUpdated(notif.recipient_staff_id, notif);
+        pushNotification(notif);
       }
     }
 

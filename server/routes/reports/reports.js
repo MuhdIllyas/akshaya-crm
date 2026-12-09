@@ -1,8 +1,11 @@
 import express from "express";
 import jwt from "jsonwebtoken";
 import pool from "../../db.js";
-import { getReportData , getQuickMetrics } from "./analyticsService.js";
+import { getReportData , getQuickMetrics, getStaffComparison } from "./analyticsService.js";
 import { buildPDF, buildExcel, buildCSV } from '../../utils/exportBuilder.js';
+import { buildPDF as buildReportPDF } from '../../utils/pdfReportBuilder.js';
+import { buildStaffCompareWorkbook } from '../../utils/excelReports.js';
+import { BADGE_BY_KEY } from '../../utils/staffBadges.js';
 
 const router = express.Router();
 
@@ -85,6 +88,65 @@ router.post('/favourites/toggle', authenticateToken, async (req, res) => {
     }
 });
 
+const CENTRE_REPORT_IDS = [29, 30, 31, 32, 33, 36, 37, 38, 39];
+
+/**
+ * GET  /api/reports/staff-compare/options   who this user may compare
+ * POST /api/reports/staff-compare           { staffIds: [a, b], period, fromDate, toDate }
+ * An admin compares staff of their own centre; a superadmin anyone in any centre.
+ */
+router.get('/staff-compare/options', async (req, res) => {
+  const role = String(req.user.role || '').toLowerCase();
+  if (!['admin', 'superadmin'].includes(role)) return res.status(403).json({ error: 'Admins only' });
+  try {
+    const isSuper = role === 'superadmin';
+    const { rows } = await pool.query(`
+      SELECT s.id, s.name, COALESCE(s.role, 'staff') AS role, s.status, s.centre_id, c.name AS centre_name
+        FROM staff s LEFT JOIN centres c ON c.id = s.centre_id
+       WHERE LOWER(COALESCE(s.role, 'staff')) <> 'superadmin'
+         ${isSuper ? '' : 'AND s.centre_id = $1'}
+       ORDER BY c.name NULLS LAST, LOWER(s.name)`, isSuper ? [] : [req.user.centre_id]);
+    res.json(rows);
+  } catch (err) {
+    console.error('[reports] staff-compare options failed:', err);
+    res.status(500).json({ error: 'Failed to load staff' });
+  }
+});
+
+const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const sendFile = (res, buf, type, filename) => {
+  res.setHeader('Content-Type', type);
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
+  res.send(Buffer.from(buf));
+};
+
+router.post('/staff-compare', async (req, res) => {
+  const role = String(req.user.role || '').toLowerCase();
+  if (!['admin', 'superadmin'].includes(role)) return res.status(403).json({ error: 'Admins only' });
+  const { staffIds, period, fromDate, toDate } = req.body || {};
+  const ids = [...new Set((Array.isArray(staffIds) ? staffIds : []).map(Number))].filter((n) => Number.isInteger(n) && n > 0);
+  if (ids.length !== 2) return res.status(400).json({ error: 'Pick two different staff members' });
+  try {
+    if (role !== 'superadmin') {
+      const { rows } = await pool.query('SELECT id FROM staff WHERE id = ANY($1::int[]) AND centre_id = $2', [ids, req.user.centre_id]);
+      if (rows.length !== 2) return res.status(403).json({ error: 'You can only compare staff of your own centre' });
+    }
+    const result = await getStaffComparison({ staffIds: ids, period, fromDate, toDate });
+    if (result.staff.some((x) => !x)) return res.status(404).json({ error: 'Staff member not found' });
+    if (req.body?.format === 'xlsx') {
+      const names = Object.fromEntries([...BADGE_BY_KEY.entries()].map(([k, b]) => [k, b.name]));
+      const buf = await buildStaffCompareWorkbook(result, names).xlsx.writeBuffer();
+      const [a, b] = result.staff.map((x) => x.name.replace(/[^A-Za-z0-9]+/g, '_'));
+      return sendFile(res, buf, XLSX_TYPE, `Staff_Comparison_${a}_vs_${b}_${result.metadata.fromDate}_to_${result.metadata.toDate}.xlsx`);
+    }
+    res.json(result);
+  } catch (err) {
+    console.error('[reports] staff-compare failed:', err);
+    res.status(500).json({ error: 'Failed to compare staff' });
+  }
+});
+
 /**
  * POST /api/reports/generate
  * Handles requests from ReportsSection.jsx
@@ -98,8 +160,17 @@ router.post("/generate", async (req, res) => {
       centreId, 
       staffId, 
       format, 
-      reportIds 
+      reportIds: requestedIds 
     } = req.body;
+
+    const role = String(req.user.role || '').toLowerCase();
+    if (!['admin', 'superadmin', 'supervisor'].includes(role)) {
+      return res.status(403).json({ error: 'Reports are for admins' });
+    }
+    // Centre reports show every centre's figures, so only a superadmin gets them
+    const reportIds = (Array.isArray(requestedIds) ? requestedIds : [])
+      .map(Number)
+      .filter((id) => Number.isInteger(id) && (role === 'superadmin' || !CENTRE_REPORT_IDS.includes(id)));
 
     // 1. Security Check: Admin/Staff can only request their own centre
     const targetCentreId = req.user.role === 'superadmin'
@@ -116,6 +187,13 @@ router.post("/generate", async (req, res) => {
       fromDate,
       toDate
     });
+    if (format !== 'preview') {
+      if (targetCentreId) {
+        const { rows: c } = await pool.query('SELECT name FROM centres WHERE id = $1', [targetCentreId]);
+        reportData.metadata.centreName = c[0]?.name || null;
+      } else reportData.metadata.centreName = 'All centres';
+      if (req.body.reportName) reportData.metadata.reportName = String(req.body.reportName).slice(0, 80);
+    }
 
     // 3. Handle 'Preview' format (Returns raw JSON to frontend)
     if (format === 'preview') {
@@ -129,11 +207,18 @@ router.post("/generate", async (req, res) => {
 
     switch (format) {
       case 'pdf':
-        fileBuffer = await buildPDF(reportData, reportIds);
+        // Business Summary uses the same PDF the scheduled report sends (charts, heatmap)
+        fileBuffer = reportIds.map(Number).includes(40)
+          ? await buildReportPDF(reportData, reportIds.map(Number), {
+              title: req.body.reportName || 'Business Summary',
+              centreLabel: String(reportData.metadata.centreName || 'All centres').replace(/^akshaya\s+e[-\s]*centre\s+/i, ''),
+            })
+          : await buildPDF(reportData, reportIds);
         contentType = 'application/pdf';
         fileExtension = 'pdf';
         break;
       case 'excel':
+      case 'xlsx': // the page sends xlsx
         fileBuffer = await buildExcel(reportData, reportIds);
         contentType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
         fileExtension = 'xlsx';
@@ -147,12 +232,10 @@ router.post("/generate", async (req, res) => {
         return res.status(400).json({ error: "Unsupported export format" });
     }
 
-    // 5. Send File to Frontend
-    const filename = `Akshaya_Report_${new Date().toISOString().split('T')[0]}.${fileExtension}`;
-    
-    res.setHeader('Content-Type', contentType);
-    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-    res.send(fileBuffer);
+    // 5. Send File to Frontend: named after the report when there is one
+    const { fromDate: f, toDate: t } = reportData.metadata;
+    const label = String(req.body.reportName || (reportIds.length === 1 ? `Report_${reportIds[0]}` : 'Akshaya_Reports')).replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '');
+    sendFile(res, fileBuffer, contentType, `${label}_${f}_to_${t}.${fileExtension}`);
 
   } catch (error) {
     console.error("Report Generation Error:", error);

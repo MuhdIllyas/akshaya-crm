@@ -1,4 +1,5 @@
 import PDFDocument from 'pdfkit';
+import { changeText, periodLabel, hoursText, hourLabel, hourRange, summaryEmailHTML } from './businessSummaryMessage.js';
 
 // ==========================================
 // THEME (matches the app: navy + teal)
@@ -29,6 +30,8 @@ const MAX_ROWS = 150;
 const num = (v) => Number(v) || 0;
 const money = (v) => `Rs. ${num(v).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 const int = (v) => num(v).toLocaleString('en-IN');
+// Whole rupees (the PDF fonts have no rupee sign)
+const rs = (v) => `${num(v) < 0 ? '-' : ''}Rs. ${Math.abs(Math.round(num(v))).toLocaleString('en-IN')}`;
 
 const toDate = (v) => {
   const d = new Date(v);
@@ -539,6 +542,10 @@ export const buildPDF = (reportData, reportIds, options = {}) => {
             .text(c.label.toUpperCase(), x + 16, y0 + 12, { width: cardW - 28, lineBreak: false });
           doc.fillColor(c.color || C.text).font('Helvetica-Bold').fontSize(cards.length > 4 ? 13 : 16)
             .text(c.value, x + 16, y0 + (cardH > 52 ? 30 : 27), { width: cardW - 28, lineBreak: false });
+          if (c.sub) {
+            doc.fillColor(C.muted).font('Helvetica').fontSize(7.5)
+              .text(c.sub, x + 16, y0 + cardH - 15, { width: cardW - 28, lineBreak: false, ellipsis: true });
+          }
         });
         doc.y = y0 + cardH + 18;
         doc.fillColor(C.text);
@@ -708,6 +715,131 @@ export const buildPDF = (reportData, reportIds, options = {}) => {
         doc.moveDown(1.5);
       }
 
+      // ---------- Business Summary (report 40): figures, charts, heatmap ----------
+      function drawBusinessSummary(s) {
+        const t = s.totals;
+        const p = s.previous;
+        const change = (now, before, money = false) => changeText(now, before, s.period, { money }).replace('▲', 'Up').replace('▼', 'Down').replace('₹', 'Rs. ');
+        const perHourOk = t.hoursWorked > 0;
+
+        sectionTitle(`Business Summary - ${options.centreLabel || (metadata.centreId ? 'Centre' : 'All centres')} - ${periodLabel(s.period)}`);
+        doc.moveDown(0.6);
+        drawCards([
+          { label: 'Service charges', value: rs(t.serviceCharges), sub: change(t.serviceCharges, p.serviceCharges) },
+          { label: 'Expenses', value: rs(t.expenses), sub: change(t.expenses, p.expenses) },
+          { label: 'Profit', value: rs(t.profit), sub: change(t.profit, p.profit, true), color: t.profit >= 0 ? C.green : C.red },
+          { label: 'Hours worked', value: hoursText(t.hoursWorked), sub: `${t.staffWorked} staff` },
+          { label: 'Per hour worked', value: perHourOk ? rs(t.chargesPerHour) : '-', sub: perHourOk ? change(t.chargesPerHour, p.chargesPerHour) : 'No hours recorded' },
+        ], 66);
+        drawCards([
+          { label: 'Services done', value: int(t.services), sub: change(t.services, p.services) },
+          { label: 'Customers', value: int(t.customers) },
+          { label: 'Services per hour worked', value: perHourOk ? String(t.servicesPerHour) : '-' },
+          { label: 'Charge per service', value: t.services ? rs(t.serviceCharges / t.services) : '-' },
+        ], 66);
+        if (perHourOk && num(t.chargesWithHours) < num(t.serviceCharges)) {
+          doc.font('Helvetica').fontSize(8).fillColor(C.muted).text(
+            `Per hour counts only work done on days the staff member has attendance recorded: ${rs(t.chargesWithHours)} of the ${rs(t.serviceCharges)}.`,
+            left, doc.y - 10
+          );
+          doc.moveDown(0.8);
+        }
+
+        // Heatmap: when the service charges came in
+        const hm = s.heatmap;
+        if (hm && hm.rows.length && hm.hours.length) {
+          const labelW = 120;
+          const totalW = 70;
+          const colW = (contentWidth() - labelW - totalW) / hm.hours.length;
+          const rowH = 20;
+          const blockH = 34 + (hm.rows.length + 2) * rowH + 40;
+          if (doc.y + blockH > bottomLimit()) doc.addPage();
+          sectionTitle('When the service charges came in', true);
+          doc.font('Helvetica').fontSize(8).fillColor(C.muted).text(
+            `Service charges in each hour${hm.rowKind === 'weekday' ? ', by day of the week' : hm.rowKind === 'staff' ? ', by staff' : ', by centre'}. Darker = more.`,
+            left, doc.y + 2
+          );
+          doc.moveDown(0.5);
+          const max = Math.max(1, ...hm.rows.flatMap((r) => r.values));
+          const shade = (v) => {
+            const a = Math.min(v / max, 1) * 0.85 + 0.1;
+            const mix = (c) => Math.round(255 * (1 - a) + c * a).toString(16).padStart(2, '0');
+            return { fill: `#${mix(47)}${mix(111)}${mix(184)}`, dark: a > 0.5 };
+          };
+          const short = (v) => (v >= 100000 ? `${(v / 100000).toFixed(1)}L` : v >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(Math.round(v)));
+          let y = doc.y;
+          doc.font('Helvetica-Bold').fontSize(7).fillColor(C.muted);
+          hm.hours.forEach((h, i) => doc.text(hourLabel(h), left + labelW + i * colW, y, { width: colW, align: 'center', lineBreak: false }));
+          doc.text('TOTAL', left + labelW + hm.hours.length * colW, y, { width: totalW - 4, align: 'right', lineBreak: false });
+          y += 12;
+          const drawRow = (name, values, bold) => {
+            doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(8).fillColor(C.text)
+              .text(name, left, y + 6, { width: labelW - 8, lineBreak: false, ellipsis: true });
+            values.forEach((v, i) => {
+              const x = left + labelW + i * colW;
+              if (v > 0) {
+                const sh = bold ? { fill: C.navyLight, dark: false } : shade(v);
+                doc.roundedRect(x + 1, y + 1, colW - 2, rowH - 2, 3).fill(sh.fill);
+                doc.font('Helvetica-Bold').fontSize(7.5).fillColor(sh.dark ? '#FFFFFF' : C.text)
+                  .text(short(v), x, y + 6.5, { width: colW, align: 'center', lineBreak: false });
+              } else {
+                doc.roundedRect(x + 1, y + 1, colW - 2, rowH - 2, 3).lineWidth(0.5).dash(2, { space: 2 }).strokeColor(C.navyLine).stroke().undash();
+              }
+            });
+            doc.font('Helvetica-Bold').fontSize(8).fillColor(C.text)
+              .text(rs(values.reduce((a, v) => a + v, 0)), left + labelW + values.length * colW, y + 6, { width: totalW - 4, align: 'right', lineBreak: false });
+            y += rowH;
+          };
+          hm.rows.forEach((r) => drawRow(r.name, r.values, false));
+          if (hm.rows.length > 1) drawRow('All', hm.byHour, true);
+          doc.y = y + 8;
+          doc.font('Helvetica').fontSize(8.5).fillColor(C.text);
+          if (hm.busiest) {
+            doc.text(`Busiest hour: ${hourRange(hm.busiest.hour).replace('–', 'to')}, ${rs(hm.busiest.charges)} in service charges.`, left, doc.y);
+          }
+          if (hm.outside > 0) {
+            doc.font('Helvetica').fontSize(8).fillColor(C.muted)
+              .text(`${rs(hm.outside)} came in before 7 am or after 10 pm and is not shown above.`, left, doc.y + 2);
+          }
+          doc.moveDown(1.2);
+        }
+
+        // Charts
+        const working = s.staff.filter((x) => x.hours > 0 || x.services > 0);
+        const charts = [];
+        if (s.centres.length > 1) {
+          charts.push({ title: 'Service charges by centre', items: topN(s.centres.map((c) => ({ label: c.centre_name, value: c.service_charges }))), f: rs });
+          charts.push({ title: 'Earned per hour worked, by centre', items: s.centres.filter((c) => c.hours > 0).map((c) => ({ label: c.centre_name, value: c.charges_per_hour })).sort((a, b) => b.value - a.value).slice(0, 8), f: rs });
+        }
+        charts.push({ title: 'Service charges by staff', items: topN(working.map((x) => ({ label: x.staff_name, value: x.service_charges }))), f: rs });
+        charts.push({ title: 'Earned per hour worked, by staff', items: working.filter((x) => x.hours > 0).map((x) => ({ label: x.staff_name, value: x.charges_per_hour })).sort((a, b) => b.value - a.value).slice(0, 8), f: rs });
+        if (doc.y + 200 > bottomLimit()) doc.addPage();
+        drawCharts(charts);
+
+        if (s.centres.length > 1) {
+          drawTable('Centres', [
+            { h: 'Centre', k: 'centre_name', w: 3 },
+            { h: 'Services', k: 'services', w: 1.4, f: int, r: true },
+            { h: 'Service charges', k: 'service_charges', w: 2, f: rs, r: true },
+            { h: 'Expenses', k: 'expenses', w: 2, f: rs, r: true },
+            { h: 'Profit', k: 'profit', w: 2, f: rs, r: true },
+            { h: 'Staff', k: 'staff', w: 1, f: int, r: true },
+            { h: 'Hours', k: 'hours', w: 1.6, f: hoursText, r: true },
+            { h: 'Per hour', k: 'charges_per_hour', w: 1.6, f: rs, r: true },
+          ], s.centres, { small: true });
+        }
+        drawTable('Staff', [
+          { h: 'Staff', k: 'staff_name', w: 3 },
+          ...(s.centres.length > 1 ? [{ h: 'Centre', k: 'centre_name', w: 2 }] : []),
+          { h: 'Services', k: 'services', w: 1.4, f: int, r: true },
+          { h: 'Service charges', k: 'service_charges', w: 2, f: rs, r: true },
+          { h: 'Hours', k: 'hours', w: 1.6, f: hoursText, r: true },
+          { h: 'Per hour', k: 'charges_per_hour', w: 1.6, f: (v) => (v ? rs(v) : '-'), r: true },
+          { h: 'Services / hour', k: 'services_per_hour', w: 1.6, f: (v) => (v ? String(v) : '-'), r: true },
+        ], s.staff, { small: true });
+      }
+      if (data.businessSummary) drawBusinessSummary(data.businessSummary);
+
       // ---------- Report sections ----------
       uniqueSections(ids).forEach((cfg) => {
         const rows = Array.isArray(data[cfg.key]) ? data[cfg.key] : [];
@@ -758,7 +890,7 @@ export const buildPDF = (reportData, reportIds, options = {}) => {
 // ==========================================
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-export const buildEmailHTML = (reportData, reportIds, scheduleName = 'Report') => {
+export const buildEmailHTML = (reportData, reportIds, scheduleName = 'Report', options = {}) => {
   const { metadata, data } = reportData;
   const ids = (reportIds || []).map(Number);
   const totals = (ids.includes(1) || ids.includes(2)) ? getPeriodTotals(data.financials) : null;
@@ -797,6 +929,7 @@ export const buildEmailHTML = (reportData, reportIds, scheduleName = 'Report') =
     <div style="padding:16px 20px;color:#172a45;">
       <p style="margin:0 0 4px;font-size:14px;">Hello,</p>
       <p style="margin:0;font-size:14px;color:#374151;">Your automated report is ready. A summary is below and the full report is attached as a PDF.</p>
+      ${data.businessSummary ? summaryEmailHTML(data.businessSummary, options.centreLabel) : ''}
       ${cards}
       ${sections ? `<table role="presentation" style="width:100%;border-collapse:collapse;font-size:13px;margin-top:8px;">${sections}</table>` : ''}
       <p style="margin:20px 0 0;font-size:12px;color:#6B7280;">- Akshaya Sahayi</p>

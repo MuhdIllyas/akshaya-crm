@@ -1,5 +1,6 @@
 // analyticsService.js
 import pool from "../../db.js";
+import { fetchBusinessSummaryAnalytics } from './businessSummary.js';
 import { todayIST , addDays, toYMD } from "../../utils/dates.js";
 import { activeStaffSql } from "../../utils/staffStatus.js";
 
@@ -1887,7 +1888,8 @@ const fetchServiceComparisonAnalytics = async (client, dates) => {
         c.name as centre_name,
         COALESCE(srv.name, 'Uncategorized') as service_category,
         COUNT(se.id) as volume,
-        COALESCE(SUM(se.total_charges), 0) as revenue
+        COALESCE(SUM(se.total_charges), 0) as revenue,
+        COALESCE(SUM(se.service_charges), 0) as service_charges
       FROM service_entries se
       JOIN staff st ON se.staff_id = st.id
       JOIN centres c ON st.centre_id = c.id
@@ -1901,7 +1903,8 @@ const fetchServiceComparisonAnalytics = async (client, dates) => {
       centre_name: r.centre_name,
       service_category: r.service_category,
       volume: Number(r.volume),
-      revenue: Number(r.revenue)
+      revenue: Number(r.revenue),
+      service_charges: Number(r.service_charges)
     }));
   } catch (error) {
     console.error("SQL Error in fetchServiceComparisonAnalytics:", error.message);
@@ -2254,6 +2257,298 @@ export const getDashboardAnalytics = async (centreId, filters = {}) => {
 };
 
 // ==========================================
+// MORE CENTRE REPORTS (superadmin; every centre side by side)
+// ==========================================
+
+// Report 36: Expenses by Centre: total, count and biggest category per centre
+const fetchExpensesByCentreAnalytics = async (client, dates) => {
+  const res = await client.query(`
+    WITH exp AS (
+      SELECT e.centre_id, COALESCE(NULLIF(e.category, ''), 'Uncategorised') AS category, SUM(e.amount) AS amount, COUNT(*) AS entries
+        FROM expenses e
+       WHERE e.expense_date >= $1 AND e.expense_date <= $2
+         AND e.status IN ('approved', 'auto_approved')
+         AND (e.is_reversal IS NULL OR e.is_reversal = FALSE)
+       GROUP BY e.centre_id, 2
+    ),
+    ranked AS (
+      SELECT *, ROW_NUMBER() OVER (PARTITION BY centre_id ORDER BY amount DESC) AS rn FROM exp
+    )
+    SELECT c.name AS centre_name,
+           COALESCE(SUM(x.amount), 0) AS total_expenses,
+           COALESCE(SUM(x.entries), 0) AS entries,
+           MAX(x.category) FILTER (WHERE x.rn = 1) AS top_category,
+           COALESCE(MAX(x.amount) FILTER (WHERE x.rn = 1), 0) AS top_category_amount
+      FROM centres c
+      LEFT JOIN ranked x ON x.centre_id = c.id
+     GROUP BY c.id, c.name
+     ORDER BY total_expenses DESC
+  `, [dates.fromDate, dates.toDate]);
+  return res.rows.map(r => ({
+    centre_name: r.centre_name,
+    total_expenses: Number(r.total_expenses),
+    entries: Number(r.entries),
+    top_category: r.top_category || '-',
+    top_category_amount: Number(r.top_category_amount),
+  }));
+};
+
+// Report 37: Pending Collections by Centre: unpaid balances on entries made in the period
+const fetchPendingByCentreAnalytics = async (client, dates) => {
+  const res = await client.query(`
+    WITH due AS (
+      SELECT st.centre_id, se.id, se.phone,
+             se.total_charges - COALESCE(p.paid_amount, 0) AS balance_due
+        FROM service_entries se
+        JOIN staff st ON st.id = se.staff_id
+        LEFT JOIN (
+          SELECT service_entry_id, SUM(amount) AS paid_amount
+            FROM payments
+           WHERE status = 'received' AND (is_reversal IS NULL OR is_reversal = FALSE)
+           GROUP BY service_entry_id
+        ) p ON p.service_entry_id = se.id
+       WHERE se.created_at::date >= $1 AND se.created_at::date <= $2
+    )
+    SELECT c.name AS centre_name,
+           COUNT(d.id) FILTER (WHERE d.balance_due > 0) AS pending_entries,
+           COUNT(DISTINCT d.phone) FILTER (WHERE d.balance_due > 0) AS pending_customers,
+           COALESCE(SUM(d.balance_due) FILTER (WHERE d.balance_due > 0), 0) AS total_due,
+           COALESCE(MAX(d.balance_due) FILTER (WHERE d.balance_due > 0), 0) AS largest_due
+      FROM centres c
+      LEFT JOIN due d ON d.centre_id = c.id
+     GROUP BY c.id, c.name
+     ORDER BY total_due DESC
+  `, [dates.fromDate, dates.toDate]);
+  return res.rows.map(r => ({
+    centre_name: r.centre_name,
+    pending_entries: Number(r.pending_entries),
+    pending_customers: Number(r.pending_customers),
+    total_due: Number(r.total_due),
+    largest_due: Math.max(0, Number(r.largest_due)),
+  }));
+};
+
+// Report 38: Staff Productivity by Centre: what each working staff member brings in
+const fetchStaffProductivityByCentreAnalytics = async (client, dates) => {
+  const res = await client.query(`
+    WITH work AS (
+      SELECT st.centre_id, se.staff_id, COUNT(se.id) AS services,
+             COALESCE(SUM(se.total_charges), 0) AS revenue,
+             COALESCE(SUM(se.service_charges), 0) AS service_charges
+        FROM service_entries se
+        JOIN staff st ON st.id = se.staff_id
+       WHERE se.created_at::date >= $1 AND se.created_at::date <= $2 AND se.status = 'completed'
+       GROUP BY st.centre_id, se.staff_id
+    ),
+    days AS (
+      SELECT s.centre_id, COUNT(*) AS staff_days
+        FROM attendance a JOIN staff s ON s.id = a.staff_id
+       WHERE a.date >= $1 AND a.date <= $2 AND a.status IN ('present', 'half_day')
+       GROUP BY s.centre_id
+    )
+    SELECT c.name AS centre_name,
+           COUNT(w.staff_id) AS working_staff,
+           COALESCE(SUM(w.services), 0) AS services,
+           COALESCE(SUM(w.revenue), 0) AS revenue,
+           COALESCE(SUM(w.service_charges), 0) AS service_charges,
+           COALESCE(MAX(d.staff_days), 0) AS staff_days
+      FROM centres c
+      LEFT JOIN work w ON w.centre_id = c.id
+      LEFT JOIN days d ON d.centre_id = c.id
+     GROUP BY c.id, c.name
+     ORDER BY service_charges DESC
+  `, [dates.fromDate, dates.toDate]);
+  return res.rows.map(r => {
+    const staff = Number(r.working_staff);
+    const days = Number(r.staff_days);
+    const services = Number(r.services);
+    const charges = Number(r.service_charges);
+    return {
+      centre_name: r.centre_name,
+      working_staff: staff,
+      services,
+      revenue: Number(r.revenue),
+      service_charges: charges,
+      services_per_staff: staff ? Math.round((services / staff) * 10) / 10 : 0,
+      service_charges_per_staff: staff ? Math.round(charges / staff) : 0,
+      services_per_staff_day: days ? Math.round((services / days) * 10) / 10 : 0,
+    };
+  });
+};
+
+// Report 39: Customers by Centre: people served, new vs returning to that centre
+const fetchCustomersByCentreAnalytics = async (client, dates) => {
+  const res = await client.query(`
+    WITH visits AS (
+      SELECT st.centre_id, se.phone, COUNT(se.id) AS services, COALESCE(SUM(se.total_charges), 0) AS spent
+        FROM service_entries se
+        JOIN staff st ON st.id = se.staff_id
+       WHERE se.created_at::date >= $1 AND se.created_at::date <= $2
+         AND se.phone IS NOT NULL AND se.phone <> ''
+       GROUP BY st.centre_id, se.phone
+    ),
+    earlier AS (
+      SELECT DISTINCT st.centre_id, se.phone
+        FROM service_entries se
+        JOIN staff st ON st.id = se.staff_id
+       WHERE se.created_at::date < $1 AND se.phone IS NOT NULL AND se.phone <> ''
+    )
+    SELECT c.name AS centre_name,
+           COUNT(v.phone) AS customers,
+           COUNT(v.phone) FILTER (WHERE e.phone IS NULL) AS new_customers,
+           COUNT(v.phone) FILTER (WHERE e.phone IS NOT NULL) AS returning_customers,
+           COALESCE(SUM(v.services), 0) AS services,
+           COALESCE(SUM(v.spent), 0) AS spent
+      FROM centres c
+      LEFT JOIN visits v ON v.centre_id = c.id
+      LEFT JOIN earlier e ON e.centre_id = v.centre_id AND e.phone = v.phone
+     GROUP BY c.id, c.name
+     ORDER BY customers DESC
+  `, [dates.fromDate, dates.toDate]);
+  return res.rows.map(r => {
+    const customers = Number(r.customers);
+    return {
+      centre_name: r.centre_name,
+      customers,
+      new_customers: Number(r.new_customers),
+      returning_customers: Number(r.returning_customers),
+      services: Number(r.services),
+      avg_spend: customers ? Math.round(Number(r.spent) / customers) : 0,
+    };
+  });
+};
+
+// ==========================================
+// STAFF COMPARISON (two people side by side)
+// ==========================================
+
+// Same period rules as the reports ("monthly" = this month so far, etc.)
+export const resolveReportDates = ({ period, fromDate, toDate }) => {
+  let to = toYMD(toDate) || todayIST();
+  let from = toYMD(fromDate);
+  if (!from) {
+    const [y, m] = to.split("-").map(Number);
+    if (period === "weekly") from = addDays(to, -6);
+    else if (period === "monthly") from = `${to.slice(0, 7)}-01`;
+    else if (period === "quarterly") from = `${y}-${String(Math.floor((m - 1) / 3) * 3 + 1).padStart(2, "0")}-01`;
+    else if (period === "yearly") from = `${y}-01-01`;
+    else from = to;
+  }
+  if (from > to) [from, to] = [to, from];
+  return { fromDate: from, toDate: to };
+};
+
+/** Everything the comparison shows for one staff member over the period. */
+const fetchStaffCompareProfile = async (client, staffId, dates) => {
+  const p = [staffId, dates.fromDate, dates.toDate];
+  const [who, totals, top, speed, att, daily, badges, badgeTotals] = await Promise.all([
+    client.query(`SELECT s.id, s.name, COALESCE(s.role, 'staff') AS role, s.status, c.name AS centre_name, s.centre_id
+                     FROM staff s LEFT JOIN centres c ON c.id = s.centre_id WHERE s.id = $1`, [staffId]),
+    client.query(`
+      SELECT COUNT(*) FILTER (WHERE se.status = 'completed') AS completed,
+             COUNT(*) AS entries,
+             COALESCE(SUM(se.total_charges) FILTER (WHERE se.status = 'completed'), 0) AS revenue,
+             COALESCE(SUM(se.service_charges) FILTER (WHERE se.status = 'completed'), 0) AS service_charges,
+             COALESCE(SUM(se.department_charges) FILTER (WHERE se.status = 'completed'), 0) AS department_charges,
+             COUNT(DISTINCT se.phone) FILTER (WHERE se.phone IS NOT NULL AND se.phone <> '') AS customers
+        FROM service_entries se
+       WHERE se.staff_id = $1 AND se.created_at::date >= $2 AND se.created_at::date <= $3`, p),
+    client.query(`
+      SELECT CASE WHEN sub.name IS NOT NULL THEN srv.name || ' - ' || sub.name
+                  ELSE COALESCE(srv.name, 'Uncategorised') END AS service_name,
+             COUNT(se.id) AS count,
+             COALESCE(SUM(se.service_charges), 0) AS service_charges
+        FROM service_entries se
+        LEFT JOIN services srv ON srv.id = se.category_id
+        LEFT JOIN subcategories sub ON sub.id = se.subcategory_id
+       WHERE se.staff_id = $1 AND se.created_at::date >= $2 AND se.created_at::date <= $3 AND se.status = 'completed'
+       GROUP BY 1 ORDER BY count DESC, service_charges DESC LIMIT 5`, p),
+    // Time from entry to the tracking record being finished, as the Service Time report measures it
+    client.query(`
+      SELECT COUNT(*) AS tracked,
+             ROUND(AVG(GREATEST(0, EXTRACT(EPOCH FROM (t.updated_at - se.created_at)) / 3600))::numeric, 1) AS avg_hours,
+             ROUND((PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY GREATEST(0, EXTRACT(EPOCH FROM (t.updated_at - se.created_at)) / 3600)))::numeric, 1) AS median_hours
+        FROM service_entries se
+        JOIN service_tracking t ON t.service_entry_id = se.id
+       WHERE se.staff_id = $1 AND se.created_at::date >= $2 AND se.created_at::date <= $3
+         AND LOWER(t.status) IN ('completed', 'paid', 'delivered')`, p),
+    client.query(`
+      SELECT COUNT(DISTINCT a.date) FILTER (WHERE a.status = 'present') AS present,
+             COUNT(DISTINCT a.date) FILTER (WHERE a.status = 'half_day') AS half_day,
+             COUNT(DISTINCT a.date) FILTER (WHERE a.status = 'absent') AS absent,
+             COUNT(DISTINCT a.date) FILTER (WHERE COALESCE(a.late_minutes, 0) > 0) AS late_days,
+             COALESCE(SUM(a.hours), 0) AS hours
+        FROM attendance a
+       WHERE a.staff_id = $1 AND a.date >= $2 AND a.date <= $3`, p),
+    client.query(`
+      SELECT se.created_at::date::text AS date, COUNT(*) AS services, COALESCE(SUM(se.service_charges), 0) AS service_charges
+        FROM service_entries se
+       WHERE se.staff_id = $1 AND se.created_at::date >= $2 AND se.created_at::date <= $3 AND se.status = 'completed'
+       GROUP BY 1 ORDER BY 1`, p),
+    // Badges whose week or month started inside the period
+    client.query(`
+      SELECT badge_key AS key, kind, period_type, period_start::text AS period_start, detail
+        FROM staff_badge_awards
+       WHERE staff_id = $1 AND period_start >= $2 AND period_start <= $3
+       ORDER BY CASE kind WHEN 'crown' THEN 0 ELSE 1 END, period_start DESC`, p).catch(() => ({ rows: [] })),
+    client.query(`SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE kind = 'crown')::int AS crowns
+                     FROM staff_badge_awards WHERE staff_id = $1`, [staffId]).catch(() => ({ rows: [{ total: 0, crowns: 0 }] })),
+  ]);
+
+  const person = who.rows[0];
+  if (!person) return null;
+  const t = totals.rows[0];
+  const a = att.rows[0];
+  const completed = Number(t.completed);
+  const charges = Number(t.service_charges);
+  const workedDays = Number(a.present) + Number(a.half_day) * 0.5;
+
+  return {
+    staff_id: person.id,
+    name: person.name,
+    role: person.role,
+    status: person.status,
+    centre_id: person.centre_id,
+    centre_name: person.centre_name || '-',
+    services_completed: completed,
+    entries: Number(t.entries),
+    revenue: Number(t.revenue),
+    service_charges: charges,
+    department_charges: Number(t.department_charges),
+    customers: Number(t.customers),
+    avg_charge_per_service: completed ? Math.round(charges / completed) : 0,
+    days_worked: workedDays,
+    services_per_day: workedDays ? Math.round((completed / workedDays) * 10) / 10 : 0,
+    service_charges_per_day: workedDays ? Math.round(charges / workedDays) : 0,
+    attendance: {
+      present: Number(a.present), half_day: Number(a.half_day), absent: Number(a.absent),
+      late_days: Number(a.late_days), hours: Math.round(Number(a.hours) * 10) / 10,
+    },
+    completion: {
+      tracked: Number(speed.rows[0].tracked),
+      avg_hours: speed.rows[0].avg_hours == null ? null : Number(speed.rows[0].avg_hours),
+      median_hours: speed.rows[0].median_hours == null ? null : Number(speed.rows[0].median_hours),
+    },
+    top_services: top.rows.map(r => ({ service_name: r.service_name, count: Number(r.count), service_charges: Number(r.service_charges) })),
+    daily: daily.rows.map(r => ({ date: r.date, services: Number(r.services), service_charges: Number(r.service_charges) })),
+    badges: badges.rows,
+    badge_totals: badgeTotals.rows[0] || { total: 0, crowns: 0 },
+  };
+};
+
+export const getStaffComparison = async ({ staffIds, period, fromDate, toDate }) => {
+  const dates = resolveReportDates({ period, fromDate, toDate });
+  const client = await pool.connect();
+  try {
+    const staff = [];
+    for (const id of staffIds) staff.push(await fetchStaffCompareProfile(client, id, dates));
+    return { metadata: { generatedAt: new Date().toISOString(), period, ...dates }, staff };
+  } finally {
+    client.release();
+  }
+};
+
+// ==========================================
 // REPORTS EXPORT ORCHESTRATOR
 // ==========================================
 export const getReportData = async (params) => {
@@ -2468,6 +2763,26 @@ export const getReportData = async (params) => {
         }
         case 33: {
           compiledReport.data.serviceComparison = await fetchServiceComparisonAnalytics(client, reportDates);
+          break;
+        }
+        case 36: {
+          compiledReport.data.expensesByCentre = await fetchExpensesByCentreAnalytics(client, reportDates);
+          break;
+        }
+        case 37: {
+          compiledReport.data.pendingByCentre = await fetchPendingByCentreAnalytics(client, reportDates);
+          break;
+        }
+        case 38: {
+          compiledReport.data.staffProductivityByCentre = await fetchStaffProductivityByCentreAnalytics(client, reportDates);
+          break;
+        }
+        case 39: {
+          compiledReport.data.customersByCentre = await fetchCustomersByCentreAnalytics(client, reportDates);
+          break;
+        }
+        case 40: {
+          compiledReport.data.businessSummary = await fetchBusinessSummaryAnalytics(client, targetCentreId, reportDates);
           break;
         }
         default: {

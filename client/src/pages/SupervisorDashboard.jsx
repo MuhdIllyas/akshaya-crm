@@ -10,7 +10,7 @@ import MiniBars from "@/components/MiniBars";
 import StaffName from "@/components/staff/StaffName";
 import { getTokens } from "/src/services/serviceService";
 import { getWalletsForCentre } from "@/services/walletService";
-import { postAttendance, getAllAttendance } from "/src/services/salaryService";
+import { punchAttendance, getAllAttendance } from "/src/services/salaryService";
 import { todayIST, addDays, ymdIST } from "../utils/dates";
 import { fetchCloseTime, shouldOpenMyWork, isEvening, to12h } from "../utils/supervisorHome";
 
@@ -231,7 +231,7 @@ const SupervisorDashboard = () => {
     setPunching(true);
     try {
       const d = new Date();
-      await postAttendance({
+      await punchAttendance({
         punch_type: punchState === "in" ? "out" : "in",
         date: d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }),
         time: d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" }),

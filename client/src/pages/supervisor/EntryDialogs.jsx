@@ -50,7 +50,7 @@ export const EditedTag = ({ e }) => {
 
 /* ------------------------------------------------------------------ */
 
-export const EntryPanel = ({ entry, day, focus, onClose, onSaved, onFullEdit, onDelete }) => {
+export const EntryPanel = ({ entry, day, focus, onClose, onSaved, onFullEdit, onDelete, flagSlot = null }) => {
   const original = entry.payments || [];
   const [form, setForm] = useState({
     customerName: entry.customerName || "",
@@ -381,6 +381,8 @@ export const EntryPanel = ({ entry, day, focus, onClose, onSaved, onFullEdit, on
           {err("reason")}
         </div>
       )}
+
+      {flagSlot}
 
       <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-2">

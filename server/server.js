@@ -19,6 +19,8 @@ import { staffStatusOf, isActiveStatus, inactiveMessage, STAFF_INACTIVE_CODE } f
 import platformRoutes from "./routes/platform.js";
 import { attachSocketServer, roomFor, orgRoom, io } from "./tenancy/io.js";
 import registerScreenShare from "./screenShare.js";
+import { registerLudo, attachLudo } from "./ludo.js";
+import ludoRoutes from "./routes/ludo.js";
 import orgRoutes from "./routes/org.js";
 import orgSettingsRoutes from "./routes/orgSettings.js";
 import portalRoutes from "./routes/portal.js";
@@ -69,6 +71,10 @@ import teamRoutes from "./routes/teams.js";
 
 import staffperformanceRoutes from "./routes/staffPerformance.js";
 import staffBadgeRoutes from "./routes/staffBadges.js";
+import entryFlagRoutes from "./routes/entryFlags.js";
+import deskScanRoutes from "./routes/deskScans.js";
+import attendancePhoneRoutes from "./routes/attendancePhones.js";
+import pushRoutes from "./routes/push.js";
 import yearRecapRoutes from "./routes/yearRecap.js";
 
 import eventsRoutes from "./routes/events.js";
@@ -402,6 +408,11 @@ socketServer.on("connection", (socket) => {
   });
 
   /* ==========================
+     HIDDEN GAME ROOM (see ludo.js)
+  ========================== */
+  attachLudo(socket);
+
+  /* ==========================
      DISCONNECT
   ========================== */
   socket.on("disconnect", () => {
@@ -434,6 +445,9 @@ attachSocketServer(socketServer);
 
 // View-only screen sharing (own /screen namespace and login check).
 registerScreenShare(socketServer);
+
+// The hidden Ludo game (live tables on the main connection).
+registerLudo(socketServer);
 
 // Public info about an organization (name, status) for the portal pages.
 // Mounted before the tenant middleware: it reads the control database only.
@@ -523,7 +537,12 @@ app.use("/api/teams", teamRoutes);
 
 app.use('/api/staffperformance', staffperformanceRoutes);
 app.use('/api/staffbadges', staffBadgeRoutes);
+app.use('/api/entry-flags', entryFlagRoutes);
+app.use('/api/scans', deskScanRoutes);
+app.use('/api/attendance-phones', attendancePhoneRoutes);
+app.use('/api/push', pushRoutes);
 app.use('/api/yearrecap', yearRecapRoutes);
+app.use('/api/games/ludo', ludoRoutes);
 
 app.use("/api/reviews", reviewRoutes);
 

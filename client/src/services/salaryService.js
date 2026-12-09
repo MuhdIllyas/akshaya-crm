@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { toast } from 'react-toastify';
+import { thisPhone } from '../utils/attendancePhone';
 
 const api = axios.create({
   baseURL: `${import.meta.env.VITE_API_URL}/api/salary`,  
@@ -33,8 +34,39 @@ export const getAllAttendance = async (month) => {
   return (await api.get('/attendance', { params: { month } })).data;
 };
 
+// Every punch says which phone it comes from: a centre can take attendance from
+// each person's registered phone only (utils/attendancePhone.js).
 export const postAttendance = async data => {
-  return (await api.post('/attendance', data)).data;
+  return (await api.post('/attendance', { ...data, device: thisPhone() })).data;
+};
+
+// GPS attendance rule of a centre (own centre; a superadmin passes centreId)
+export const getAttendanceLocation = async (centreId) => {
+  return (await api.get('/attendance-location', { params: centreId ? { centre_id: centreId } : {} })).data;
+};
+
+export const saveAttendanceLocation = async (data) => {
+  return (await api.put('/attendance-location', data)).data;
+};
+
+/* One-tap punch (dashboards): if the centre needs GPS attendance, find the phone's
+   position first and send it along. Failures carry response.data.error, like an
+   API error, so callers can show them the same way. */
+export const punchAttendance = async (data) => {
+  const rule = await getAttendanceLocation().catch(() => null);
+  if (!rule?.required) return postAttendance(data);
+
+  const toastId = toast.info('Finding your location…', { autoClose: false });
+  try {
+    const { getBestPosition } = await import('../utils/attendanceLocation');
+    const location = await getBestPosition();
+    return await postAttendance({ ...data, location });
+  } catch (err) {
+    if (!err.response) err.response = { data: { error: err.message } };
+    throw err;
+  } finally {
+    toast.dismiss(toastId);
+  }
 };
 
 // Update attendance record

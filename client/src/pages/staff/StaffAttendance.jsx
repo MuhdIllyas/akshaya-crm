@@ -5,7 +5,7 @@ import axios from "axios";
 import {
   FiClock, FiCalendar, FiDollarSign, FiLogOut, FiLogIn, FiTrendingUp, FiTrendingDown,
   FiCheckCircle, FiAlertCircle, FiRefreshCw, FiDownload, FiPlus, FiHome, FiBriefcase,
-  FiCoffee, FiFileText, FiX, FiUserCheck, FiTarget, FiChevronDown, FiArrowRight,
+  FiCoffee, FiFileText, FiX, FiUserCheck, FiTarget, FiChevronDown, FiArrowRight, FiMapPin,
 } from "react-icons/fi";
 import {
   Chart as ChartJS, CategoryScale, LinearScale, BarElement, LineElement, PointElement,
@@ -14,10 +14,12 @@ import {
 import { Bar, Line, Doughnut } from "react-chartjs-2";
 import {
   getStaffList, getAllAttendance, getSalaryData, getLeaves, submitLeave, postAttendance, postBreak, getCalendarData,
+  getAttendanceLocation,
 } from "/src/services/salaryService";
+import { getBestPosition, distanceMetres } from "/src/utils/attendanceLocation";
 import CalendarView from "/src/components/CalendarView";
-import jsPDF from "jspdf";
-import autoTable from "jspdf-autotable";
+import { buildPayslip } from "/src/utils/payslipPdf";
+import AttendancePhoneCard from "/src/components/phone/AttendancePhoneCard";
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, LineElement, PointElement, ArcElement, Title, Tooltip, Legend, Filler);
 ChartJS.defaults.color = "#64748b";
@@ -521,101 +523,6 @@ const SalaryPlanner = ({ month }) => {
   );
 };
 
-/* ---------- Payslip PDF ---------- */
-const loadLogo = (doc, url) =>
-  new Promise((resolve) => {
-    const img = new Image();
-    const timer = setTimeout(resolve, 4000);
-    img.crossOrigin = "Anonymous";
-    img.onload = () => {
-      try { doc.addImage(img, "PNG", 14, 12, 22, 22); } catch (e) { console.warn("Could not add logo to PDF", e); }
-      clearTimeout(timer);
-      resolve();
-    };
-    img.onerror = () => { clearTimeout(timer); resolve(); };
-    img.src = url;
-  });
-
-const buildPayslip = async (salary) => {
-  const doc = new jsPDF("p", "mm", "a4");
-  const centreName = salary.centre_name || "AKSHAYA CRM";
-  const centreAddress = salary.centre_address || "Official Payslip Statement";
-
-  if (salary.centre_logo) {
-    const logoUrl = salary.centre_logo.startsWith("http") ? salary.centre_logo : `${import.meta.env.VITE_API_URL}${salary.centre_logo}`;
-    await loadLogo(doc, logoUrl);
-  }
-
-  doc.setFontSize(22);
-  doc.setTextColor(30, 58, 95);
-  doc.setFont(undefined, "bold");
-  doc.text(centreName.toUpperCase(), 105, 22, { align: "center" });
-
-  doc.setFontSize(10);
-  doc.setTextColor(100, 100, 100);
-  doc.setFont(undefined, "normal");
-  const splitAddress = doc.splitTextToSize(centreAddress, 140);
-  doc.text(splitAddress, 105, 29, { align: "center" });
-
-  const headerBottomY = 32 + splitAddress.length * 4;
-  doc.setDrawColor(30, 58, 95);
-  doc.setLineWidth(0.5);
-  doc.line(14, headerBottomY, 196, headerBottomY);
-
-  const infoStartY = headerBottomY + 8;
-  doc.setFontSize(10);
-  doc.setTextColor(40, 40, 40);
-  doc.text(`Employee Name: ${salary.staff_name || "N/A"}`, 14, infoStartY);
-  doc.text(`Employee ID: ${salary.employee_id || "N/A"}`, 14, infoStartY + 7);
-  doc.text(`Department: ${salary.department || "N/A"}`, 14, infoStartY + 14);
-  doc.text(`Salary Month: ${monthShort(salary.month)}`, 196, infoStartY, { align: "right" });
-  doc.text(`Target Hours: ${targetHours(salary).toFixed(1)}h`, 196, infoStartY + 7, { align: "right" });
-  doc.text(`Worked Hours: ${Number(salary.total_worked_hours).toFixed(1)}h`, 196, infoStartY + 14, { align: "right" });
-
-  const rs = (v) => `Rs ${Number(v || 0).toLocaleString("en-IN")}`;
-  autoTable(doc, {
-    startY: infoStartY + 22,
-    head: [["Earnings & Deductions", "Amount"]],
-    body: [
-      ["Basic Pay (Hours Worked)", rs(salary.basic)],
-      ["Offday Pay (Prorated)", rs(salary.offday_pay)],
-      ["Travel Allowance (TA)", rs(salary.ta)],
-      ["Food Allowance (FA)", rs(salary.fa)],
-      ["Service Charge Bonus", `+ ${rs(salary.bonus)}`],
-      ["Deductions / Advances", `- ${rs(salary.deductions)}`],
-    ],
-    theme: "striped",
-    headStyles: { fillColor: [30, 58, 95], textColor: 255, fontStyle: "bold" },
-    alternateRowStyles: { fillColor: [249, 250, 251] },
-    styles: { fontSize: 10, cellPadding: 6 },
-    columnStyles: { 0: { fontStyle: "normal" }, 1: { halign: "right", fontStyle: "bold" } },
-    willDrawCell: (data) => {
-      if (data.section !== "body") return;
-      if (data.row.index === 4 && data.column.index === 1) data.cell.styles.textColor = [5, 150, 105];
-      if (data.row.index === 5) data.cell.styles.textColor = [220, 38, 38];
-    },
-  });
-
-  const finalY = doc.lastAutoTable.finalY + 10;
-  doc.setFillColor(243, 244, 246);
-  doc.rect(14, finalY, 182, 12, "F");
-  doc.setFontSize(12);
-  doc.setTextColor(40, 40, 40);
-  doc.setFont(undefined, "bold");
-  doc.text("Net Salary Payable", 18, finalY + 8);
-  doc.setFontSize(14);
-  doc.setTextColor(5, 150, 105);
-  doc.text(rs(salary.net_salary), 192, finalY + 8, { align: "right" });
-
-  doc.setFontSize(9);
-  doc.setTextColor(150, 150, 150);
-  doc.setFont(undefined, "normal");
-  doc.text("This is a system generated document and does not require a physical signature.", 105, finalY + 30, { align: "center" });
-  doc.text(`${centreName} • Generated on ${formatDate(new Date())}`, 105, finalY + 36, { align: "center" });
-
-  doc.save(`Payslip_${(salary.staff_name || "Staff").replace(/\s+/g, "_")}_${salary.month}.pdf`);
-};
-
 /* ========== MAIN COMPONENT ========== */
 const StaffAttendance = () => {
   const curMonth = currentMonthStr();
@@ -655,6 +562,10 @@ const StaffAttendance = () => {
   const [submitting, setSubmitting] = useState(false);
   const [downloadingId, setDownloadingId] = useState(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  // GPS attendance: the centre's rule, and this punch's reading ({ status: idle | locating | ready | error })
+  const [locationRule, setLocationRule] = useState(null);
+  const [whereAmI, setWhereAmI] = useState({ status: "idle" });
+  const locateRun = useRef(0);
 
   const attReq = useRef({});
   const leaveReq = useRef(0);
@@ -762,6 +673,42 @@ const StaffAttendance = () => {
       return { ...p, [month]: exists ? list.map((r) => (r.id === record.id ? record : r)) : [record, ...list] };
     });
 
+  useEffect(() => {
+    getAttendanceLocation().then(setLocationRule).catch(() => setLocationRule(null));
+  }, []);
+
+  const gpsRequired = !!locationRule?.required;
+
+  const withDistance = (reading) => ({
+    ...reading,
+    distance: distanceMetres(reading.lat, reading.lng, locationRule.lat, locationRule.lng),
+  });
+
+  // Finds the phone's position for this punch. Each call replaces the one before.
+  const locate = async () => {
+    const run = ++locateRun.current;
+    setWhereAmI({ status: "locating" });
+    try {
+      const reading = await getBestPosition({
+        onProgress: (r) => run === locateRun.current && setWhereAmI({ status: "locating", reading: withDistance(r) }),
+      });
+      if (run === locateRun.current) setWhereAmI({ status: "ready", reading: withDistance(reading) });
+    } catch (err) {
+      if (run === locateRun.current) setWhereAmI({ status: "error", message: err.message });
+    }
+  };
+
+  useEffect(() => {
+    if (showPunchModal && gpsRequired) locate();
+    else { locateRun.current += 1; setWhereAmI({ status: "idle" }); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showPunchModal, gpsRequired]);
+
+  const reading = whereAmI.reading;
+  const tooVague = !!reading && reading.accuracy > (locationRule?.max_accuracy_m ?? 20);
+  const tooFar = !!reading && !tooVague && reading.distance > (locationRule?.radius_m ?? 10);
+  const insideCentre = whereAmI.status === "ready" && !tooVague && !tooFar;
+
   const openPunch = (type) => {
     setFormError("");
     setPunchForm((f) => ({ ...f, punch_type: type, time: nowHM(), date: todayYmd(), breaks: "" }));
@@ -781,7 +728,10 @@ const StaffAttendance = () => {
     setSubmitting(true);
     try {
       const date = todayYmd();
-      const response = await postAttendance({ ...punchForm, time: finalTime, date });
+      const location = gpsRequired && reading
+        ? { lat: reading.lat, lng: reading.lng, accuracy: reading.accuracy, taken_at: reading.taken_at }
+        : undefined;
+      const response = await postAttendance({ ...punchForm, time: finalTime, date, location });
       upsertRecord(date.slice(0, 7), response);
       setShowPunchModal(false);
       setPunchForm({ punch_type: "in", time: "", date, breaks: "" });
@@ -1216,11 +1166,11 @@ const StaffAttendance = () => {
 
   return (
     <ErrorBoundary>
-      <div className="min-h-screen bg-gradient-to-br from-gray-50 to-indigo-50 p-4 sm:p-6">
+      <div className="min-h-screen bg-gradient-to-br from-gray-50 to-indigo-50 p-4 max-md:-m-3 max-md:min-h-full max-md:bg-navy-50 max-md:bg-none sm:p-6">
         <div className="w-full">
-          {/* Header */}
+          {/* Header (on a phone the app bar already gives the page's name) */}
           <div className="mb-6 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-            <div>
+            <div className="max-md:hidden">
               <h1 className="text-2xl font-bold text-slate-900 md:text-3xl">Attendance & Salary</h1>
               <p className="mt-1 text-sm text-slate-500">Your attendance, leave applications and payslips</p>
             </div>
@@ -1236,6 +1186,12 @@ const StaffAttendance = () => {
               <button type="button" onClick={refreshAll} className="font-medium underline">Retry</button>
             </div>
           )}
+
+          {/* One phone per person: says whether this device is your attendance phone and
+              lets you ask for approval to change it. Draws nothing when the rule is off. */}
+          <div className="mb-4 max-w-xl [&>section]:mt-0 [&>section]:border [&>section]:border-slate-200">
+            <AttendancePhoneCard refreshKey={Object.values(monthData).reduce((n, list) => n + (list?.length || 0), 0)} />
+          </div>
 
           {/* Today / punch card */}
           <div className="mb-6 flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 lg:flex-row lg:items-center lg:justify-between">
@@ -1324,10 +1280,44 @@ const StaffAttendance = () => {
                     </>
                   )}
                 </div>
+                {gpsRequired && (
+                  <div
+                    role="status"
+                    className={`mt-4 rounded-lg border px-3 py-2.5 text-sm ${
+                      insideCentre ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                        : whereAmI.status === "locating" ? "border-slate-200 bg-slate-50 text-slate-700"
+                        : "border-amber-200 bg-amber-50 text-amber-900"
+                    }`}
+                  >
+                    <div className="flex items-start gap-2">
+                      {whereAmI.status === "locating"
+                        ? <FiRefreshCw className="mt-0.5 h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+                        : <FiMapPin className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />}
+                      <div className="min-w-0 flex-1">
+                        {whereAmI.status === "locating" && (
+                          <p>Finding your location…{reading ? ` accurate to ±${Math.round(reading.accuracy)} m so far` : ""}</p>
+                        )}
+                        {whereAmI.status === "error" && <p>{whereAmI.message}</p>}
+                        {whereAmI.status === "ready" && insideCentre && (
+                          <p><span className="font-semibold">You're inside the centre.</span> {Math.round(reading.distance)} m from the centre point, accurate to ±{Math.round(reading.accuracy)} m.</p>
+                        )}
+                        {whereAmI.status === "ready" && tooVague && (
+                          <p>Your phone's location is only accurate to ±{Math.round(reading.accuracy)} m. Move near a door or window and try again.</p>
+                        )}
+                        {whereAmI.status === "ready" && tooFar && (
+                          <p>You are about {Math.round(reading.distance)} m from the centre. Attendance can only be marked within {locationRule.radius_m} m.</p>
+                        )}
+                        {(whereAmI.status === "error" || (whereAmI.status === "ready" && !insideCentre)) && (
+                          <button type="button" onClick={locate} className="mt-1.5 font-semibold underline underline-offset-2">Try again</button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
                 {formError && <p className="mt-4 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{formError}</p>}
                 <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                   <button type="button" onClick={() => setShowPunchModal(false)} disabled={submitting} className={btnGhost}>Cancel</button>
-                  <button type="submit" disabled={submitting || (punchForm.punch_type === "in" && !punchForm.time)} className={btnPrimary}>
+                  <button type="submit" disabled={submitting || (punchForm.punch_type === "in" && !punchForm.time) || (gpsRequired && !insideCentre)} className={btnPrimary}>
                     {submitting ? <><FiRefreshCw className="animate-spin" /> Saving…</> : "Record punch"}
                   </button>
                 </div>

@@ -1,11 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { socket } from '@/services/socket';
+import { FiHome, FiList, FiMessageSquare, FiGrid, FiBookOpen, FiMapPin, FiArrowLeft, FiBell } from 'react-icons/fi';
 import { useNotifications } from '../context/NotificationContext';
 import ThemeToggle from '../components/ThemeToggle';
 import QuickServiceModal from '@/components/QuickServiceModal';
 import YearRecapGate from '@/components/recap/YearRecapGate';
 import StaffChatDock, { ChatBubblesButton } from '@/components/staff/StaffChatDock';
+import LudoHost from '@/components/ludo/LudoHost';
 import { getWalletsForCentre } from '@/services/walletService';
 import { toast } from 'react-toastify';
 import { customerAuthHeaders } from '@/tenancy/centres';
@@ -16,9 +18,63 @@ import UpiChip from '@/components/upi/UpiChip';
 import ScreenShareChip from '@/components/screenshare/ScreenShareChip';
 import { copyOtp, otpTimeLeft } from '@/utils/otpAlert';
 import { FiCopy } from 'react-icons/fi';
+import { pushReconcile } from '@/utils/pushClient';
+
+// Phone bottom bar for staff. `match` decides which tab is lit for a path.
+const STAFF_TABS = [
+  { to: "/dashboard/staff", label: "Home", icon: FiHome, match: (p) => p === "/dashboard/staff" || p === "/dashboard/staff/" },
+  { to: "/dashboard/staff/all-entries", label: "Entries", icon: FiList, match: (p) => /\/staff\/(all-entries|service_entry|new-entry)/.test(p) },
+  { to: "/dashboard/staff/messenger", label: "Messages", icon: FiMessageSquare, match: (p) => p.startsWith("/dashboard/staff/messenger"), badge: "messages" },
+  { to: "/dashboard/staff/more", label: "More", icon: FiGrid, match: (p) => p.startsWith("/dashboard/staff/more") },
+];
+// Supervisors: the centre's accounts are one tap away
+const SUPERVISOR_TABS = [
+  { to: "/dashboard/supervisor", label: "Home", icon: FiHome, match: (p) => p === "/dashboard/supervisor" || p === "/dashboard/supervisor/" },
+  { to: "/dashboard/supervisor/entries", label: "Entries", icon: FiList, match: (p) => /\/supervisor\/entries|\/staff\/(all-entries|service_entry|new-entry)/.test(p) },
+  { to: "/dashboard/supervisor/accounts", label: "Accounts", icon: FiBookOpen, match: (p) => /\/supervisor\/(accounts|expenses|close-day|wallet-count)/.test(p) },
+  { to: "/dashboard/staff/messenger", label: "Messages", icon: FiMessageSquare, match: (p) => p.startsWith("/dashboard/staff/messenger"), badge: "messages" },
+  { to: "/dashboard/staff/more", label: "More", icon: FiGrid, match: (p) => p.startsWith("/dashboard/staff/more") },
+];
+// Admins: their centre. Superadmins: every centre.
+const ADMIN_TABS = [
+  { to: "/dashboard/admin", label: "Home", icon: FiHome, match: (p) => p === "/dashboard/admin" || p === "/dashboard/admin/" },
+  { to: "/dashboard/admin/servicelogs", label: "Entries", icon: FiList, match: (p) => p.startsWith("/dashboard/admin/servicelogs") },
+  { to: "/dashboard/admin/reports", label: "Reports", icon: FiBookOpen, match: (p) => p.startsWith("/dashboard/admin/reports") },
+  { to: "/dashboard/admin/messenger", label: "Messages", icon: FiMessageSquare, match: (p) => p.startsWith("/dashboard/admin/messenger"), badge: "messages" },
+  { to: "/dashboard/admin/more", label: "More", icon: FiGrid, match: (p) => p.startsWith("/dashboard/admin/more") },
+];
+const SUPERADMIN_TABS = [
+  { to: "/dashboard/superadmin", label: "Home", icon: FiHome, match: (p) => p === "/dashboard/superadmin" || p === "/dashboard/superadmin/" },
+  { to: "/dashboard/superadmin/centremanagement", label: "Centres", icon: FiMapPin, match: (p) => p.startsWith("/dashboard/superadmin/centremanagement") },
+  { to: "/dashboard/superadmin/reports", label: "Reports", icon: FiBookOpen, match: (p) => p.startsWith("/dashboard/superadmin/reports") },
+  { to: "/dashboard/superadmin/messenger", label: "Messages", icon: FiMessageSquare, match: (p) => p.startsWith("/dashboard/superadmin/messenger"), badge: "messages" },
+  { to: "/dashboard/superadmin/more", label: "More", icon: FiGrid, match: (p) => p.startsWith("/dashboard/superadmin/more") },
+];
+const PHONE_TABS = { staff: STAFF_TABS, supervisor: SUPERVISOR_TABS, admin: ADMIN_TABS, superadmin: SUPERADMIN_TABS };
+
+// Phone app bar. Pages that draw their own header (a back arrow and a title) get no bar.
+const PHONE_OWN_HEADER = /\/(new-entry|close-day|wallet-count|scan|messenger)\/?$|\/flagged\/|\/staff\/entry\//;
+// Titles for pages that are not in the side menu
+const PHONE_TITLES = [
+  [/\/service_entry|\/token\/[^/]+\/service|\/online-service\//, "Service entry"],
+  [/\/all-entries/, "Entries"],
+  [/\/track_service\/[^/]+/, "Application"],
+  [/\/customers\/[^/]+/, "Customer"],
+  [/\/pending_payments/, "Pending payments"],
+  [/\/expense_entry/, "Expenses"],
+  [/\/my-profile/, "My profile"],
+  [/\/staff\/scans/, "Scans"],
+  [/\/staff\/attendance/, "Attendance and salary"],
+  [/\/staff-phones/, "Attendance phones"],
+  [/\/tasks\/?$/, "Tasks"],
+  [/\/expiry-review/, "Expiry review"],
+  [/\/supervisor\/mywork/, "My work"],
+];
 
 const DashboardLayout = () => {
   const role = localStorage.getItem("role");
+  // A notification-bar subscription left in this browser by someone else is dropped
+  useEffect(() => { pushReconcile(); }, []);
   const staffName = localStorage.getItem("name");
   const customerName = localStorage.getItem("customer_name");
   const [collapsedPref, setCollapsedPref] = useState(false);
@@ -28,6 +84,9 @@ const DashboardLayout = () => {
   );
   // Collapsed (icon-only) mode is a desktop feature; the phone drawer always shows labels
   const isCollapsed = collapsedPref && isDesktop;
+  // Everyone who signs in as themselves gets a bottom bar on a phone
+  const phoneTabs = PHONE_TABS[role] || null;
+  const showStaffTabs = !isDesktop && !!phoneTabs;
   const [activePath, setActivePath] = useState(window.location.pathname);
   const location = useLocation();
   // Keep the highlighted menu item in step with the page, also when it changes
@@ -377,6 +436,7 @@ const DashboardLayout = () => {
       { path: "/dashboard/staff/performance", label: "Performance", icon: ChartIcon },
       { path: "/dashboard/staff/attendance", label: "Salary & Attendance", icon: SalaryAttendanceIcon },
       { path: "/dashboard/staff/service_entry", label: "Service Entry", icon: ServiceEntryIcon },
+      { path: "/dashboard/staff/scans", label: "Scans", icon: ScanIcon },
       { path: "/dashboard/staff/leads", label: "Leads", icon: LeadsIconWithBadge },
       { path: "/dashboard/staff/expense_entry", label: "Expense Entry", icon: ExpenseEntryIcon },
       { path: "/dashboard/staff/pending_payments", label: "Pending Payments", icon: PendingPaymentIcon },
@@ -402,6 +462,7 @@ const DashboardLayout = () => {
       { path: "/dashboard/staff/performance", label: "Performance", icon: ChartIcon },
       { path: "/dashboard/staff/attendance", label: "Salary & Attendance", icon: SalaryAttendanceIcon },
       { path: "/dashboard/staff/service_entry", label: "Service Entry", icon: ServiceEntryIcon },
+      { path: "/dashboard/staff/scans", label: "Scans", icon: ScanIcon },
       { path: "/dashboard/staff/leads", label: "Leads", icon: LeadsIconWithBadge },
       { path: "/dashboard/staff/expense_entry", label: "Expense Entry", icon: ExpenseEntryIcon },
       { path: "/dashboard/staff/pending_payments", label: "Pending Payments", icon: PendingPaymentIcon },
@@ -486,6 +547,39 @@ const DashboardLayout = () => {
     jumpRef.current?.blur();
   };
   const quickTokenItem = userNavigation.find((item) => item.label === "Token Generator");
+
+  // ---- Phone frame (the "app" look): a slim bar instead of the website's top bar ----
+  const phonePath = location.pathname.replace(/\/+$/, "");
+  const phoneIsTabRoot = !!phoneTabs && (phoneTabs.some((t) => t.to === phonePath) || /\/more$/.test(phonePath));
+  const phoneOwnHeader = PHONE_OWN_HEADER.test(phonePath);
+  const phoneTitle = (() => {
+    const extra = PHONE_TITLES.find(([re]) => re.test(phonePath));
+    if (extra) return extra[1];
+    // the menu item whose path is the longest start of this page's path
+    const hit = userNavigation
+      .filter((item) => phonePath === item.path || phonePath.startsWith(`${item.path}/`))
+      .sort((a, b) => b.path.length - a.path.length)[0];
+    return hit ? hit.label : "Sahayi";
+  })();
+  const phoneBack = () => {
+    // history.state.idx is 0 on the first page of this visit: nothing to go back to
+    if (window.history.state?.idx > 0) navigate(-1);
+    else navigate(phoneTabs?.[0]?.to || "/dashboard");
+  };
+  // A page can ask for the whole screen (an open chat): the bottom bar steps aside
+  const [phoneImmersive, setPhoneImmersive] = useState(false);
+  useEffect(() => {
+    const onImmersive = (e) => setPhoneImmersive(!!e.detail);
+    window.addEventListener("sahayi:phone-immersive", onImmersive);
+    return () => window.removeEventListener("sahayi:phone-immersive", onImmersive);
+  }, []);
+  useEffect(() => { setPhoneImmersive(false); }, [location.pathname]);
+  // The More page's "All pages" row opens the full menu
+  useEffect(() => {
+    const open = () => setIsMobileOpen(true);
+    window.addEventListener("sahayi:open-menu", open);
+    return () => window.removeEventListener("sahayi:open-menu", open);
+  }, []);
   // Notification / event strip in the top bar (desktop only; not for customers or supervisors)
   // supervisors too: they serve customers like staff, even while on the Accounts pages
   const showTicker = ["staff", "supervisor", "admin", "superadmin"].includes(role) && !!notificationsItem;
@@ -550,7 +644,7 @@ const DashboardLayout = () => {
   useEffect(() => () => { if (baseTitleRef.current !== null) document.title = baseTitleRef.current; }, []);
 
   return (
-    <div className="flex min-h-[100dvh] bg-slate-50">
+    <div className={`flex min-h-[100dvh] ${showStaffTabs ? "bg-navy-50" : "bg-slate-50"}`}>
       {/* Phone: dimmed backdrop behind the open drawer */}
       {isMobileOpen && (
         <div
@@ -851,6 +945,45 @@ const DashboardLayout = () => {
         }`}
       >
         {/* Top bar: menu button on phones, jump-to-page search, quick actions, notifications, profile */}
+        {showStaffTabs && !phoneOwnHeader && (
+          <header className="sticky top-0 z-30 flex min-h-[56px] items-center gap-1 bg-navy-50 px-2 pt-[env(safe-area-inset-top)]">
+            {phoneIsTabRoot ? (
+              <p className="flex min-w-0 flex-1 items-center gap-2 pl-2 text-lg font-bold text-navy-900">
+                <img src="/logo-128.png" alt="" width="32" height="32" data-hold-logo draggable={false} className="h-8 w-8 shrink-0 select-none rounded-lg bg-white object-contain p-0.5" />
+                <span className="truncate">Akshaya Sahayi</span>
+              </p>
+            ) : (
+              <>
+                <button type="button" onClick={phoneBack} aria-label="Back"
+                  className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-900 hover:bg-navy-100">
+                  <FiArrowLeft className="h-5 w-5" aria-hidden="true" />
+                </button>
+                <h1 className="min-w-0 flex-1 truncate text-lg font-semibold text-slate-900">{phoneTitle}</h1>
+              </>
+            )}
+            {role === "supervisor" && myQueue && myQueueWaiting > 0 && (
+              <Link to="/dashboard/supervisor/mywork"
+                aria-label={`My queue: ${myQueue.tokens_waiting} tokens and ${myQueue.online_waiting} online bookings waiting`}
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-amber-100 px-3 text-sm font-semibold text-amber-900">
+                <span className="h-2 w-2 rounded-full bg-amber-600" aria-hidden="true" />{myQueueWaiting} waiting
+              </Link>
+            )}
+            {notificationsItem && (
+              <Link to={notificationsItem.path} aria-label={notificationsCount > 0 ? `Notifications, ${notificationsCount} unread` : "Notifications"}
+                className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-900 hover:bg-navy-100">
+                <FiBell className="h-5 w-5" aria-hidden="true" />
+                {notificationsCount > 0 && (
+                  <span className="absolute right-1 top-1 min-w-[18px] rounded-full bg-red-600 px-1 text-center text-[11px] font-bold leading-[18px] text-white" aria-hidden="true">
+                    {notificationsCount > 99 ? "99+" : notificationsCount}
+                  </span>
+                )}
+              </Link>
+            )}
+          </header>
+        )}
+        {/* The website's top bar: computers, and anyone without the phone frame.
+            Not on the phone frame: it carries the OTP and UPI strips, which stay off personal phones. */}
+        {!showStaffTabs && (
         <div className="sticky top-0 z-30 bg-slate-50 px-2 pb-2 pt-2 sm:px-4 sm:pt-4 md:px-6">
         <header className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3 py-2 shadow-sm sm:px-4">
           <button
@@ -980,18 +1113,61 @@ const DashboardLayout = () => {
           </div>
         </header>
         </div>
+        )}
 
-        {/* Hidden scrollbar */}
-        <main className="flex-1 min-w-0 overflow-auto main-content-scrollbar">
+        {/* Hidden scrollbar. On the phone frame pages go edge to edge: no card around them. */}
+        <main className={`flex-1 min-w-0 overflow-auto main-content-scrollbar ${showStaffTabs ? `bg-white ${phoneImmersive ? "" : "pb-[calc(4.5rem+env(safe-area-inset-bottom))]"}` : ""}`}>
+          {showStaffTabs ? (
+            <div className="min-h-full p-3">
+              <Outlet />
+            </div>
+          ) : (
           <div className="px-2 pb-2 sm:px-4 sm:pb-4 md:px-6 md:pb-6">
             <div className="bg-white rounded-2xl shadow-sm p-3 sm:p-5 md:p-6 min-h-full border border-slate-200">
               <Outlet />
             </div>
           </div>
+          )}
         </main>
       </div>
 
+      {/* Phone bottom bar for staff (the "staff app"): Home, Entries, Messages, More */}
+      {showStaffTabs && !phoneImmersive && (
+        <nav
+          aria-label="Main pages"
+          className="fixed inset-x-0 bottom-0 z-30 grid border-t border-navy-200 bg-navy-100 px-1 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+          style={{ gridTemplateColumns: `repeat(${phoneTabs.length}, minmax(0, 1fr))` }}
+        >
+          {phoneTabs.map(({ to, label, icon: TabIcon, match, badge }) => {
+            const active = match(location.pathname);
+            const count = badge === "messages" ? unreadCount : 0;
+            return (
+              <Link
+                key={to}
+                to={to}
+                aria-current={active ? "page" : undefined}
+                className="flex min-h-[52px] flex-col items-center justify-center gap-1 text-navy-900"
+              >
+                <span className={`relative grid h-8 w-14 place-items-center rounded-full ${active ? "bg-navy-200" : ""}`}>
+                  <TabIcon className="h-5 w-5" aria-hidden="true" />
+                  {count > 0 && (
+                    <span className="absolute -top-0.5 right-2 min-w-[18px] rounded-full bg-red-600 px-1 text-center text-[11px] font-bold leading-[18px] text-white">
+                      {count > 99 ? "99+" : count}
+                      <span className="sr-only"> unread</span>
+                    </span>
+                  )}
+                </span>
+                <span className={`text-xs ${active ? "font-bold" : "font-medium"}`}>{label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+      )}
+
       {role?.toLowerCase() !== "customer" && <StaffChatDock />}
+
+      {/* Hidden game room: no menu item; opened by typing "ludo" on an empty part of a page (see LudoHost) */}
+      {role?.toLowerCase() !== "customer" && <LudoHost />}
 
       {quickEnabled && <YearRecapGate />}
 
@@ -1365,7 +1541,8 @@ const NotificationsIcon = createIcon("M15 17h5l-1.405-1.405A2.032 2.032 0 0118 1
 const TokenGeneratorIcon = createIcon("M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z");
 const TrackServiceIcon = createIcon("M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7");
 const CustomersIcon = createIcon("M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z");
+const ScanIcon = createIcon("M4 8V6a2 2 0 012-2h2M16 4h2a2 2 0 012 2v2M20 16v2a2 2 0 01-2 2h-2M8 20H6a2 2 0 01-2-2v-2M7 12h10");
 const ServiceLogsIcon = createIcon("M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01");
 const KnowledgeHubIcon = createIcon("M12 2a7 7 0 00-4 12.74V17a1 1 0 001 1h6a1 1 0 001-1v-2.26A7 7 0 0012 2zm-2 18h4m-3 2h2");
 const LiveScreensIcon = createIcon("M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z");
-export default DashboardLayout;
+export default DashboardLayout;

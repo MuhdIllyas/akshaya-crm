@@ -43,7 +43,9 @@ const timeAgo = (dateString) => {
   return `${days} days ago`;
 };
 
-const mapDBNotificationToUI = (dbNotif) => {
+// Also used by the phone screen (PhoneNotifications.jsx)
+// eslint-disable-next-line react-refresh/only-export-components
+export const mapDBNotificationToUI = (dbNotif) => {
   const role = localStorage.getItem('role') || 'staff';
   // Construct a frontend route based on the entity
   let actionUrl = '#';
@@ -106,8 +108,33 @@ const mapDBNotificationToUI = (dbNotif) => {
       : `/dashboard/staff`;
   }
 
+  const staffLike = role === 'staff' || role === 'supervisor';
+  const meta = dbNotif.metadata || {};
+  const aboutPhone = dbNotif.related_entity_type === 'staff' && /attendance phone/i.test(dbNotif.title || '');
+
+  // A scan sent from the phone: the list of scans (staff and supervisors have that page)
+  if (dbNotif.related_entity_type === 'desk_scan' && staffLike) {
+    actionUrl = '/dashboard/staff/scans';
+  }
+
+  // Attendance phones: a request goes to the page where it is approved,
+  // the answer goes to the person's own attendance page
+  if (aboutPhone) {
+    if (/to approve/i.test(dbNotif.title || '')) {
+      if (role === 'supervisor' || role === 'admin') actionUrl = `/dashboard/${role}/staff-phones`;
+    } else if (staffLike) {
+      actionUrl = '/dashboard/staff/attendance';
+    }
+  }
+
+  // "Entry #… needs a check": the screen where the entry is corrected
+  if (dbNotif.related_entity_type === 'service_entry' && meta.entry_flag_id && staffLike) {
+    actionUrl = `/dashboard/staff/flagged/${meta.entry_flag_id}`;
+  }
+
   // Safely get type to prevent .includes() crashing
   const typeStr = dbNotif.type || 'system';
+  const entity = dbNotif.related_entity_type || '';
 
   return {
       id: dbNotif.id,
@@ -118,11 +145,21 @@ const mapDBNotificationToUI = (dbNotif) => {
       
       type: typeStr,
       icon: typeStr === 'salary_paid' ? FiDollarSign :
-            typeStr.startsWith('lead_') ? FiFilter :
-            typeStr.startsWith('knowledge_') ? FiMessageCircle :
-            typeStr.includes('message') ? FiMessageSquareIcon : 
-            typeStr.includes('task') ? FiCheckSquare : 
-            typeStr.includes('service') ? FiBriefcase : FiBell,
+            entity === 'desk_scan' ? FiFileText :
+            aboutPhone ? FiPhone :
+            entity === 'service_entry' && meta.entry_flag_id ? FiAlertCircle :
+            entity === 'expense' || typeStr.includes('expense') ? FiDollarSign :
+            entity === 'payment' || typeStr === 'payment' ? FiDollarSign :
+            typeStr === 'mention' ? FiAtSign :
+            typeStr.startsWith('lead_') || entity === 'lead' ? FiFilter :
+            typeStr.startsWith('knowledge_') || entity === 'discussion' ? FiMessageCircle :
+            typeStr.includes('message') || entity === 'conversation' ? FiMessageSquareIcon : 
+            typeStr.includes('task') || entity === 'task' ? FiCheckSquare : 
+            entity === 'note' ? FiEdit2 :
+            entity === 'token' ? FiTag :
+            entity === 'review' ? FiStar :
+            entity === 'customer_booking' || typeStr === 'booking_new' ? FiCalendar :
+            typeStr.includes('service') || entity === 'service' || entity === 'service_entry' || entity === 'customer_service' ? FiBriefcase : FiBell,
       color: typeStr === 'salary_paid' ? 'emerald' :
             typeStr.startsWith('lead_') ? 'orange' :
             typeStr === 'knowledge_solved' ? 'emerald' : 
@@ -725,6 +762,13 @@ const NotificationsPage = () => {
       navigate(notification.actionUrl && notification.actionUrl !== '#' ? notification.actionUrl : `/dashboard/${role}/operationshub`, {
         state: notification.actionState
       });
+      return;
+    }
+
+    // Anything else that leads somewhere (a scan, an attendance phone, a flagged entry…)
+    if (notification.actionUrl && notification.actionUrl !== '#') {
+      handleMarkRead(id);
+      navigate(notification.actionUrl, { state: notification.actionState });
       return;
     }
 

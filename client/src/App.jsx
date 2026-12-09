@@ -18,10 +18,18 @@ import AdminDashboard from "./pages/AdminDashboard";
 import StaffDashboard from "./pages/StaffDashboard";
 import SupervisorAccounts from "./pages/supervisor/SupervisorAccounts";
 import SupervisorEntries from "./pages/supervisor/SupervisorEntries";
+import SupervisorHome from "./pages/supervisor/SupervisorHome";
+import AdminHome from "./pages/admin/AdminHome";
+import SuperadminHome from "./pages/superadmin/SuperadminHome";
+import PhoneMore from "./pages/PhoneMore";
+import CloseDay from "./pages/accounts/CloseDay";
+import WalletCount from "./pages/accounts/WalletCount";
+import StaffPhonesPage from "./pages/StaffPhonesPage";
+import TasksEntry from "./pages/TasksEntry";
 import SupervisorDashboard from "./pages/SupervisorDashboard";
 import SupervisorWorkStrip from "./components/SupervisorWorkStrip";
 import SuperadminDashboard from "./pages/SuperadminDashboard";
-import CalendarPage from "./pages/CalendarPage";
+import CalendarPage from "./pages/CalendarEntry";
 import StaffManagement from "./pages/admin/StaffManagement";
 import StaffProfile from "./pages/admin/StaffProfile";
 import EditStaffForm from "./components/EditStaffForm";
@@ -34,6 +42,7 @@ import AdminTokenManagement from "./pages/admin/AdminTokenManagement";
 import AdminAttendance from './pages/admin/AdminAttendance';
 import AdminExpenseManagement from "./pages/admin/AdminExpenseManagement";
 import AdminReports from './pages/reports/AdminReports';
+import { AdminEntriesPage, AdminReportsPage } from './pages/admin/AdminPhonePages';
 import CentreManagement from "./pages/superadmin/CentreManagement";
 import SuperadminStaffManagement from './pages/superadmin/SuperadminStaffManagement';
 import WalletManagementSuperAdmin from './pages/superadmin/WalletManagementSuperAdmin';
@@ -46,22 +55,30 @@ import Messenger from './pages/superadmin/MessengerPage';
 import CommunicationSettings from './pages/superadmin/CommunicationSettings';
 import TeamManagement from "./pages/team/TeamManagement";
 import TokenGenerator from "./pages/staff/TokenGenerator";
-import NotesPage from "./pages/notes/NotesPage";
+import NotesPage from "./pages/notes/NotesEntry";
 import CampaignTokenManagementStaff from "./pages/staff/CampaignTokenManagementStaff";
 import ServiceWorkspace from './components/ServiceWorkspace';
 import StaffPerformance from './pages/staff/StaffPerformance';
-import StaffAttendance from "./pages/staff/StaffAttendance";
+import StaffAttendance from "./pages/staff/StaffAttendancePage";
+import StaffHome from "./pages/staff/StaffHome";
+import StaffMore from "./pages/staff/StaffMore";
+import StaffQuickEntry from "./pages/staff/StaffQuickEntry";
+import StaffFlaggedEntry from "./pages/staff/StaffFlaggedEntry";
+import StaffMobileEntry from "./pages/staff/StaffMobileEntry";
+import StaffScan from "./pages/staff/StaffScan";
+import StaffScans from "./pages/staff/StaffScans";
 import ServiceEntry from "./pages/staff/ServiceEntry";
 import Leads from "./pages/leads/Leads";
 import LiveScreens from "./pages/screens/LiveScreens";
 import ServiceRequirementsPrint from './pages/staff/ServiceRequirementsPrint';
-import ExpenseEntry from "./pages/staff/ExpenseEntry";
+import ExpenseEntry from "./pages/staff/ExpenseEntryPage";
 import StaffTeamDashboard from "./pages/staff/StaffTeamDashboard";
-import PendingPayments from './pages/staff/PendingPayments';
-import TrackService from "./pages/staff/TrackServicePage";
+import PendingPayments from "./pages/staff/PendingPaymentsPage";
+import TrackService from "./pages/staff/TrackServiceEntry";
 import MyProfile from "./pages/staff/MyProfile";
 import AllEntries from './pages/AllEntries';
-import CustomerProfileSystem from './pages/CustomerProfileSystem';
+import StaffEntries from './pages/staff/StaffEntries';
+import CustomerProfileSystem from './pages/CustomersEntry';
 import CampaignManagement from "./pages/campaign/CampaignManagement";
 import axios from "axios";
 import Login from "./pages/Login";
@@ -75,7 +92,7 @@ import AdminSettings from './pages/admin/AdminSettings';
 import OperationsHub from './pages/operationshub/OperationsHub';
 
 //Notification Page
-import NotificationsPage from './pages/notifications/NotificationsPage';
+import NotificationsPage from './pages/notifications/NotificationsEntry';
 import { NotificationProvider } from './context/NotificationContext';
 import { useTheme } from './context/ThemeContext';
 
@@ -356,12 +373,29 @@ const App = () => {
         <Route element={<ProtectedRoute />}>
           <Route path="/dashboard" element={<DashboardLayout />}>
             <Route index element={<Navigate to={`/dashboard/${localStorage.getItem("role")?.trim()?.toLowerCase() || "staff"}`} replace />} />
-            <Route path="superadmin" element={<ProtectedRoute allowedRoles={["superadmin"]}><SuperadminDashboard /></ProtectedRoute>} />
-            <Route path="admin" element={<ProtectedRoute allowedRoles={["admin"]}><AdminDashboard /></ProtectedRoute>} />
-            <Route path="staff" element={<ProtectedRoute allowedRoles={["staff"]}><StaffDashboard /></ProtectedRoute>} />
+            <Route path="superadmin" element={<ProtectedRoute allowedRoles={["superadmin"]}><SuperadminHome /></ProtectedRoute>} />
+            <Route path="superadmin/more" element={<ProtectedRoute allowedRoles={["superadmin"]}><PhoneMore /></ProtectedRoute>} />
+            <Route path="admin" element={<ProtectedRoute allowedRoles={["admin"]}><AdminHome /></ProtectedRoute>} />
+            <Route path="admin/close-day" element={<ProtectedRoute allowedRoles={["admin"]}><CloseDay /></ProtectedRoute>} />
+            <Route path="admin/wallet-count" element={<ProtectedRoute allowedRoles={["admin"]}><WalletCount /></ProtectedRoute>} />
+            <Route path="admin/staff-phones" element={<ProtectedRoute allowedRoles={["admin"]}><StaffPhonesPage /></ProtectedRoute>} />
+            <Route path="admin/more" element={<ProtectedRoute allowedRoles={["admin"]}><PhoneMore /></ProtectedRoute>} />
+            <Route path="staff" element={<ProtectedRoute allowedRoles={["staff"]}><StaffHome /></ProtectedRoute>} />
+            <Route path="staff/more" element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><StaffMore /></ProtectedRoute>} />
+            {/* Phone entry form, and an entry the supervisor sent back */}
+            <Route path="staff/new-entry" element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><StaffQuickEntry /></ProtectedRoute>} />
+            <Route path="staff/entry/:id" element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><StaffMobileEntry /></ProtectedRoute>} />
+            <Route path="staff/flagged/:flagId" element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><StaffFlaggedEntry /></ProtectedRoute>} />
             {/* Supervisor home: centre accounts first, then their own work */}
-            <Route path="supervisor" element={<ProtectedRoute allowedRoles={["supervisor"]}><SupervisorDashboard /></ProtectedRoute>} />
+            <Route path="supervisor" element={<ProtectedRoute allowedRoles={["supervisor"]}><SupervisorHome /></ProtectedRoute>} />
+            {/* Closing the day in three steps, made for a phone */}
+            <Route path="supervisor/close-day" element={<ProtectedRoute allowedRoles={["supervisor"]}><CloseDay /></ProtectedRoute>} />
+            <Route path="supervisor/wallet-count" element={<ProtectedRoute allowedRoles={["supervisor"]}><WalletCount /></ProtectedRoute>} />
+            <Route path="supervisor/staff-phones" element={<ProtectedRoute allowedRoles={["supervisor"]}><StaffPhonesPage /></ProtectedRoute>} />
             <Route path="supervisor/accounts" element={<ProtectedRoute allowedRoles={["supervisor"]}><SupervisorAccounts /></ProtectedRoute>} />
+            {/* Scan to desk: scan on the phone, pick it up on the computer */}
+            <Route path="staff/scan" element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><StaffScan /></ProtectedRoute>} />
+            <Route path="staff/scans" element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><StaffScans /></ProtectedRoute>} />
             {/* The supervisor's own staff dashboard (token queue, online work, punch in) */}
             <Route path="supervisor/mywork" element={<ProtectedRoute allowedRoles={["supervisor"]}><StaffDashboard bannerSlot={<SupervisorWorkStrip />} /></ProtectedRoute>} />
             <Route path="supervisor/expenses" element={<ProtectedRoute allowedRoles={["supervisor"]}><AdminExpenseManagement /></ProtectedRoute>} />
@@ -415,7 +449,7 @@ const App = () => {
             />
             <Route
               path="admin/servicelogs"
-              element={<ProtectedRoute allowedRoles={["admin", "superadmin"]}><ServiceLogs /></ProtectedRoute>}
+              element={<ProtectedRoute allowedRoles={["admin", "superadmin"]}><AdminEntriesPage /></ProtectedRoute>}
             />
             <Route
               path="admin/messenger"
@@ -467,7 +501,7 @@ const App = () => {
             />
             <Route
               path="admin/reports"
-              element={<ProtectedRoute allowedRoles={["admin", "superadmin"]}><AdminReports /></ProtectedRoute>}
+              element={<ProtectedRoute allowedRoles={["admin", "superadmin"]}><AdminReportsPage /></ProtectedRoute>}
             />
             <Route
               path="admin/analytics"
@@ -570,11 +604,13 @@ const App = () => {
               path="staff/calendar"
               element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><CalendarPage /></ProtectedRoute>}
             />
-            {/* My Tasks now lives in Messenger → Tasks (old links and bookmarks still work) */}
+            {/* Tasks: a phone screen below 768 px; on a computer they live in Messenger → Tasks */}
             <Route
               path="staff/tasks"
-              element={<Navigate to="/dashboard/staff/messenger" replace state={{ openTasksView: true, tasksScope: "mine" }} />}
+              element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><TasksEntry /></ProtectedRoute>}
             />
+            <Route path="admin/tasks" element={<ProtectedRoute allowedRoles={["admin"]}><TasksEntry /></ProtectedRoute>} />
+            <Route path="superadmin/tasks" element={<ProtectedRoute allowedRoles={["superadmin"]}><TasksEntry /></ProtectedRoute>} />
             <Route
               path="staff/notes"
               element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><NotesPage /></ProtectedRoute>}
@@ -609,7 +645,7 @@ const App = () => {
             />
             <Route
               path="staff/all-entries"
-              element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><AllEntries /></ProtectedRoute>}
+              element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><StaffEntries /></ProtectedRoute>}
             />
             <Route
               path="staff/expense_entry"
@@ -729,4 +765,4 @@ const App = () => {
   );
 };
 
-export default App;
+export default App;

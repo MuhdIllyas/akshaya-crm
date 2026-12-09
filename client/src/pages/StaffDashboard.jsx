@@ -11,7 +11,7 @@ import {
 } from 'react-icons/fi';
 import { getCategories, getTokens } from '/src/services/serviceService';
 import { getWalletsForCentre } from '@/services/walletService';
-import { postAttendance, getAllAttendance } from '/src/services/salaryService';
+import { punchAttendance, getAllAttendance } from '/src/services/salaryService';
 import QuickServiceModal from '@/components/QuickServiceModal';
 import api from '@/services/serviceService';
 import { socket } from '@/services/socket';
@@ -721,7 +721,7 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
       }); // HH:mm
       
       // Send the exact payload the backend expects
-      await postAttendance({
+      await punchAttendance({
         punch_type: isPunchOut ? 'out' : 'in',
         date: formattedDate,
         time: formattedTime

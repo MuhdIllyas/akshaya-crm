@@ -1,0 +1,13 @@
+{
+  "name": "Akshaya Sahayi",
+  "short_name": "Sahayi",
+  "description": "Akshaya Sahayi for staff: attendance, entries, tasks and messages.",
+  "start_url": "/dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#1e3a5f",
+  "icons": [
+    { "src": "/logo-dark.png", "sizes": "1254x1254", "type": "image/png", "purpose": "any" }
+  ]
+}
