@@ -52,180 +52,41 @@ const StatCard = ({ title, value, icon: Icon, color, subtitle, onClick, trend })
     </motion.div>
 );
 
-// ─── InfoTooltip (matching existing design) ───
-const InfoTooltip = ({ content, placement = "top", children }) => {
-    const [isVisible, setIsVisible] = useState(false);
-    const tooltipRef = useRef(null);
-
-    useEffect(() => {
-        const handleClickOutside = (event) => {
-            if (tooltipRef.current && !tooltipRef.current.contains(event.target)) {
-                setIsVisible(false);
-            }
-        };
-        if (isVisible) {
-            document.addEventListener('mousedown', handleClickOutside);
-        }
-        return () => {
-            document.removeEventListener('mousedown', handleClickOutside);
-        };
-    }, [isVisible]);
-
-    return (
-        <div
-            ref={tooltipRef}
-            className="relative inline-block"
-            onMouseEnter={() => setIsVisible(true)}
-            onMouseLeave={() => setIsVisible(false)}
-            onClick={(e) => e.stopPropagation()}
-        >
-            {children || <FiEye className="h-3 w-3 text-slate-400 cursor-pointer hover:text-slate-600" />}
-            <AnimatePresence>
-                {isVisible && (
-                    <motion.div
-                        initial={{ opacity: 0, scale: 0.95 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        exit={{ opacity: 0, scale: 0.95 }}
-                        transition={{ duration: 0.15 }}
-                        className={`absolute z-[100] ${placement === 'top' ? 'bottom-full left-0 mb-2' : 'top-full left-0 mt-2'} min-w-[240px] max-w-[280px]`}
-                        style={{ left: '50%', transform: 'translateX(-50%)' }}
-                    >
-                        <div className="relative bg-slate-900 text-white text-xs rounded-lg p-3 shadow-xl">
-                            {content}
-                            <div className={`absolute w-3 h-3 bg-slate-900 transform rotate-45 ${placement === 'top' ? '-bottom-1.5 left-1/2 -translate-x-1/2' : '-top-1.5 left-1/2 -translate-x-1/2'}`} />
-                        </div>
-                    </motion.div>
-                )}
-            </AnimatePresence>
-        </div>
-    );
-};
-
-// ─── Report Card Component ───
-const ReportCard = ({ report, onClick, isFavourite, onToggleFavourite }) => {
-    const iconMap = {
-        'Executive Financial Summary': FiTrendingUp,
-        'Profit & Loss Statement': FiDollarSign,
-        'Revenue Report': FiBarChart2,
-        'Expense Report': FiFileText,
-        'Wallet Summary': FiSmartphone,
-        'Cash Flow Report': FiActivity,
-        'Ledger Report': FiBook,
-        'Pending Collections': FiClock,
-        'Attendance Report': FiUserCheck,
-        'Performance Report': FiAward,
-        'Salary Report': FiDollarSign,
-        'Salary Advance Report': FiDollarSign,
-        'Incentive Report': FiStar,
-        'Review Report': FiStarIcon,
-        'Leave Report': FiCalendarIcon,
-        'Service Revenue': FiBriefcase,
-        'Service Profit': FiTrendingUp,
-        'Pending Services': FiClock,
-        'Completed Services': FiCheckCircle,
-        'Staff-wise Services': FiUsers,
-        'Service Time Analysis': FiClockIcon,
-        'Customer Summary': FiUsers,
-        'New Customers': FiUser,
-        'Returning Customers': FiUserCheck,
-        'Customer Activity': FiActivity,
-        'Customer Reviews': FiStarIcon,
-        'Team Financial Report': FiDollarSign,
-        'Team Performance': FiAward,
-        'Team Contribution': FiPieChart,
-        'Centre Comparison': FiHome,
-        'Revenue by Centre': FiBarChart2,
-        'Profit by Centre': FiTrendingUp,
-        'Attendance by Centre': FiUserCheck,
-        'Service Comparison': FiBriefcase,
-    };
-
-    const Icon = iconMap[report.name] || FiFileText;
-
-    const categoryColors = {
-        financial: 'bg-slate-100 text-navy-800 border-slate-200',
-        staff: 'bg-slate-100 text-slate-700 border-slate-200',
-        service: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-        customer: 'bg-navy-500/10 text-navy-500 border-navy-500/20',
-        team: 'bg-amber-50 text-amber-700 border-amber-200',
-        centre: 'bg-rose-50 text-rose-700 border-rose-200',
-    };
-
-    const categoryLabels = {
-        financial: 'Financial',
-        staff: 'Staff',
-        service: 'Service',
-        customer: 'Customer',
-        team: 'Team',
-        centre: 'Centre',
-    };
-
-    return (
-        <motion.div
-            whileHover={{ y: -2, scale: 1.01 }}
-            className="bg-white rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition-all duration-200 cursor-pointer p-4 relative group focus:outline-none focus-visible:ring-2 focus-visible:ring-navy-500/40"
+// ─── Report Row (compact list item) ───
+const ReportRow = ({ report, onClick, isFavourite, onToggleFavourite }) => (
+    <div className="flex items-center border-b border-slate-100 min-h-[56px]">
+        <button
+            type="button"
             onClick={onClick}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick?.(); } }}
+            className="flex-1 min-w-0 text-left py-2 pl-1 pr-2 rounded-lg hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-navy-500/40"
         >
-            {/* Favourite Star - Top Right */}
-            <button
-                onClick={(e) => {
-                    e.stopPropagation();
-                    onToggleFavourite?.(report.id);
-                }}
-                className={`absolute top-1.5 right-1.5 p-2 rounded-full transition-colors ${isFavourite ? 'text-amber-500 hover:text-amber-600' : 'text-slate-300 hover:text-amber-400'}`}
-                aria-label={isFavourite ? `Remove ${report.name} from favourites` : `Add ${report.name} to favourites`}
-                aria-pressed={!!isFavourite}
-            >
-                <FiStarIcon className={`h-4 w-4 ${isFavourite ? 'fill-amber-500' : ''}`} />
-            </button>
+            <span className="block font-semibold text-slate-900 text-sm truncate">{report.name}</span>
+            <span className="block text-slate-500 text-xs truncate">{report.description}</span>
+        </button>
+        <button
+            type="button"
+            onClick={() => onToggleFavourite?.(report.id)}
+            className={`p-3 rounded-full transition-colors ${isFavourite ? 'text-amber-500 hover:text-amber-600' : 'text-slate-300 hover:text-amber-400'}`}
+            aria-label={isFavourite ? `Remove ${report.name} from favourites` : `Add ${report.name} to favourites`}
+            aria-pressed={!!isFavourite}
+        >
+            <FiStarIcon className={`h-4 w-4 ${isFavourite ? 'fill-amber-500' : ''}`} />
+        </button>
+    </div>
+);
 
-            <div className="flex items-start space-x-3">
-                <div className={`rounded-lg p-2.5 ${categoryColors[report.category] || 'bg-slate-100 text-slate-700'}`}>
-                    <Icon className="h-5 w-5" />
-                </div>
-                <div className="flex-1 min-w-0">
-                    <h4 className="font-semibold text-slate-900 text-sm truncate pr-6">{report.name}</h4>
-                    <p className="text-slate-500 text-xs mt-0.5">{report.description}</p>
-                    <div className="flex items-center mt-2 space-x-2">
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${categoryColors[report.category] || 'bg-slate-100 text-slate-700'}`}>
-                            {categoryLabels[report.category] || report.category}
-                        </span>
-                        {report.updatedAt && (
-                            <span className="text-slate-400 text-xs">
-                                Updated {report.updatedAt}
-                            </span>
-                        )}
-                    </div>
-                </div>
-                <FiChevronRight className="h-4 w-4 text-slate-300 group-hover:text-slate-600 transition-colors mt-2" />
-            </div>
-        </motion.div>
-    );
-};
-
-// ─── Quick Report Tile ───
-const QuickReportTile = ({ label, value, icon: Icon, color, onClick }) => (
-    <motion.div
-        whileHover={{ scale: 1.02 }}
-        className="bg-white rounded-2xl border border-slate-200 shadow-sm p-3 cursor-pointer hover:shadow-md transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-navy-500/40"
+// ─── Headline tile: one number, opens its own report ───
+const HeadlineTile = ({ label, value, note, reportName, onClick, compact }) => (
+    <button
+        type="button"
         onClick={onClick}
-        role="button"
-        tabIndex={0}
-        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick?.(); } }}
+        className={`bg-white rounded-2xl border border-slate-200 shadow-sm hover:shadow-md hover:border-slate-300 transition-all text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-navy-500/40 ${compact ? 'px-4 py-3 flex items-center justify-between gap-3' : 'p-4 flex flex-col gap-1'}`}
     >
-        <div className="flex items-center justify-between">
-            <div>
-                <p className="text-xs text-slate-500 font-medium">{label}</p>
-                <p className="text-lg font-bold text-slate-900 mt-0.5">{value}</p>
-            </div>
-            <div className={`rounded-lg ${color} p-2`}>
-                <Icon className="text-white h-4 w-4" />
-            </div>
-        </div>
-    </motion.div>
+        <span className={`font-medium text-slate-600 ${compact ? 'text-xs' : 'text-sm'}`}>{label}</span>
+        <span className={`font-bold text-slate-900 ${compact ? 'text-base' : 'text-2xl'}`}>{value}</span>
+        {!compact && note && <span className="text-xs text-slate-500">{note}</span>}
+        {!compact && reportName && <span className="text-xs font-semibold text-navy-700 mt-1">{reportName} →</span>}
+    </button>
 );
 
 // ─── Scheduled Report Card ───
@@ -319,8 +180,64 @@ const CustomTooltip = ({ active, payload, label, formatter, labelFormatter }) =>
     return null;
 };
 
+// ₹1,234 and −₹1,234 (the minus goes before the rupee sign)
+const formatRupee = (n) => `${Number(n) < 0 ? '−' : ''}₹${Math.abs(Number(n || 0)).toLocaleString('en-IN')}`;
 const formatCurrency = (value) => `₹${value.toLocaleString('en-IN')}`;
+// Axis labels in Indian units: ₹850, ₹12k, ₹4.65L, ₹1.2Cr
+const formatAxisRupee = (v) => {
+    const n = Math.abs(Number(v) || 0);
+    const sign = v < 0 ? '-' : '';
+    const trim = (x) => String(Number(x.toFixed(x < 10 ? 1 : 0)));
+    if (n >= 1e7) return `${sign}₹${trim(n / 1e7)}Cr`;
+    if (n >= 1e5) return `${sign}₹${trim(n / 1e5)}L`;
+    if (n >= 1e3) return `${sign}₹${trim(n / 1e3)}k`;
+    return `${sign}₹${Math.round(n)}`;
+};
+// The four finance cards and the monthly trend belong to the finance reports only
+const FINANCE_CARD_REPORTS = [1, 2, 3, 4, 5, 6];
+const TREND_REPORTS = [1, 2, 3];
 const formatDays = (value) => `${value} ${value === 1 ? 'Day' : 'Days'}`;
+
+const WALLET_CHART_REPORTS = [1, 2, 5];
+const SHARE_COLORS = ['#2f6fb8', '#cf6a0a', '#2a9d8f', '#7a5aa8', '#64748b', '#b0527a', '#4d7c0f', '#0e7490'];
+
+// One stacked bar with every part named and valued beside it — used instead of a pie
+const ShareBar = ({ title, data, formatter = (v) => v, colors, footer }) => {
+    const rows = data.filter(d => d.value > 0);
+    const total = rows.reduce((sum, d) => sum + d.value, 0);
+    if (!total) return null;
+    const colorOf = (d, idx) => (colors && colors[d.name]) || SHARE_COLORS[idx % SHARE_COLORS.length];
+    const pct = (v) => `${Math.round((v / total) * 100)}%`;
+    return (
+        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+            <div className="flex items-baseline justify-between gap-3 mb-3">
+                <h3 className="font-semibold text-slate-800 text-sm">{title}</h3>
+                <span className="text-xs text-slate-500">Total {formatter(total)}</span>
+            </div>
+            <div className="flex h-6 gap-0.5" role="img" aria-label={`${title}: ${rows.map(d => `${d.name} ${pct(d.value)}`).join(', ')}`}>
+                {rows.map((d, idx) => (
+                    <div
+                        key={d.name}
+                        title={`${d.name}: ${formatter(d.value)} (${pct(d.value)})`}
+                        className="first:rounded-l last:rounded-r min-w-[3px]"
+                        style={{ width: `${(d.value / total) * 100}%`, backgroundColor: colorOf(d, idx) }}
+                    />
+                ))}
+            </div>
+            <div className="flex flex-wrap gap-x-6 gap-y-1.5 mt-3">
+                {rows.map((d, idx) => (
+                    <span key={d.name} className="flex items-center text-xs text-slate-600">
+                        <span className="w-2.5 h-2.5 rounded-sm mr-1.5 shrink-0" style={{ backgroundColor: colorOf(d, idx) }} />
+                        {d.name}
+                        <span className="font-semibold text-slate-900 mx-1.5">{formatter(d.value)}</span>
+                        {pct(d.value)}
+                    </span>
+                ))}
+            </div>
+            {footer && <p className="text-xs text-slate-500 mt-3 pt-3 border-t border-slate-100">{footer}</p>}
+        </div>
+    );
+};
 
 // ─── Report Preview Panel (Wired to V3 Backend) ───
 const ReportPreviewPanel = ({ report, previewData, onClose, onLogExport }) => {
@@ -1089,11 +1006,11 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onLogExport }) => {
     ];
 
     // ─── Modern Chart Helpers ───
-    const renderChartCard = (title, children, icon = FiBarChart2) => (
+    const renderChartCard = (title, children, Icon = FiBarChart2) => (
         <div className="bg-white rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow p-4">
             <div className="flex items-center space-x-2 mb-3">
                 <div className="p-1.5 bg-slate-100 rounded-lg">
-                    <icon className="h-4 w-4 text-navy-700" />
+                    <Icon className="h-4 w-4 text-navy-700" />
                 </div>
                 <h3 className="font-semibold text-slate-800 text-sm">{title}</h3>
             </div>
@@ -1105,8 +1022,8 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onLogExport }) => {
 
     const renderGradient = (id, color) => (
         <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={color} stopOpacity={0.9} />
-            <stop offset="100%" stopColor={color} stopOpacity={0.1} />
+            <stop offset="0%" stopColor={color} stopOpacity={1} />
+            <stop offset="100%" stopColor={color} stopOpacity={0.8} />
         </linearGradient>
     );
 
@@ -1187,9 +1104,9 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onLogExport }) => {
                     </div>
 
                     <div className="flex px-4 space-x-1">
-                        {['preview', 'data', 'charts'].map((tab) => (
+                        {[['preview', 'Summary'], ['data', 'Table']].map(([tab, tabLabel]) => (
                             <button key={tab} onClick={() => setActiveTab(tab)} className={`px-3 py-2 text-xs font-medium border-b-2 transition-colors ${activeTab === tab ? 'border-navy-500 text-navy-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}>
-                                {tab.charAt(0).toUpperCase() + tab.slice(1)}
+                                {tabLabel}
                             </button>
                         ))}
                     </div>
@@ -1204,25 +1121,25 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onLogExport }) => {
                         <div ref={reportRef} className="space-y-6 bg-white p-4">
                             
                             {/* V3 Financial Summary Cards (Now Guaranteed to Render) */}
-                            {Object.keys(financials).length > 0 && (
-                                <div className="grid grid-cols-4 gap-3">
-                                    <StatCard title="Revenue" value={`₹${(financials.amountReceived || 0).toLocaleString()}`} subtitle="Money received · same as Accounting" icon={FiTrendingUp} color="bg-emerald-600" />
-                                    <StatCard title="Billed" value={`₹${(financials.revenueCollected || 0).toLocaleString()}`} subtitle="Total billed for entries in the period, paid or not" icon={FiFileText} color="bg-slate-600" />
-                                    <StatCard title="Operating Expenses" value={`₹${(financials.operatingExpenses || 0).toLocaleString()}`} subtitle="Selected Period" icon={FiFileText} color="bg-rose-600" />
-                                    <StatCard title="Net Profit" value={`₹${(financials.netProfit || 0).toLocaleString()}`} subtitle="Selected Period" icon={FiDollarSign} color="bg-navy-700" />
+                            {FINANCE_CARD_REPORTS.includes(report?.id) && Object.keys(financials).length > 0 && (
+                                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                                    <StatCard title="Revenue" value={formatRupee(financials.amountReceived)} subtitle="Money received · same as Accounting" icon={FiTrendingUp} color="bg-emerald-600" />
+                                    <StatCard title="Billed" value={formatRupee(financials.revenueCollected)} subtitle="Total billed for entries in the period, paid or not" icon={FiFileText} color="bg-slate-600" />
+                                    <StatCard title="Operating Expenses" value={formatRupee(financials.operatingExpenses)} subtitle="Selected Period" icon={FiFileText} color="bg-rose-600" />
+                                    <StatCard title="Net Profit" value={formatRupee(financials.netProfit)} subtitle="Selected Period" icon={FiDollarSign} color="bg-navy-700" />
                                 </div>
                             )}
 
                             {/* V3 Staff Summary Cards */}
                             {Object.keys(staffData).length > 0 && (
-                                <div className="grid grid-cols-3 gap-3">
+                                <div className="grid grid-cols-2 gap-3">
                                     <StatCard title="Total Staff" value={staffData.total_staff || 0} subtitle="Active" icon={FiUsers} color="bg-navy-700" />
                                     <StatCard title="Present Today" value={staffData.present_today || 0} subtitle="Clocked In" icon={FiUserCheck} color="bg-emerald-600" />
                                 </div>
                             )}
 
                             {/* Dynamic Trend Chart */}
-                            {monthlyTrend.length > 0 && renderChartCard('Revenue vs Expenses Trend', 
+                            {TREND_REPORTS.includes(report?.id) && monthlyTrend.length > 0 && renderChartCard('Billed vs Operating Expenses, by Month', 
                                 <ResponsiveContainer width="100%" height="100%">
                                     <BarChart data={monthlyTrend} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                                         <defs>
@@ -1231,7 +1148,7 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onLogExport }) => {
                                         </defs>
                                         <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
                                         <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
-                                        <YAxis tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={(v) => `₹${v/1000}k`} axisLine={false} tickLine={false} />
+                                        <YAxis tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={formatAxisRupee} axisLine={false} tickLine={false} />
                                         <Tooltip content={<CustomTooltipComponent formatter={formatCurrency} />} />
                                         <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '8px' }} />
                                         <Bar dataKey="revenue" name="Billed" fill="url(#revenueGrad)" radius={[4, 4, 0, 0]} animationDuration={800} />
@@ -1243,18 +1160,14 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onLogExport }) => {
                             {/* Service Revenue Chart */}
                             {serviceRevenueData.length > 0 && renderChartCard('Top Services by Revenue',
                                 <ResponsiveContainer width="100%" height="100%">
-                                    <BarChart data={serviceRevenueData.slice(0, 10)} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                                        <defs>
-                                            {renderGradient('revGrad', '#10B981')}
-                                            {renderGradient('profitGrad', '#1e3a5f')}
-                                        </defs>
-                                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                                        <XAxis dataKey="service_name" tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
-                                        <YAxis tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={(v) => `₹${v/1000}k`} axisLine={false} tickLine={false} />
+                                    <BarChart data={serviceRevenueData.slice(0, 8)} layout="vertical" margin={{ top: 4, right: 16, left: 8, bottom: 0 }} barGap={2}>
+                                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" horizontal={false} />
+                                        <XAxis type="number" tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={formatAxisRupee} axisLine={false} tickLine={false} />
+                                        <YAxis type="category" dataKey="service_name" tick={{ fontSize: 11, fill: '#334155' }} width={150} axisLine={false} tickLine={false} tickFormatter={(t) => (String(t).length > 22 ? `${String(t).slice(0, 21)}…` : t)} />
                                         <Tooltip content={<CustomTooltipComponent formatter={formatCurrency} />} />
                                         <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '8px' }} />
-                                        <Bar dataKey="revenue_collected" name="Revenue" fill="url(#revGrad)" radius={[4, 4, 0, 0]} animationDuration={800} />
-                                        <Bar dataKey="gross_profit" name="Net Profit" fill="url(#profitGrad)" radius={[4, 4, 0, 0]} animationDuration={800} />
+                                        <Bar dataKey="revenue_collected" name="Revenue" fill="#2f6fb8" radius={[0, 4, 4, 0]} animationDuration={800} />
+                                        <Bar dataKey="gross_profit" name="Gross Profit" fill="#2a9d8f" radius={[0, 4, 4, 0]} animationDuration={800} />
                                     </BarChart>
                                 </ResponsiveContainer>
                             )}
@@ -1267,12 +1180,29 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onLogExport }) => {
                                             {renderGradient('expCatGrad', '#EF4444')}
                                         </defs>
                                         <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" horizontal={false} />
-                                        <XAxis type="number" tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={(v) => `₹${v/1000}k`} axisLine={false} tickLine={false} />
+                                        <XAxis type="number" tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={formatAxisRupee} axisLine={false} tickLine={false} />
                                         <YAxis type="category" dataKey="category" tick={{ fontSize: 11, fill: '#64748b' }} width={100} axisLine={false} tickLine={false} />
                                         <Tooltip content={<CustomTooltipComponent formatter={formatCurrency} />} />
                                         <Bar dataKey="amount" name="Total Spent" fill="url(#expCatGrad)" radius={[0, 4, 4, 0]} animationDuration={800} />
                                     </BarChart>
                                 </ResponsiveContainer>
+                            )}
+
+                            {/* Each of these belongs to one report only */}
+                            {report?.id === 4 && expenseWalletDistribution.length > 0 && (
+                                <ShareBar title="Expenses by Source Account" data={expenseWalletDistribution} formatter={formatCurrency} />
+                            )}
+                            {report?.id === 9 && attendancePieData.some(d => d.value > 0) && (
+                                <ShareBar
+                                    title="Overall Attendance"
+                                    data={attendancePieData}
+                                    colors={{ Present: '#2f6fb8', 'Half Day': '#2a9d8f', Absent: '#cf6a0a' }}
+                                    formatter={(v) => `${v} ${v === 1 ? 'day' : 'days'}`}
+                                    footer={`Late arrivals: ${attendanceSummary.late}`}
+                                />
+                            )}
+                            {WALLET_CHART_REPORTS.includes(report?.id) && walletDistribution.length > 0 && (
+                                <ShareBar title="Current Wallet Balances" data={walletDistribution} formatter={formatCurrency} />
                             )}
 
                             {report?.id === 6 && cashFlowData.length > 0 && renderChartCard('Daily Cash Flow Trend',
@@ -1284,7 +1214,7 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onLogExport }) => {
                                         </defs>
                                         <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
                                         <XAxis dataKey="date" tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={(tick) => new Date(tick).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' })} axisLine={false} tickLine={false} />
-                                        <YAxis tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={(v) => `₹${v/1000}k`} axisLine={false} tickLine={false} />
+                                        <YAxis tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={formatAxisRupee} axisLine={false} tickLine={false} />
                                         <Tooltip content={<CustomTooltipComponent formatter={formatCurrency} labelFormatter={(label) => new Date(label).toLocaleDateString('en-IN', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })} />} />
                                         <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '8px' }} />
                                         <Bar dataKey="inflow" name="Cash Inflow" fill="url(#inflowGrad)" radius={[4, 4, 0, 0]} animationDuration={800} />
@@ -1310,7 +1240,7 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onLogExport }) => {
                                                 </defs>
                                                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
                                                 <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
-                                                <YAxis tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={(v) => `₹${v/1000}k`} axisLine={false} tickLine={false} />
+                                                <YAxis tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={formatAxisRupee} axisLine={false} tickLine={false} />
                                                 <Tooltip content={<CustomTooltipComponent formatter={formatCurrency} />} />
                                                 <Bar dataKey="value" name="Total Volume" fill="url(#ledgerGrad)" radius={[4, 4, 0, 0]} animationDuration={800} />
                                             </BarChart>
@@ -1367,7 +1297,7 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onLogExport }) => {
                                                 </defs>
                                                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
                                                 <XAxis dataKey="staff_name" tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
-                                                <YAxis tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={(v) => `₹${v/1000}k`} axisLine={false} tickLine={false} />
+                                                <YAxis tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={formatAxisRupee} axisLine={false} tickLine={false} />
                                                 <Tooltip content={<CustomTooltipComponent formatter={formatCurrency} />} />
                                                 <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '8px' }} />
                                                 <Bar dataKey="total_revenue" name="Total Revenue" fill="url(#staffRevGrad)" radius={[4, 4, 0, 0]} animationDuration={800} />
@@ -1392,7 +1322,7 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onLogExport }) => {
                                                     {renderGradient('salaryGrad', '#1e3a5f')}
                                                 </defs>
                                                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" horizontal={false} />
-                                                <XAxis type="number" tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={(v) => `₹${v/1000}k`} axisLine={false} tickLine={false} />
+                                                <XAxis type="number" tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={formatAxisRupee} axisLine={false} tickLine={false} />
                                                 <YAxis type="category" dataKey="staff_name" tick={{ fontSize: 11, fill: '#64748b' }} width={100} axisLine={false} tickLine={false} />
                                                 <Tooltip content={<CustomTooltipComponent formatter={formatCurrency} />} />
                                                 <Bar dataKey="net_salary" name="Net Salary" fill="url(#salaryGrad)" radius={[0, 4, 4, 0]} animationDuration={800} />
@@ -1419,7 +1349,7 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onLogExport }) => {
                                                 </defs>
                                                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
                                                 <XAxis dataKey="staff_name" tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
-                                                <YAxis tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={(v) => `₹${v/1000}k`} axisLine={false} tickLine={false} />
+                                                <YAxis tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={formatAxisRupee} axisLine={false} tickLine={false} />
                                                 <Tooltip content={<CustomTooltipComponent formatter={formatCurrency} />} />
                                                 <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '8px' }} />
                                                 <Bar dataKey="amount_recovered" name="Amount Recovered" fill="url(#advRecGrad)" radius={[4, 4, 0, 0]} animationDuration={800} />
@@ -1527,7 +1457,7 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onLogExport }) => {
                                                 </defs>
                                                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
                                                 <XAxis dataKey="service_name" tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={(val) => val.length > 15 ? val.substring(0, 15) + '...' : val} axisLine={false} tickLine={false} />
-                                                <YAxis tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={(v) => `₹${v/1000}k`} axisLine={false} tickLine={false} />
+                                                <YAxis tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={formatAxisRupee} axisLine={false} tickLine={false} />
                                                 <Tooltip content={<CustomTooltipComponent formatter={formatCurrency} />} />
                                                 <Bar dataKey="gross_profit" name="Gross Profit" fill="url(#serviceProfitGrad)" radius={[4, 4, 0, 0]} animationDuration={800} />
                                             </BarChart>
@@ -1788,7 +1718,7 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onLogExport }) => {
                                                 </defs>
                                                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
                                                 <XAxis dataKey="team_name" tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
-                                                <YAxis tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={(v) => `₹${v/1000}k`} axisLine={false} tickLine={false} />
+                                                <YAxis tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={formatAxisRupee} axisLine={false} tickLine={false} />
                                                 <Tooltip content={<CustomTooltipComponent formatter={formatCurrency} />} />
                                                 <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '8px' }} />
                                                 <Bar dataKey="gross_profit" name="Gross Service Profit" fill="url(#teamProfitGrad)" radius={[4, 4, 0, 0]} animationDuration={800} />
@@ -1855,7 +1785,7 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onLogExport }) => {
                                                 </defs>
                                                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
                                                 <XAxis dataKey="centre_name" tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
-                                                <YAxis tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={(v) => `₹${v/1000}k`} axisLine={false} tickLine={false} />
+                                                <YAxis tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={formatAxisRupee} axisLine={false} tickLine={false} />
                                                 <Tooltip content={<CustomTooltipComponent formatter={formatCurrency} />} />
                                                 <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '8px' }} />
                                                 <Bar dataKey="gross_profit" name="Gross Profit" fill="url(#centreProfitGrad)" radius={[4, 4, 0, 0]} animationDuration={800} />
@@ -1880,7 +1810,7 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onLogExport }) => {
                                             <LineChart data={revTrendChartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                                                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
                                                 <XAxis dataKey="date" tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
-                                                <YAxis tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={(v) => `₹${v/1000}k`} axisLine={false} tickLine={false} />
+                                                <YAxis tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={formatAxisRupee} axisLine={false} tickLine={false} />
                                                 <Tooltip content={<CustomTooltipComponent formatter={formatCurrency} />} />
                                                 <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '8px' }} />
                                                 
@@ -1917,7 +1847,7 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onLogExport }) => {
                                             <LineChart data={profitTrendChartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                                                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
                                                 <XAxis dataKey="date" tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
-                                                <YAxis tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={(v) => `₹${v/1000}k`} axisLine={false} tickLine={false} />
+                                                <YAxis tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={formatAxisRupee} axisLine={false} tickLine={false} />
                                                 <Tooltip content={<CustomTooltipComponent formatter={formatCurrency} />} />
                                                 <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '8px' }} />
                                                 
@@ -3631,123 +3561,6 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onLogExport }) => {
                         </div>
                     )}
 
-                    {/* CHARTS TAB - LIVE RENDERING with Modern Design */}
-                    {activeTab === 'charts' && (
-                        <div className="space-y-4">
-                            
-                            {/* ✅ NEW: Expenses by Wallet Chart (Only shows on the Expense Report) */}
-                            {report?.id === 4 && expenseWalletDistribution.length > 0 && (
-                                <div className="bg-white rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow p-4">
-                                    <div className="flex items-center space-x-2 mb-3">
-                                        <div className="p-1.5 bg-slate-100 rounded-lg">
-                                            <FiPieChart className="h-4 w-4 text-navy-700" />
-                                        </div>
-                                        <h3 className="font-semibold text-slate-800 text-sm">Expenses by Source Account</h3>
-                                    </div>
-                                    <ResponsiveContainer width="100%" height={280}>
-                                        <PieChart>
-                                            <Pie 
-                                                data={expenseWalletDistribution}
-                                                dataKey="value" 
-                                                nameKey="name" 
-                                                cx="50%" cy="50%" 
-                                                innerRadius={50} outerRadius={80} 
-                                                paddingAngle={2} cornerRadius={4}
-                                                animationDuration={800}
-                                            >
-                                                {expenseWalletDistribution.map((_, idx) => (
-                                                    <Cell key={idx} fill={CHART_COLORS[(idx + 2) % CHART_COLORS.length]} stroke="#fff" strokeWidth={2} />
-                                                ))}
-                                            </Pie>
-                                            <Tooltip content={<CustomTooltipComponent formatter={formatCurrency} />} />
-                                            <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '8px' }} />
-                                        </PieChart>
-                                    </ResponsiveContainer>
-                                </div>
-                            )}
-
-                            {/* Attendance Distribution Chart */}
-                            {report?.id === 9 && attendancePieData.length > 0 && (
-                                <div className="bg-white rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow p-4">
-                                    <div className="flex items-center space-x-2 mb-3">
-                                        <div className="p-1.5 bg-slate-100 rounded-lg">
-                                            <FiPieChart className="h-4 w-4 text-navy-700" />
-                                        </div>
-                                        <h3 className="font-semibold text-slate-800 text-sm">Overall Attendance Distribution</h3>
-                                    </div>
-                                    <ResponsiveContainer width="100%" height={280}>
-                                        <PieChart>
-                                            <Pie 
-                                                data={attendancePieData}
-                                                dataKey="value" 
-                                                nameKey="name" 
-                                                cx="50%" cy="50%" 
-                                                innerRadius={50} outerRadius={80} 
-                                                paddingAngle={2} cornerRadius={4}
-                                                animationDuration={800}
-                                            >
-                                                {attendancePieData.map((entry, idx) => (
-                                                    <Cell key={idx} fill={
-                                                        entry.name === 'Present' ? '#10B981' : 
-                                                        entry.name === 'Absent' ? '#EF4444' : 
-                                                        '#F59E0B'
-                                                    } stroke="#fff" strokeWidth={2} />
-                                                ))}
-                                            </Pie>
-                                            <Tooltip content={<CustomTooltipComponent />} />
-                                            <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '8px' }} />
-                                        </PieChart>
-                                    </ResponsiveContainer>
-                                    <div className="mt-4 pt-4 border-t border-slate-100 flex justify-around text-center">
-                                        <div>
-                                            <p className="text-xs text-slate-500">Total Late Instances</p>
-                                            <p className="text-lg font-bold text-amber-600">{attendanceSummary.late}</p>
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-
-                            {/* EXISTING: Current Wallet Balances Chart */}
-                            <div className="bg-white rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow p-4">
-                                <div className="flex items-center space-x-2 mb-3">
-                                    <div className="p-1.5 bg-slate-100 rounded-lg">
-                                        <FiPieChart className="h-4 w-4 text-navy-700" />
-                                    </div>
-                                    <h3 className="font-semibold text-slate-800 text-sm">Current Wallet Balances</h3>
-                                </div>
-                                
-                                {walletDistribution.length > 0 ? (
-                                    <ResponsiveContainer width="100%" height={280}>
-                                        <PieChart>
-                                            <Pie 
-                                                data={walletDistribution}
-                                                dataKey="value" 
-                                                nameKey="name" 
-                                                cx="50%" cy="50%" 
-                                                innerRadius={50} outerRadius={80} 
-                                                paddingAngle={2} cornerRadius={4}
-                                                animationDuration={800}
-                                            >
-                                                {walletDistribution.map((_, idx) => (
-                                                    <Cell key={idx} fill={CHART_COLORS[idx % CHART_COLORS.length]} stroke="#fff" strokeWidth={2} />
-                                                ))}
-                                            </Pie>
-                                            <Tooltip content={<CustomTooltipComponent formatter={formatCurrency} />} />
-                                            <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '8px' }} />
-                                        </PieChart>
-                                    </ResponsiveContainer>
-                                ) : (
-                                    <div className="p-10 text-center text-slate-500">
-                                        <div className="w-12 h-12 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-3">
-                                            <FiPieChart className="h-5 w-5 text-slate-400" />
-                                        </div>
-                                        <h3 className="text-sm font-medium text-slate-900 mb-1">No Wallet Data</h3>
-                                        <p className="text-xs">There are no wallet balances to display.</p>
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-                    )}
                 </div>
             </motion.div>
         </>
@@ -3887,6 +3700,39 @@ const ReportsSection = () => {
         fetchQuickMetrics();
     }, [selectedCentre]);
 
+    // 👇 Headline numbers and the two overview charts, for the selected filters
+    const [overview, setOverview] = useState(null);
+    const [isOverviewLoading, setIsOverviewLoading] = useState(true);
+
+    useEffect(() => {
+        if (period === 'custom' && (!fromDate || !toDate)) return;
+        let cancelled = false;
+        const fetchOverview = async () => {
+            setIsOverviewLoading(true);
+            try {
+                const res = await fetch(`${import.meta.env.VITE_API_URL}/api/reports/generate`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Authorization: `Bearer ${localStorage.getItem('token')}`
+                    },
+                    // 1 = financial summary, 15 = revenue by service
+                    body: JSON.stringify({ period, fromDate, toDate, centreId: selectedCentre, staffId: selectedStaff, format: 'preview', reportIds: [1, 15] })
+                });
+                if (!res.ok) throw new Error('Failed to load overview');
+                const json = await res.json();
+                if (!cancelled) setOverview(json);
+            } catch (error) {
+                console.error("Failed to fetch overview:", error);
+                if (!cancelled) setOverview(null);
+            } finally {
+                if (!cancelled) setIsOverviewLoading(false);
+            }
+        };
+        fetchOverview();
+        return () => { cancelled = true; };
+    }, [period, fromDate, toDate, selectedCentre, selectedStaff]);
+
     const fetchSchedules = async () => {
         try {
             const res = await fetch(`${import.meta.env.VITE_API_URL}/api/reports/schedules`, {
@@ -3984,50 +3830,50 @@ const ReportsSection = () => {
     // ─── Report Data ───
     const allReports = [
         // Financial Reports
-        { id: 1, name: 'Executive Financial Summary', description: 'Revenue, Expenses, Profit, Wallet Balances', category: 'financial', updatedAt: 'Today' },
-        { id: 2, name: 'Profit & Loss Statement', description: 'Complete P&L', category: 'financial', updatedAt: 'Today' },
-        { id: 3, name: 'Revenue Report', description: 'Revenue by services', category: 'financial', updatedAt: 'Yesterday' },
-        { id: 4, name: 'Expense Report', description: 'Category-wise expenses', category: 'financial', updatedAt: 'Yesterday' },
-        { id: 5, name: 'Wallet Summary', description: 'Opening, Credit, Debit, Closing', category: 'financial', updatedAt: 'Today' },
-        { id: 6, name: 'Cash Flow Report', description: 'Cash movement', category: 'financial', updatedAt: 'Today' },
-        { id: 7, name: 'Ledger Report', description: 'All transactions', category: 'financial', updatedAt: 'Yesterday' },
-        { id: 8, name: 'Pending Collections', description: 'Pending customer payments', category: 'financial', updatedAt: 'Today' },
+        { id: 1, name: 'Executive Financial Summary', description: 'Revenue, Expenses, Profit, Wallet Balances', category: 'financial' },
+        { id: 2, name: 'Profit & Loss Statement', description: 'Complete P&L', category: 'financial' },
+        { id: 3, name: 'Revenue Report', description: 'Revenue by services', category: 'financial' },
+        { id: 4, name: 'Expense Report', description: 'Category-wise expenses', category: 'financial' },
+        { id: 5, name: 'Wallet Summary', description: 'Opening, Credit, Debit, Closing', category: 'financial' },
+        { id: 6, name: 'Cash Flow Report', description: 'Cash movement', category: 'financial' },
+        { id: 7, name: 'Ledger Report', description: 'All transactions', category: 'financial' },
+        { id: 8, name: 'Pending Collections', description: 'Pending customer payments', category: 'financial' },
 
         // Staff Reports
-        { id: 9, name: 'Attendance Report', description: 'Present, Absent, Late', category: 'staff', updatedAt: 'Today' },
-        { id: 10, name: 'Performance Report', description: 'Revenue & productivity', category: 'staff', updatedAt: 'Yesterday' },
-        { id: 11, name: 'Salary Report', description: 'Salary calculations', category: 'staff', updatedAt: 'Today' },
-        { id: 12, name: 'Incentive Report', description: 'Suggested incentives', category: 'staff', updatedAt: 'Yesterday' },
-        { id: 13, name: 'Review Report', description: 'Customer ratings', category: 'staff', updatedAt: 'Today' },
-        { id: 14, name: 'Leave Report', description: 'Leave history', category: 'staff', updatedAt: 'Yesterday' },
+        { id: 9, name: 'Attendance Report', description: 'Present, Absent, Late', category: 'staff' },
+        { id: 10, name: 'Performance Report', description: 'Revenue & productivity', category: 'staff' },
+        { id: 11, name: 'Salary Report', description: 'Salary calculations', category: 'staff' },
+        { id: 12, name: 'Incentive Report', description: 'Suggested incentives', category: 'staff' },
+        { id: 13, name: 'Review Report', description: 'Customer ratings', category: 'staff' },
+        { id: 14, name: 'Leave Report', description: 'Leave history', category: 'staff' },
 
         // Service Reports
-        { id: 15, name: 'Service Revenue', description: 'Revenue by service', category: 'service', updatedAt: 'Today' },
-        { id: 16, name: 'Service Profit', description: 'Profit by service', category: 'service', updatedAt: 'Yesterday' },
-        { id: 17, name: 'Pending Services', description: 'Pending applications', category: 'service', updatedAt: 'Today' },
-        { id: 18, name: 'Completed Services', description: 'Completed applications', category: 'service', updatedAt: 'Today' },
-        { id: 19, name: 'Staff-wise Services', description: 'Staff performance', category: 'service', updatedAt: 'Yesterday' },
-        { id: 20, name: 'Service Time Analysis', description: 'Average completion time', category: 'service', updatedAt: 'Today' },
+        { id: 15, name: 'Service Revenue', description: 'Revenue by service', category: 'service' },
+        { id: 16, name: 'Service Profit', description: 'Profit by service', category: 'service' },
+        { id: 17, name: 'Pending Services', description: 'Pending applications', category: 'service' },
+        { id: 18, name: 'Completed Services', description: 'Completed applications', category: 'service' },
+        { id: 19, name: 'Staff-wise Services', description: 'Staff performance', category: 'service' },
+        { id: 20, name: 'Service Time Analysis', description: 'Average completion time', category: 'service' },
 
         // Customer Reports
-        { id: 21, name: 'Customer Summary', description: 'Customer statistics', category: 'customer', updatedAt: 'Today' },
-        { id: 22, name: 'New Customers', description: 'Newly registered', category: 'customer', updatedAt: 'Yesterday' },
-        { id: 23, name: 'Returning Customers', description: 'Repeat customers', category: 'customer', updatedAt: 'Today' },
-        { id: 24, name: 'Customer Activity', description: 'Service history', category: 'customer', updatedAt: 'Yesterday' },
-        { id: 25, name: 'Customer Reviews', description: 'Ratings', category: 'customer', updatedAt: 'Today' },
+        { id: 21, name: 'Customer Summary', description: 'Customer statistics', category: 'customer' },
+        { id: 22, name: 'New Customers', description: 'Newly registered', category: 'customer' },
+        { id: 23, name: 'Returning Customers', description: 'Repeat customers', category: 'customer' },
+        { id: 24, name: 'Customer Activity', description: 'Service history', category: 'customer' },
+        { id: 25, name: 'Customer Reviews', description: 'Ratings', category: 'customer' },
 
         // Team Reports
-        { id: 26, name: 'Team Financial Report', description: 'Revenue & Profit', category: 'team', updatedAt: 'Today' },
-        { id: 27, name: 'Team Performance', description: 'Productivity', category: 'team', updatedAt: 'Yesterday' },
-        { id: 28, name: 'Team Contribution', description: 'Staff contribution', category: 'team', updatedAt: 'Today' },
+        { id: 26, name: 'Team Financial Report', description: 'Revenue & Profit', category: 'team' },
+        { id: 27, name: 'Team Performance', description: 'Productivity', category: 'team' },
+        { id: 28, name: 'Team Contribution', description: 'Staff contribution', category: 'team' },
 
         // Centre Reports (Superadmin only)
-        { id: 29, name: 'Centre Comparison', description: 'Compare all centres', category: 'centre', updatedAt: 'Today' },
-        { id: 30, name: 'Revenue by Centre', description: 'Financial comparison', category: 'centre', updatedAt: 'Yesterday' },
-        { id: 31, name: 'Profit by Centre', description: 'Profit comparison', category: 'centre', updatedAt: 'Today' },
-        { id: 32, name: 'Attendance by Centre', description: 'Staff attendance', category: 'centre', updatedAt: 'Yesterday' },
-        { id: 33, name: 'Service Comparison', description: 'Services handled', category: 'centre', updatedAt: 'Today' },
-        { id: 34, name: 'Salary Advance Report', description: 'Staff advance payouts & recovery', category: 'staff', updatedAt: 'Today' },
+        { id: 29, name: 'Centre Comparison', description: 'Compare all centres', category: 'centre' },
+        { id: 30, name: 'Revenue by Centre', description: 'Financial comparison', category: 'centre' },
+        { id: 31, name: 'Profit by Centre', description: 'Profit comparison', category: 'centre' },
+        { id: 32, name: 'Attendance by Centre', description: 'Staff attendance', category: 'centre' },
+        { id: 33, name: 'Service Comparison', description: 'Services handled', category: 'centre' },
+        { id: 34, name: 'Salary Advance Report', description: 'Staff advance payouts & recovery', category: 'staff' },
     ];
 
     // ─── Filters ───
@@ -4239,32 +4085,32 @@ const ReportsSection = () => {
     // ─── Quick Reports Data (DYNAMIC) ───
     const quickReports = [
         { 
-            label: "Today's Collection", 
+            label: "Today's Collection", reportId: 3, 
             value: quickMetrics.isLoading ? '...' : `₹${quickMetrics.collection.toLocaleString('en-IN')}`, 
             icon: FiTrendingUp, color: 'bg-emerald-600' 
         },
         { 
-            label: "Today's Expenses", 
+            label: "Today's Expenses", reportId: 4, 
             value: quickMetrics.isLoading ? '...' : `₹${quickMetrics.expenses.toLocaleString('en-IN')}`, 
             icon: FiFileText, color: 'bg-rose-600' 
         },
         { 
-            label: "Today's Profit", 
+            label: "Today's Profit", reportId: 2, 
             value: quickMetrics.isLoading ? '...' : `₹${quickMetrics.profit.toLocaleString('en-IN')}`, 
             icon: FiDollarSign, color: 'bg-navy-700' 
         },
         { 
-            label: "Today's Attendance", 
+            label: "Today's Attendance", reportId: 9, 
             value: quickMetrics.isLoading ? '...' : `${quickMetrics.attendancePresent}/${quickMetrics.attendanceTotal}`, 
             icon: FiUserCheck, color: 'bg-navy-500' 
         },
         { 
-            label: "Today's Services", 
+            label: "Today's Services", reportId: 18, 
             value: quickMetrics.isLoading ? '...' : quickMetrics.servicesCount, 
             icon: FiBriefcase, color: 'bg-slate-600' 
         },
         { 
-            label: "Overall Pending", 
+            label: "Overall Pending", reportId: 8, 
             value: quickMetrics.isLoading ? '...' : `₹${quickMetrics.pendingAmount.toLocaleString('en-IN')}`, 
             icon: FiClock, color: 'bg-amber-600' 
         },
@@ -4290,10 +4136,46 @@ const ReportsSection = () => {
     // While searching, show matches from every category
     const visibleTab = searchQuery.trim() ? 'all' : activeCategory;
 
+    const openReport = (reportId) => {
+        const target = allReports.find(r => r.id === reportId);
+        if (target) handleGenerate('preview', target);
+    };
+
+    // ─── Overview numbers ───
+    const rupee = formatRupee;
+    const ovFin = overview?.data?.financials?.today || {};
+    const ovValue = (n) => (isOverviewLoading ? '…' : overview ? rupee(n) : '—');
+    const headlineTiles = [
+        { label: 'Money received', value: ovValue(ovFin.amountReceived), note: 'Same figure as Accounting', reportId: 3, reportName: 'Revenue Report' },
+        { label: 'Billed', value: ovValue(ovFin.revenueCollected), note: 'For entries in the period, paid or not', reportId: 15, reportName: 'Service Revenue' },
+        { label: 'Operating expenses', value: ovValue(ovFin.operatingExpenses), note: 'Selected period', reportId: 4, reportName: 'Expense Report' },
+        { label: 'Net profit', value: ovValue(ovFin.netProfit), note: 'Selected period', reportId: 2, reportName: 'Profit & Loss' },
+    ];
+    const ovMonthly = overview?.data?.financials?.monthly || {};
+    const overviewTrend = (ovMonthly.revenueCollected || [])
+        .map((billed, i) => ({
+            month: ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][i],
+            billed: billed || 0,
+            expenses: (ovMonthly.operatingExpenses || [])[i] || 0,
+        }))
+        .filter(m => m.billed > 0 || m.expenses > 0);
+    const overviewServices = [...(overview?.data?.serviceRevenue || [])]
+        .map(sv => ({ name: sv.service_name, value: Number(sv.revenue_collected || 0) }))
+        .filter(sv => sv.value > 0)
+        .sort((a, b) => b.value - a.value)
+        .slice(0, 6);
+    const overviewServiceMax = overviewServices[0]?.value || 1;
+
+    const periodOptions = [
+        ['daily', 'Today'], ['weekly', 'Week'], ['monthly', 'Month'],
+        ['quarterly', 'Quarter'], ['yearly', 'Year'], ['custom', 'Custom'],
+    ];
+    const filterSelectClass = "px-3 py-2.5 border border-slate-300 bg-white rounded-xl focus:outline-none focus:ring-2 focus:ring-navy-500/30 focus:border-navy-500 text-sm";
+
     const renderReportGrid = (list) => (
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-x-6">
             {list.map((report) => (
-                <ReportCard
+                <ReportRow
                     key={report.id}
                     report={report}
                     isFavourite={favourites.includes(report.id)}
@@ -4309,163 +4191,154 @@ const ReportsSection = () => {
             {/* ─── HEADER ─── */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
                 <div>
-                    <h2 className="text-2xl font-bold text-slate-900 flex items-center">
-                        <FiFileText className="h-6 w-6 mr-2 text-navy-700" />
-                        Reports
-                    </h2>
-                    <p className="text-slate-500 text-sm mt-1">Generate and export business reports</p>
+                    <h2 className="text-2xl font-bold text-slate-900">Analytics</h2>
+                    <p className="text-slate-500 text-sm mt-1">How the centre is doing, and every report behind it</p>
                 </div>
-                <button
-                    onClick={() => handleGenerate()}
-                    className="flex items-center justify-center px-5 py-2.5 bg-navy-700 text-white rounded-xl hover:bg-navy-800 transition-colors text-sm font-semibold shadow-sm"
-                >
-                    <FiRefreshCw className="h-4 w-4 mr-2" />
-                    Generate Selected Reports
-                </button>
-            </div>
-
-            {/* ─── GLOBAL FILTERS ─── */}
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 mb-6">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-3">
-                    <h3 className="font-semibold text-slate-900 flex items-center text-sm">
-                        <FiFilter className="h-4 w-4 mr-2 text-navy-700" />
-                        Global Filters
-                    </h3>
-                    <div className="flex items-center space-x-2 text-xs text-slate-500">
-                        <span>Apply filters to all reports</span>
-                        <InfoTooltip
-                            content="These filters apply to all reports generated from this page. Set your preferred period, centre, staff, and export format."
-                        />
-                    </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
-                    {/* Period */}
-                    <div>
-                        <label className="block text-xs font-medium text-slate-700 mb-1.5">Period</label>
-                        <select
-                            value={period}
-                            onChange={(e) => setPeriod(e.target.value)}
-                            className="w-full px-3 py-2.5 border border-slate-300 bg-white rounded-xl focus:outline-none focus:ring-2 focus:ring-navy-500/30 focus:border-navy-500 text-sm"
-                        >
-                            <option value="daily">Today</option>
-                            <option value="weekly">This Week</option>
-                            <option value="monthly">This Month</option>
-                            <option value="quarterly">This Quarter</option>
-                            <option value="yearly">This Year</option>
-                            <option value="custom">Custom</option>
-                        </select>
-                    </div>
-
-                    {/* From Date */}
-                    <div>
-                        <label className="block text-xs font-medium text-slate-700 mb-1.5">From</label>
-                        <input
-                            type="date"
-                            value={fromDate}
-                            onChange={(e) => setFromDate(e.target.value)}
-                            className="w-full px-3 py-2.5 border border-slate-300 bg-white rounded-xl focus:outline-none focus:ring-2 focus:ring-navy-500/30 focus:border-navy-500 text-sm"
-                            disabled={period !== 'custom'}
-                        />
-                    </div>
-
-                    {/* To Date */}
-                    <div>
-                        <label className="block text-xs font-medium text-slate-700 mb-1.5">To</label>
-                        <input
-                            type="date"
-                            value={toDate}
-                            onChange={(e) => setToDate(e.target.value)}
-                            className="w-full px-3 py-2.5 border border-slate-300 bg-white rounded-xl focus:outline-none focus:ring-2 focus:ring-navy-500/30 focus:border-navy-500 text-sm"
-                            disabled={period !== 'custom'}
-                        />
-                    </div>
-
-                    {/* Centre (Superadmin only) */}
-                    {isSuperAdmin && (
-                        <div>
-                            <label className="block text-xs font-medium text-slate-700 mb-1.5">Centre</label>
-                            <select
-                                value={selectedCentre}
-                                onChange={(e) => {
-                                    setSelectedCentre(e.target.value);
-                                    setSelectedStaff('all'); 
-                                }}
-                                className="w-full px-3 py-2.5 border border-slate-300 bg-white rounded-xl focus:outline-none focus:ring-2 focus:ring-navy-500/30 focus:border-navy-500 text-sm"
-                            >
-                                <option value="all">All Centres</option>
-                                {/* 👇 Maps over your real database centres 👇 */}
-                                {centresList.map(c => (
-                                    <option key={c.id} value={c.id}>
-                                        {c.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                    )}
-
-                    {/* Staff */}
-                    <div>
-                        <label className="block text-xs font-medium text-slate-700 mb-1.5">Staff</label>
-                        <select
-                            value={selectedStaff}
-                            onChange={(e) => setSelectedStaff(e.target.value)}
-                            className="w-full px-3 py-2.5 border border-slate-300 bg-white rounded-xl focus:outline-none focus:ring-2 focus:ring-navy-500/30 focus:border-navy-500 text-sm"
-                        >
-                            <option value="all">All Staff</option>
-                            {/* 👇 Maps over the real staff for the selected centre 👇 */}
-                            {staffList.map(staffMember => (
-                                <option key={staffMember.id} value={staffMember.id}>
-                                    {staffMember.name} {staffMember.role ? `(${staffMember.role})` : ''}
-                                </option>
-                            ))}
-                        </select>
-                    </div>
-
-                    {/* Export format */}
-                    <div>
-                        <label htmlFor="export-format" className="block text-xs font-medium text-slate-700 mb-1.5">Export as</label>
-                        <select
-                            id="export-format"
-                            value={exportFormat}
-                            onChange={(e) => setExportFormat(e.target.value)}
-                            className="w-full px-3 py-2.5 border border-slate-300 bg-white rounded-xl focus:outline-none focus:ring-2 focus:ring-navy-500/30 focus:border-navy-500 text-sm"
-                        >
-                            <option value="pdf">PDF</option>
-                            <option value="xlsx">Excel (.xlsx)</option>
-                        </select>
-                    </div>
+                <div className="flex items-center gap-2">
+                    <label htmlFor="export-format" className="sr-only">Export format</label>
+                    <select id="export-format" value={exportFormat} onChange={(e) => setExportFormat(e.target.value)} className={filterSelectClass}>
+                        <option value="pdf">PDF</option>
+                        <option value="xlsx">Excel (.xlsx)</option>
+                    </select>
+                    <button
+                        onClick={() => handleGenerate()}
+                        className="flex items-center justify-center px-5 py-2.5 bg-navy-700 text-white rounded-xl hover:bg-navy-800 transition-colors text-sm font-semibold shadow-sm"
+                    >
+                        <FiDownload className="h-4 w-4 mr-2" />
+                        Export all reports
+                    </button>
                 </div>
             </div>
 
-
-            {/* ─── QUICK REPORTS ─── */}
-            <div className="mb-6">
-                <div className="flex items-center justify-between mb-3">
-                    <h3 className="font-semibold text-slate-900 flex items-center text-sm">
-                        <FiActivity className="h-4 w-4 mr-2 text-navy-700" />
-                        Quick Reports
-                    </h3>
-                    <span className="text-xs text-slate-500">One-click access to today's key metrics</span>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
-                    {quickReports.map((qr, idx) => (
-                        <QuickReportTile
-                            key={idx}
-                            label={qr.label}
-                            value={qr.value}
-                            icon={qr.icon}
-                            color={qr.color}
-                            onClick={() => {
-                                // In a real app, this would generate the specific report
-                                // For now, we'll just show a preview of the first report
-                                const report = allReports.find(r => r.category === 'financial');
-                                if (report) setSelectedReport(report);
-                            }}
-                        />
+            {/* ─── FILTERS (apply to the numbers, charts and every report) ─── */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-3 mb-5 flex flex-wrap items-center gap-3">
+                <div className="flex flex-wrap bg-slate-100 rounded-xl p-1 gap-0.5" role="group" aria-label="Period">
+                    {periodOptions.map(([value, label]) => (
+                        <button
+                            key={value}
+                            type="button"
+                            aria-pressed={period === value}
+                            onClick={() => setPeriod(value)}
+                            className={`px-3.5 py-2 rounded-lg text-sm font-semibold transition-colors ${period === value ? 'bg-navy-700 text-white' : 'text-slate-600 hover:bg-slate-200'}`}
+                        >
+                            {label}
+                        </button>
                     ))}
                 </div>
+
+                {period === 'custom' && (
+                    <div className="flex items-center gap-2">
+                        <label className="sr-only" htmlFor="analytics-from">From</label>
+                        <input id="analytics-from" type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className={filterSelectClass} />
+                        <span className="text-slate-400 text-sm">to</span>
+                        <label className="sr-only" htmlFor="analytics-to">To</label>
+                        <input id="analytics-to" type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className={filterSelectClass} />
+                    </div>
+                )}
+
+                <div className="flex-1" />
+
+                {isSuperAdmin && (
+                    <label className="flex items-center gap-2 text-sm text-slate-600">
+                        Centre
+                        <select
+                            value={selectedCentre}
+                            onChange={(e) => {
+                                setSelectedCentre(e.target.value);
+                                setSelectedStaff('all');
+                            }}
+                            className={filterSelectClass}
+                        >
+                            <option value="all">All Centres</option>
+                            {centresList.map(c => (
+                                <option key={c.id} value={c.id}>{c.name}</option>
+                            ))}
+                        </select>
+                    </label>
+                )}
+
+                <label className="flex items-center gap-2 text-sm text-slate-600">
+                    Staff
+                    <select value={selectedStaff} onChange={(e) => setSelectedStaff(e.target.value)} className={`${filterSelectClass} max-w-[220px]`}>
+                        <option value="all">All Staff</option>
+                        {staffList.map(staffMember => (
+                            <option key={staffMember.id} value={staffMember.id}>
+                                {staffMember.name} {staffMember.role ? `(${staffMember.role})` : ''}
+                            </option>
+                        ))}
+                    </select>
+                </label>
             </div>
+
+            {/* ─── HEADLINE NUMBERS (selected period) ─── */}
+            <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 mb-3">
+                {headlineTiles.map((tile) => (
+                    <HeadlineTile key={tile.label} {...tile} onClick={() => openReport(tile.reportId)} />
+                ))}
+            </div>
+
+            {/* ─── TODAY (not affected by the period) ─── */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3 mb-5">
+                {quickReports.map((qr) => (
+                    <HeadlineTile key={qr.label} compact label={qr.label} value={qr.value} onClick={() => openReport(qr.reportId)} />
+                ))}
+            </div>
+
+            {/* ─── OVERVIEW CHARTS (shown once, here) ─── */}
+            <div className="grid grid-cols-1 xl:grid-cols-5 gap-4 mb-6">
+                <div className="xl:col-span-3 bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+                    <h3 className="font-semibold text-slate-900 text-sm">Billed and operating expenses, by month</h3>
+                    <p className="text-xs text-slate-500 mt-0.5 mb-3">This year. The current month is a part month.</p>
+                    {overviewTrend.length > 0 ? (
+                        <div className="h-64">
+                            <ResponsiveContainer width="100%" height="100%">
+                                <BarChart data={overviewTrend} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} barGap={2}>
+                                    <CartesianGrid stroke="#e2e8f0" vertical={false} />
+                                    <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
+                                    <YAxis tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={formatAxisRupee} axisLine={false} tickLine={false} width={52} />
+                                    <Tooltip content={<CustomTooltip formatter={formatCurrency} />} cursor={{ fill: '#f1f5f9' }} />
+                                    <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '8px' }} />
+                                    <Bar dataKey="billed" name="Billed" fill="#2f6fb8" radius={[4, 4, 0, 0]} maxBarSize={28} />
+                                    <Bar dataKey="expenses" name="Operating expenses" fill="#cf6a0a" radius={[4, 4, 0, 0]} maxBarSize={28} />
+                                </BarChart>
+                            </ResponsiveContainer>
+                        </div>
+                    ) : (
+                        <p className="h-64 flex items-center justify-center text-sm text-slate-500">
+                            {isOverviewLoading ? 'Loading…' : 'No billing or expenses recorded this year.'}
+                        </p>
+                    )}
+                </div>
+
+                <div className="xl:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+                    <h3 className="font-semibold text-slate-900 text-sm">Top services by revenue</h3>
+                    <p className="text-xs text-slate-500 mt-0.5 mb-4">Selected period</p>
+                    {overviewServices.length > 0 ? (
+                        <div className="space-y-3">
+                            {overviewServices.map((sv) => (
+                                <div key={sv.name}>
+                                    <div className="flex justify-between gap-3 text-sm">
+                                        <span className="text-slate-700 truncate">{sv.name}</span>
+                                        <span className="font-semibold text-slate-900">{rupee(sv.value)}</span>
+                                    </div>
+                                    <div className="h-2 bg-slate-100 rounded mt-1">
+                                        <div className="h-2 rounded" style={{ width: `${Math.max((sv.value / overviewServiceMax) * 100, 1)}%`, backgroundColor: '#2f6fb8' }} />
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    ) : (
+                        <p className="py-16 text-center text-sm text-slate-500">
+                            {isOverviewLoading ? 'Loading…' : 'No service revenue in this period.'}
+                        </p>
+                    )}
+                    <button type="button" onClick={() => openReport(15)} className="mt-4 text-sm font-semibold text-navy-700 hover:underline">
+                        Open Service Revenue report →
+                    </button>
+                </div>
+            </div>
+
+            <h3 className="font-semibold text-slate-900 text-sm mb-3">All reports</h3>
 
             {/* ─── SEARCH + CATEGORY TABS ─── */}
             <div className="flex flex-col xl:flex-row xl:items-center gap-3 mb-4">
