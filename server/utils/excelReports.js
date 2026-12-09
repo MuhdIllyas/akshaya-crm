@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs';
+import { hourLabel } from './businessSummaryMessage.js';
 
 // Every report's Excel file has the same shape:
 //  - a "Summary" sheet: report name, centre, period, when it was made, then the headline figures
@@ -137,10 +138,46 @@ const REPORTS = [
     columns: [['Centre', 'centre_name'], ['Working Staff', 'working_staff', 'int'], ['Services', 'services', 'int'], ['Billed', 'revenue', 'money'], ['Service Charges', 'service_charges', 'money'], ['Services per Staff', 'services_per_staff', 'num'], ['Service Charges per Staff', 'service_charges_per_staff', 'money', false], ['Services per Staff-Day', 'services_per_staff_day', 'num']] },
   { ids: [39], name: 'Customers by Centre', sheet: 'Customers by Centre', rows: (d) => d.customersByCentre,
     columns: [['Centre', 'centre_name'], ['Customers', 'customers', 'int'], ['New', 'new_customers', 'int'], ['Returning', 'returning_customers', 'int'], ['Services', 'services', 'int'], ['Average Spend', 'avg_spend', 'money', false]] },
+  // Business Summary: headline figures on the Summary sheet, then staff, centres and hours
+  { ids: [40], name: 'Business Summary: staff', sheet: 'Staff Productivity', rows: (d) => d.businessSummary?.staff,
+    columns: [['Staff', 'staff_name'], ['Centre', 'centre_name'], ['Services', 'services', 'int'], ['Service Charges', 'service_charges', 'money'], ['Hours Worked', 'hours', 'num'], ['Earned per Hour', 'charges_per_hour', 'money', false], ['Services per Hour', 'services_per_hour', 'num', false]],
+    summary: (d) => {
+      const t = d.businessSummary?.totals;
+      if (!t) return [];
+      return [
+        ['Service charges', t.serviceCharges, 'money'],
+        ['Expenses', t.expenses, 'money'],
+        ['Profit (service charges - expenses)', t.profit, 'money'],
+        ['Staff worked', t.staffWorked, 'int'],
+        ['Hours worked', t.hoursWorked, 'num'],
+        ['Earned per hour worked', t.chargesPerHour, 'money'],
+        ['Services done', t.services, 'int'],
+        ['Services per hour worked', t.servicesPerHour, 'num'],
+        ['Customers', t.customers, 'int'],
+      ];
+    },
+    replaceSummary: true },
+  { ids: [40], name: 'Business Summary: centres', sheet: 'Centres', skip: (d) => !(d.businessSummary?.centres?.length > 1), rows: (d) => d.businessSummary.centres,
+    columns: [['Centre', 'centre_name'], ['Services', 'services', 'int'], ['Service Charges', 'service_charges', 'money'], ['Expenses', 'expenses', 'money'], ['Profit', 'profit', 'money'], ['Staff', 'staff', 'int'], ['Hours Worked', 'hours', 'num'], ['Earned per Hour', 'charges_per_hour', 'money', false]] },
+  { ids: [40], name: 'Business Summary: by hour', sheet: 'Service Charges by Hour', replaceSummary: true,
+    summary: (d) => {
+      const b = d.businessSummary?.heatmap?.busiest;
+      return b ? [['Busiest hour', `${hourLabel(b.hour)} to ${hourLabel(b.hour + 1)}`, 'text'], ['Service charges in that hour', b.charges, 'money']] : [['Busiest hour', 'No services', 'text']];
+    },
+    rows: (d) => {
+      const hm = d.businessSummary?.heatmap;
+      if (!hm) return [];
+      return hm.rows.map((r) => ({ name: r.name, total: r.values.reduce((a, v) => a + v, 0), ...Object.fromEntries(hm.hours.map((h, i) => [`h${h}`, r.values[i]])) }));
+    },
+    columns: (d) => {
+      const hm = d.businessSummary?.heatmap;
+      const label = hm?.rowKind === 'weekday' ? 'Day' : hm?.rowKind === 'staff' ? 'Staff' : 'Centre';
+      return [[label, 'name'], ...(hm?.hours || []).map((h) => [hourLabel(h), `h${h}`, 'money']), ['Total', 'total', 'money']];
+    } },
 ];
 
 // ── Service Comparison pivot ──
-const shortCentre = (name) => String(name || 'No centre').replace(/^akshayas+e[-s]*centres+/i, '');
+const shortCentre = (name) => String(name || 'No centre').replace(/^akshaya\s+e[-\s]*centre\s+/i, '');
 const pivotByService = (list, key) => {
   const rows = Array.isArray(list) ? list : [];
   const totals = new Map();
@@ -334,6 +371,7 @@ export const buildReportsWorkbook = (reportData, reportIds) => {
   if (!chosen.length) summary.getRow(rowNo).getCell(1).value = 'No reports selected.';
 
   for (const spec of chosen) {
+    if (spec.skip?.(data)) continue;
     const raw = spec.rows(data, metadata);
     const rows = Array.isArray(raw) ? raw : [];
     const columns = typeof spec.columns === 'function' ? spec.columns(data, metadata) : spec.columns;

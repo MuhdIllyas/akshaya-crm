@@ -26,6 +26,7 @@ import StaffName from '@/components/staff/StaffName';
 import StaffComparePanel from './reports/components/StaffComparePanel';
 import { ServiceComparisonSummary, ServiceComparisonTable } from './reports/components/ServiceComparisonView';
 import { pivotServices } from './reports/components/serviceComparisonData';
+import { BusinessSummaryView, BusinessSummaryTable } from './reports/components/BusinessSummaryView';
 
 // ─── StatCard Component (matching existing design) ───
 const StatCard = ({ title, value, icon: Icon, color, subtitle, onClick, trend }) => (
@@ -317,6 +318,12 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
 
     // 👇 2. Add the Visual PDF Generator Function
     const generateVisualPDF = async () => {
+        // Business Summary: the same PDF the schedule sends (charts and heatmap drawn on the server)
+        if (report?.id === 40) {
+            setIsGeneratingPDF(true);
+            try { await onExport('pdf', report); } finally { setIsGeneratingPDF(false); }
+            return;
+        }
         if (!reportRef.current) return;
         setIsGeneratingPDF(true);
 
@@ -414,6 +421,11 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
             case 30: exportData = revCentreSummary; break;
             case 31: exportData = profitCentreSummary; break;
             case 32: exportData = attByCentreData; break;
+            case 40: exportData = (businessSummary?.staff || []).map(x => ({
+                Staff: x.staff_name, Centre: x.centre_name, Services: x.services,
+                'Service charges': Math.round(x.service_charges), 'Hours worked': x.hours,
+                'Per hour': x.hours > 0 ? x.charges_per_hour : '-', 'Services per hour': x.hours > 0 ? x.services_per_hour : '-',
+            })); break;
             case 33: {
                 const pv = pivotServices(svcCompareDataRaw, 'count');
                 exportData = pv.services.map(sv => ({
@@ -904,6 +916,8 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
 
     // 2. Service Comparison (ID 33)
     const svcCompareDataRaw = apiData.serviceComparison || [];
+    // Business Summary (ID 40)
+    const businessSummary = apiData.businessSummary || null;
     
     // ✅ Check if the report includes "Today" - bcz today wallet daily balances will close on tmrw 12.05 am
     const todayStr = todayIST();
@@ -1896,6 +1910,9 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                                 <ServiceComparisonSummary rows={svcCompareDataRaw} onOpenTable={() => setActiveTab('data')} />
                             )}
 
+                            {/* Business Summary: figures, heatmap, per hour worked */}
+                            {report?.id === 40 && <BusinessSummaryView summary={businessSummary} />}
+
                         </div>
                     )}
                     
@@ -1945,6 +1962,8 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                                         </tbody>
                                     </table>
                                 </div>
+                            ) : report?.id === 40 ? (
+                                <BusinessSummaryTable summary={businessSummary} />
                             ) : report?.id === 33 ? (
                                 <ServiceComparisonTable rows={svcCompareDataRaw} />
                             
@@ -3719,6 +3738,7 @@ const ReportsSection = () => {
     });
 
     const SCHEDULABLE_REPORTS = [
+        { id: 40, name: "Business Summary (message + PDF)" },
         { id: 1, name: "Financial Summary" },
         { id: 2, name: "Profit & Loss" },
         { id: 17, name: "Pending Services" },
@@ -3830,6 +3850,7 @@ const ReportsSection = () => {
         { id: 37, name: 'Pending Collections by Centre', description: 'Unpaid balances per centre', category: 'centre' },
         { id: 38, name: 'Staff Productivity by Centre', description: 'Services and charges per working staff', category: 'centre' },
         { id: 39, name: 'Customers by Centre', description: 'New and returning customers per centre', category: 'centre' },
+        { id: 40, name: 'Business Summary', description: 'Service charges, expenses, profit, hours worked and earnings per hour', category: 'financial' },
     ];
 
     // ─── Filters ───

@@ -9,7 +9,8 @@ import runScheduledActions from "../controllers/scheduledActionWorker.js";
 import { getReportData } from '../routes/reports/analyticsService.js';
 import { buildPDF, buildEmailHTML } from '../utils/pdfReportBuilder.js';
 import { sendReportEmail } from '../utils/emailService.js';
-import { normalizePhone, saveReportPdf, sendReportWhatsApp, cleanupOldReportPdfs } from '../utils/whatsappReportService.js';
+import { normalizePhone, saveReportPdf, sendReportWhatsApp, sendSummaryWhatsApp, cleanupOldReportPdfs } from '../utils/whatsappReportService.js';
+import { SUMMARY_EVENT_KEY, summaryTemplateValues, summaryPlainText } from '../utils/businessSummaryMessage.js';
 import { calculateHours, recalculateDayDeviation } from './salary.js';
 
 // ==========================================
@@ -143,16 +144,30 @@ const runReportSchedule = async (client, schedule) => {
     const todayStr = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
     const centreId = schedule.centre_id === 'all' ? null : (schedule.centre_id || null);
 
+    // A daily schedule covers today, a weekly one the last 7 days, a monthly one the month so far
+    const fromStr = schedule.frequency === 'weekly'
+        ? new Date(Date.parse(`${todayStr}T00:00:00Z`) - 6 * 86400000).toISOString().slice(0, 10)
+        : schedule.frequency === 'monthly' ? `${todayStr.slice(0, 7)}-01` : todayStr;
+    const periodStr = fromStr === todayStr ? todayStr : `${fromStr} to ${todayStr}`;
+
     const data = await getReportData({
         targetCentreId: centreId,
-        fromDate: todayStr,
+        fromDate: fromStr,
         toDate: todayStr,
         period: 'custom',  // Keeps backend from defaulting to an empty 00:00 boundary
         staffId: null,     // Fixes zero-row returns from the string "all"
         reportIds
     });
 
-    const pdfBuffer = await buildPDF(data, reportIds, { title: schedule.name });
+    // Business Summary (report 40) also goes out as a plain message
+    const summary = data.data?.businessSummary || null;
+    let centreLabel = 'All centres';
+    if (centreId) {
+        const c = await client.query('SELECT name FROM centres WHERE id = $1', [centreId]);
+        centreLabel = String(c.rows[0]?.name || 'Centre').replace(/^akshaya\s+e[-\s]*centre\s+/i, '');
+    }
+
+    const pdfBuffer = await buildPDF(data, reportIds, { title: schedule.name, centreLabel });
     const fileName = `${schedule.name.replace(/\s+/g, '_')}_${todayStr}.pdf`;
 
     if (emails.length > 0) {
@@ -160,10 +175,12 @@ const runReportSchedule = async (client, schedule) => {
         try {
             await sendReportEmail(
                 emails,
-                `${schedule.name} - ${todayStr}`,
-                `Hello,\n\nPlease find attached the automated ${schedule.name} for ${todayStr}.\n\n- Akshaya Sahayi`,
+                `${schedule.name} - ${periodStr}`,
+                summary
+                    ? `Hello,\n\n${summaryPlainText(summary, centreLabel)}\n\n- Akshaya Sahayi`
+                    : `Hello,\n\nPlease find attached the automated ${schedule.name} for ${periodStr}.\n\n- Akshaya Sahayi`,
                 [{ filename: fileName, content: pdfBuffer }],
-                buildEmailHTML(data, reportIds, schedule.name)
+                buildEmailHTML(data, reportIds, schedule.name, { centreLabel })
             );
         } catch (err) {
             console.error(`[CRON] ❌ Email for "${schedule.name}" failed:`, err);
@@ -172,12 +189,21 @@ const runReportSchedule = async (client, schedule) => {
 
     if (phones.length > 0) {
         console.log(`[CRON] 📱 Sending "${schedule.name}" to ${phones.length} WhatsApp recipients...`);
+        // The figures first, as a message; then the PDF
+        if (summary) {
+            await sendSummaryWhatsApp(phones, {
+                eventKey: SUMMARY_EVENT_KEY,
+                values: summaryTemplateValues(summary, centreLabel),
+                reportName: schedule.name,
+                scheduleCentreId: centreId,
+            });
+        }
         const link = saveReportPdf(pdfBuffer);
         await sendReportWhatsApp(phones, {
             link,
             fileName,
             reportName: schedule.name,
-            date: todayStr,
+            date: periodStr,
             scheduleCentreId: centreId,
         });
     }

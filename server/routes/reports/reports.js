@@ -3,6 +3,7 @@ import jwt from "jsonwebtoken";
 import pool from "../../db.js";
 import { getReportData , getQuickMetrics, getStaffComparison } from "./analyticsService.js";
 import { buildPDF, buildExcel, buildCSV } from '../../utils/exportBuilder.js';
+import { buildPDF as buildReportPDF } from '../../utils/pdfReportBuilder.js';
 import { buildStaffCompareWorkbook } from '../../utils/excelReports.js';
 import { BADGE_BY_KEY } from '../../utils/staffBadges.js';
 
@@ -206,7 +207,13 @@ router.post("/generate", async (req, res) => {
 
     switch (format) {
       case 'pdf':
-        fileBuffer = await buildPDF(reportData, reportIds);
+        // Business Summary uses the same PDF the scheduled report sends (charts, heatmap)
+        fileBuffer = reportIds.map(Number).includes(40)
+          ? await buildReportPDF(reportData, reportIds.map(Number), {
+              title: req.body.reportName || 'Business Summary',
+              centreLabel: String(reportData.metadata.centreName || 'All centres').replace(/^akshaya\s+e[-\s]*centre\s+/i, ''),
+            })
+          : await buildPDF(reportData, reportIds);
         contentType = 'application/pdf';
         fileExtension = 'pdf';
         break;

@@ -1,5 +1,6 @@
 // analyticsService.js
 import pool from "../../db.js";
+import { fetchBusinessSummaryAnalytics } from './businessSummary.js';
 import { todayIST , addDays, toYMD } from "../../utils/dates.js";
 import { activeStaffSql } from "../../utils/staffStatus.js";
 
@@ -2778,6 +2779,10 @@ export const getReportData = async (params) => {
         }
         case 39: {
           compiledReport.data.customersByCentre = await fetchCustomersByCentreAnalytics(client, reportDates);
+          break;
+        }
+        case 40: {
+          compiledReport.data.businessSummary = await fetchBusinessSummaryAnalytics(client, targetCentreId, reportDates);
           break;
         }
         default: {

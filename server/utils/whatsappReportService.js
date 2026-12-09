@@ -103,3 +103,28 @@ export const sendReportWhatsApp = async (recipients, { link, fileName, reportNam
     console.log(`[Reports] 📱 "${reportName}" sent on WhatsApp to ${sent}/${recipients.length} recipients`);
     return sent;
 };
+
+/**
+ * Sends the Business Summary as a WhatsApp text message (template
+ * 'business_summary', mapped in Communication Settings), before the PDF.
+ * @param {{ phone: string, name?: string, centre_id?: number }[]} recipients
+ * @param {{ values: string[], reportName: string, scheduleCentreId?: number }} summary
+ */
+export const sendSummaryWhatsApp = async (recipients, { values, reportName, scheduleCentreId, eventKey }) => {
+    let sent = 0;
+    for (const r of recipients) {
+        const centreId = await pickSenderCentre([scheduleCentreId, r.centre_id]);
+        if (!centreId) return sent;
+        const result = await triggerNotification({
+            eventKey,
+            centreId,
+            customerPhone: r.phone,
+            customComponents: [
+                { type: 'body', parameters: values.map((text) => ({ type: 'text', text: String(text) })) },
+            ],
+        });
+        if (result?.success) sent++;
+    }
+    console.log(`[Reports] 📱 "${reportName}" summary message sent on WhatsApp to ${sent}/${recipients.length} recipients`);
+    return sent;
+};
