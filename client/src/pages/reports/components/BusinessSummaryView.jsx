@@ -9,7 +9,8 @@ const rupee = (v) => `${n(v) < 0 ? '-' : ''}₹${Math.abs(Math.round(n(v))).toLo
 const hoursText = (h) => {
     const mins = Math.round(n(h) * 60);
     if (mins <= 0) return '0 h';
-    return mins % 60 ? `${Math.floor(mins / 60)} h ${mins % 60} m` : `${mins / 60} h`;
+    const hs = Math.floor(mins / 60).toLocaleString('en-IN');
+    return mins % 60 ? `${hs} h ${mins % 60} m` : `${hs} h`;
 };
 const hourLabel = (h) => (h === 0 ? '12 am' : h === 12 ? '12 pm' : h < 12 ? `${h} am` : `${h - 12} pm`);
 const compareLabel = (p) => (p.days === 1 ? 'yesterday' : `the previous ${p.days} days`);
@@ -138,10 +139,10 @@ export const BusinessSummaryView = ({ summary }) => {
                         <Card label="Profit" value={rupee(t.profit)} tone={t.profit >= 0 ? 'good' : 'bad'} delta={change(t.profit, p.profit, period, true)} />
                         <Card label="Hours worked" value={hoursText(t.hoursWorked)} sub={`${t.staffWorked} staff`} />
                         <Card label="Earned per hour worked" value={perHourOk ? rupee(t.chargesPerHour) : '-'} delta={perHourOk ? change(t.chargesPerHour, p.chargesPerHour, period) : null} sub={perHourOk ? '' : 'No hours recorded'} />
-                        <Card label="Services done" value={t.services.toLocaleString('en-IN')} sub={`${perHourOk ? `${t.servicesPerHour} per hour · ` : ''}${t.customers} customers`} />
+                        <Card label="Services done" value={t.services.toLocaleString('en-IN')} sub={`${perHourOk ? `${t.servicesPerHour} per hour · ` : ''}${t.customers.toLocaleString('en-IN')} customers`} />
                     </div>
                     <p className="text-xs text-slate-500">
-                        Profit is service charges minus expenses. Earned per hour = service charges ÷ hours worked by all staff (an open shift counts up to now).
+                        Profit is service charges minus expenses. Earned per hour = service charges ÷ hours worked, counting only work done on days the staff member has attendance recorded{n(t.chargesWithHours) < n(t.serviceCharges) ? ` (${rupee(t.chargesWithHours)} of the ${rupee(t.serviceCharges)})` : ''}. An open shift counts up to now.
                     </p>
                 </div>
                 <div className="bg-[#e7f6ea] rounded-xl border border-emerald-200 p-3">
@@ -198,7 +199,7 @@ export const BusinessSummaryView = ({ summary }) => {
                 )}
                 <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
                     <h3 className="font-semibold text-slate-800 text-sm">Earned per hour worked, by staff</h3>
-                    <p className="text-xs text-slate-500 mt-0.5 mb-3">Service charges ÷ hours worked. Full list in Table.</p>
+                    <p className="text-xs text-slate-500 mt-0.5 mb-3">Service charges on days with attendance ÷ hours worked. Full list in Table.</p>
                     {staffRates.length ? <PerHourBars items={staffRates} /> : <p className="text-sm text-slate-500">No hours recorded in this period.</p>}
                 </div>
             </div>
@@ -211,7 +212,8 @@ export const BusinessSummaryTable = ({ summary }) => {
     if (!staff.length) return <p className="p-12 text-center text-sm text-slate-500">No staff worked in this period.</p>;
     const showCentre = (summary.centres || []).length > 1;
     const total = (k) => staff.reduce((a, x) => a + n(x[k]), 0);
-    const hrs = total('hours');
+    const t = summary.totals || {};
+    const hrs = n(t.hoursWorked);
     return (
         <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -243,11 +245,11 @@ export const BusinessSummaryTable = ({ summary }) => {
                     <tr>
                         <th scope="row" className="px-4 py-3 text-left">All {staff.length} staff</th>
                         {showCentre && <td />}
-                        <td className="px-4 py-3 text-right">{total('services')}</td>
+                        <td className="px-4 py-3 text-right">{total('services').toLocaleString('en-IN')}</td>
                         <td className="px-4 py-3 text-right">{rupee(total('service_charges'))}</td>
                         <td className="px-4 py-3 text-right whitespace-nowrap">{hoursText(hrs)}</td>
-                        <td className="px-4 py-3 text-right">{hrs > 0 ? rupee(total('service_charges') / hrs) : '-'}</td>
-                        <td className="px-4 py-3 text-right">{hrs > 0 ? Math.round((total('services') / hrs) * 10) / 10 : '-'}</td>
+                        <td className="px-4 py-3 text-right">{hrs > 0 ? rupee(t.chargesPerHour) : '-'}</td>
+                        <td className="px-4 py-3 text-right">{hrs > 0 ? t.servicesPerHour : '-'}</td>
                     </tr>
                 </tfoot>
             </table>

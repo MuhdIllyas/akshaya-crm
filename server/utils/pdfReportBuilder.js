@@ -737,6 +737,13 @@ export const buildPDF = (reportData, reportIds, options = {}) => {
           { label: 'Services per hour worked', value: perHourOk ? String(t.servicesPerHour) : '-' },
           { label: 'Charge per service', value: t.services ? rs(t.serviceCharges / t.services) : '-' },
         ], 66);
+        if (perHourOk && num(t.chargesWithHours) < num(t.serviceCharges)) {
+          doc.font('Helvetica').fontSize(8).fillColor(C.muted).text(
+            `Per hour counts only work done on days the staff member has attendance recorded: ${rs(t.chargesWithHours)} of the ${rs(t.serviceCharges)}.`,
+            left, doc.y - 10
+          );
+          doc.moveDown(0.8);
+        }
 
         // Heatmap: when the service charges came in
         const hm = s.heatmap;

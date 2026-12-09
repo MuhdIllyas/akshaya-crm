@@ -49,7 +49,8 @@ export const hoursText = (h) => {
   if (mins <= 0) return '0 h';
   const hh = Math.floor(mins / 60);
   const mm = mins % 60;
-  return mm ? `${hh} h ${mm} m` : `${hh} h`;
+  const hs = hh.toLocaleString('en-IN');
+  return mm ? `${hs} h ${mm} m` : `${hs} h`;
 };
 export const hourLabel = (h) => {
   const x = ((h % 24) + 24) % 24;
@@ -103,10 +104,10 @@ export const summaryTemplateValues = (s, centreLabel) => {
     withChange(rupee(t.serviceCharges), changeText(t.serviceCharges, p.serviceCharges, s.period)),
     rupee(t.expenses),
     withChange(rupee(t.profit), changeText(t.profit, p.profit, s.period, { money: true })),
-    String(t.staffWorked),
+    t.staffWorked.toLocaleString('en-IN'),
     hoursText(t.hoursWorked),
     t.hoursWorked > 0 ? withChange(rupee(t.chargesPerHour), changeText(t.chargesPerHour, p.chargesPerHour, s.period)) : '-',
-    `${t.services}${t.hoursWorked > 0 ? ` · ${t.servicesPerHour} per hour` : ''} · ${t.customers} customer${t.customers === 1 ? '' : 's'}`,
+    `${t.services.toLocaleString('en-IN')}${t.hoursWorked > 0 ? ` · ${t.servicesPerHour} per hour` : ''} · ${t.customers.toLocaleString('en-IN')} customer${t.customers === 1 ? '' : 's'}`,
     topPerformer(s),
     busiestHour(s),
   ].map((v) => String(v || '-').replace(/\s*\n\s*/g, ' ').trim() || '-');
@@ -160,7 +161,7 @@ export const summaryEmailHTML = (s, centreLabel) => {
     </tr><tr>
       ${card('⏱️', 'Hours worked', hoursText(t.hoursWorked), `${t.staffWorked} staff`)}
       ${card('⚡', 'Earned per hour worked', t.hoursWorked > 0 ? rupee(t.chargesPerHour) : '-', t.hoursWorked > 0 ? `${t.servicesPerHour} services per hour` : 'No hours recorded')}
-      ${card('🛠️', 'Services done', String(t.services), `${t.customers} customers`)}
+      ${card('🛠️', 'Services done', t.services.toLocaleString('en-IN'), `${t.customers.toLocaleString('en-IN')} customers`)}
     </tr></table>
     <p style="font-size:13px;color:#374151;margin:10px 0 0;">🏆 Top performer: <b>${esc(topPerformer(s))}</b><br>🔥 Busiest hour: <b>${esc(busiestHour(s))}</b></p>
     ${centres}

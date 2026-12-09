@@ -33,8 +33,36 @@ const HOURS_SQL = `
     ELSE 0
   END`;
 
+// Work done on days the staff member has hours recorded. Per-hour figures use
+// only this, so someone who did services but never punched in does not make
+// "earned per hour" look higher than it is. Rows: staff_id, centre_id, sc, svc.
+const fetchWorkWithHours = async (client, centreId, from, to) => {
+  const res = await client.query(`
+    WITH h AS (
+      SELECT a.staff_id, a.date::date AS d, SUM(${HOURS_SQL}) AS hours
+        FROM attendance a
+       WHERE a.date >= $2 AND a.date <= $3
+       GROUP BY 1, 2
+    ),
+    w AS (
+      SELECT se.staff_id, se.created_at::date AS d, COUNT(se.id) AS svc, COALESCE(SUM(se.service_charges), 0) AS sc
+        FROM service_entries se
+       WHERE se.created_at::date >= $2 AND se.created_at::date <= $3 AND se.status = 'completed'
+       GROUP BY 1, 2
+    )
+    SELECT w.staff_id, st.centre_id, SUM(w.sc) AS sc, SUM(w.svc) AS svc
+      FROM w
+      JOIN h ON h.staff_id = w.staff_id AND h.d = w.d AND h.hours > 0
+      JOIN staff st ON st.id = w.staff_id
+     WHERE ($1::int IS NULL OR st.centre_id = $1::int)
+     GROUP BY 1, 2
+  `, [centreId, from, to]);
+  return res.rows.map((r) => ({ staff_id: r.staff_id, centre_id: r.centre_id, sc: Number(r.sc), svc: Number(r.svc) }));
+};
+const sumWork = (rows, pick = () => true) => rows.filter(pick).reduce((a, r) => ({ sc: a.sc + r.sc, svc: a.svc + r.svc }), { sc: 0, svc: 0 });
+
 const fetchTotals = async (client, centreId, from, to) => {
-  const [work, exp, hrs] = await Promise.all([
+  const [work, exp, hrs, withHours] = await Promise.all([
     client.query(`
       SELECT COUNT(se.id) AS services,
              COUNT(DISTINCT NULLIF(se.phone, '')) AS customers,
@@ -56,7 +84,9 @@ const fetchTotals = async (client, centreId, from, to) => {
         FROM attendance a JOIN staff s ON s.id = a.staff_id
        WHERE ($1::int IS NULL OR s.centre_id = $1::int) AND a.date >= $2 AND a.date <= $3
     `, [centreId, from, to]),
+    fetchWorkWithHours(client, centreId, from, to),
   ]);
+  const matched = sumWork(withHours);
   const w = work.rows[0];
   const serviceCharges = Number(w.service_charges);
   const expenses = Number(exp.rows[0].expenses);
@@ -71,8 +101,11 @@ const fetchTotals = async (client, centreId, from, to) => {
     customers: Number(w.customers),
     staffWorked: Number(hrs.rows[0].staff),
     hoursWorked: hours,
-    chargesPerHour: hours > 0 ? Math.round(serviceCharges / hours) : 0,
-    servicesPerHour: hours > 0 ? round1(services / hours) : 0,
+    // Service charges from days with hours recorded (what the per-hour figures use)
+    chargesWithHours: matched.sc,
+    chargesPerHour: hours > 0 ? Math.round(matched.sc / hours) : 0,
+    servicesPerHour: hours > 0 ? round1(matched.svc / hours) : 0,
+    withHoursList: withHours,
   };
 };
 
@@ -99,7 +132,7 @@ export const fetchBusinessSummaryAnalytics = async (client, centreId, dates) => 
          WHERE a.date >= $2 AND a.date <= $3
          GROUP BY a.staff_id
       )
-      SELECT s.name AS staff_name, c.name AS centre_name,
+      SELECT s.id AS staff_id, s.name AS staff_name, c.name AS centre_name,
              COALESCE(w.services, 0) AS services, COALESCE(w.service_charges, 0) AS service_charges,
              COALESCE(h.hours, 0) AS hours
         FROM staff s
@@ -129,7 +162,7 @@ export const fetchBusinessSummaryAnalytics = async (client, centreId, dates) => 
          WHERE a.date >= $1 AND a.date <= $2
          GROUP BY s.centre_id
       )
-      SELECT c.name AS centre_name,
+      SELECT c.id AS centre_id, c.name AS centre_name,
              COALESCE(w.services, 0) AS services, COALESCE(w.service_charges, 0) AS service_charges,
              COALESCE(e.expenses, 0) AS expenses, COALESCE(h.hours, 0) AS hours, COALESCE(h.staff, 0) AS staff
         FROM centres c
@@ -154,6 +187,9 @@ export const fetchBusinessSummaryAnalytics = async (client, centreId, dates) => 
   ]);
 
   const perHour = (charges, hours) => (hours > 0 ? Math.round(charges / hours) : 0);
+  const withHours = totals.withHoursList;
+  delete totals.withHoursList;
+  delete previous.withHoursList;
 
   const staff = staffRes.rows.map((r) => {
     const hours = round1(Number(r.hours));
@@ -164,8 +200,8 @@ export const fetchBusinessSummaryAnalytics = async (client, centreId, dates) => 
       services: Number(r.services),
       service_charges: charges,
       hours,
-      charges_per_hour: perHour(charges, hours),
-      services_per_hour: hours > 0 ? round1(Number(r.services) / hours) : 0,
+      charges_per_hour: perHour(sumWork(withHours, (w) => w.staff_id === r.staff_id).sc, hours),
+      services_per_hour: hours > 0 ? round1(sumWork(withHours, (w) => w.staff_id === r.staff_id).svc / hours) : 0,
     };
   });
 
@@ -182,7 +218,7 @@ export const fetchBusinessSummaryAnalytics = async (client, centreId, dates) => 
         profit: charges - expenses,
         staff: Number(r.staff),
         hours,
-        charges_per_hour: perHour(charges, hours),
+        charges_per_hour: perHour(sumWork(withHours, (w) => w.centre_id === r.centre_id).sc, hours),
       };
     })
     .filter((c) => c.services > 0 || c.expenses > 0 || c.hours > 0);
