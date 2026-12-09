@@ -5,14 +5,15 @@ import { loadStaffDirectory, useOnlineUsers } from "@/components/staff/staffDire
 import { LudoBoard, Dice, LudoStyles } from "./LudoBoard";
 import { SEAT_COLOURS } from "./ludoGeometry";
 import { play, isMuted, setMuted, isStill, setStill } from "./ludoSound";
+import { myId, REACTIONS, PLACE, btn, btnPlain, btnMain, btnGo, card, GAME_NAMES } from "./gameUi";
+import KallanGame from "./KallanGame";
 
 /* The hidden game room: opened by LudoHost when someone types "ludo" on an
-   empty part of the app. It sits over the page (which stays as it was) and
+   empty part of the app. Two games: Ludo and Kallan & Police (KallanGame.jsx). It sits over the page (which stays as it was) and
    talks to server/ludo.js over the main socket. Esc hides it; a seat at a
    table is kept, and typing "ludo" again brings it back. */
 
 const API = import.meta.env.VITE_API_URL;
-const myId = () => String(localStorage.getItem("id") || "");
 const authHeaders = () => ({ Authorization: `Bearer ${localStorage.getItem("token")}` });
 
 const call = (event, data = {}) =>
@@ -20,18 +21,7 @@ const call = (event, data = {}) =>
     socket.timeout(6000).emit(event, data, (err, reply) => resolve(err ? { error: "No answer from the server. Check the connection." } : reply || {}));
   });
 
-const REACTIONS = [
-  { key: "nice", label: "Nice move" },
-  { key: "ohno", label: "Oh no" },
-  { key: "hurry", label: "Your turn!" },
-  { key: "gg", label: "Good game" },
-];
-const PLACE = ["1st", "2nd", "3rd", "4th"];
-const btn = "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-navy-500/50 disabled:opacity-50";
-const btnPlain = `${btn} border border-slate-300 bg-white text-slate-900 hover:bg-slate-50`;
-const btnMain = `${btn} bg-navy-700 text-white hover:bg-navy-800`;
-const btnGo = `${btn} bg-amber-700 text-white hover:bg-amber-800`;
-const card = "rounded-2xl border border-slate-200 bg-white p-5";
+const GAME_KEY = "game_room_game";
 
 const Swatch = ({ seat }) => (
   <span className="h-4 w-4 shrink-0 rounded-full" style={{ background: seat == null ? "#94a3b8" : SEAT_COLOURS[seat].fill, boxShadow: "0 0 0 1.5px #0a192f" }} aria-hidden="true" />
@@ -41,7 +31,11 @@ export default function LudoRoom({ onClose, joinTableId = null }) {
   const [tables, setTables] = useState([]);
   const [table, setTable] = useState(null);
   const [turnSeconds, setTurnSeconds] = useState(20);
+  const [guessSeconds, setGuessSeconds] = useState(30);
+  const [game, setGameState] = useState(() => (localStorage.getItem(GAME_KEY) === "kallan" ? "kallan" : "ludo"));
+  const setGame = (g) => { localStorage.setItem(GAME_KEY, g); setGameState(g); };
   const [tab, setTab] = useState("play");
+  const [boardGame, setBoardGame] = useState(() => (localStorage.getItem(GAME_KEY) === "kallan" ? "kallan" : "ludo"));
   const [notice, setNotice] = useState("");
   const [ready, setReady] = useState(false);
   const [reactions, setReactions] = useState({});
@@ -70,6 +64,7 @@ export default function LudoRoom({ onClose, joinTableId = null }) {
       if (r.error) { setNotice(r.error); setReady(true); return; }
       setTables(r.tables || []);
       setTurnSeconds(r.turnSeconds || 20);
+      setGuessSeconds(r.guessSeconds || 30);
       setTable(r.table || null);
       setReady(true);
       if (joinTableId && !r.table) act("ludo:join", { tableId: joinTableId });
@@ -130,7 +125,7 @@ export default function LudoRoom({ onClose, joinTableId = null }) {
           <div>
             <h2 className="text-2xl font-bold text-slate-900">{table ? table.name : "Game room"}</h2>
             <p className="text-sm text-slate-600">
-              {table ? tableLine(table) : "Ludo with your colleagues. Esc hides this and your work is still there."}
+              {table ? tableLine(table) : "Ludo and Kallan & Police with your colleagues. Esc hides this and your work is still there."}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -180,11 +175,22 @@ export default function LudoRoom({ onClose, joinTableId = null }) {
         ) : table ? (
           table.status === "waiting"
             ? <Waiting table={table} act={act} />
-            : <Game key={table.id} table={table} act={act} turnSeconds={turnSeconds} reactions={reactions} onLeave={leave} />
-        ) : tab === "play" ? (
-          <Lobby tables={tables} act={act} />
+            : table.kind === "kallan"
+              ? <KallanGame key={table.id} table={table} act={act} guessSeconds={guessSeconds} reactions={reactions} onLeave={leave} />
+              : <Game key={table.id} table={table} act={act} turnSeconds={turnSeconds} reactions={reactions} onLeave={leave} />
         ) : (
-          <Leaderboard />
+          <>
+            <div className="flex flex-wrap gap-1 self-start rounded-xl bg-slate-200/70 p-1" role="group" aria-label="Game">
+              {(tab === "board" ? ["ludo", "kallan", "both"] : ["ludo", "kallan"]).map((g) => (
+                <button key={g} type="button" aria-pressed={(tab === "board" ? boardGame : game) === g}
+                  className={`min-h-[40px] rounded-lg px-4 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-navy-500/50 ${(tab === "board" ? boardGame : game) === g ? "bg-white text-navy-900 shadow-sm" : "text-slate-700 hover:text-slate-900"}`}
+                  onClick={() => (tab === "board" ? setBoardGame(g) : setGame(g))}>
+                  {GAME_NAMES[g] || "Both games"}
+                </button>
+              ))}
+            </div>
+            {tab === "play" ? <Lobby key={game} game={game} tables={tables} act={act} /> : <Leaderboard game={boardGame} />}
+          </>
         )}
       </div>
     </div>
@@ -192,9 +198,10 @@ export default function LudoRoom({ onClose, joinTableId = null }) {
 }
 
 const tableLine = (t) => {
-  if (t.status === "waiting") return `${t.players.length} of ${t.size} seats taken · waiting to start`;
-  if (t.practice) return "Practice against the computer · not counted on the leaderboard";
-  return `${t.players.length} players${t.status === "finished" ? " · finished" : ""}`;
+  const name = GAME_NAMES[t.kind] || "Ludo";
+  if (t.status === "waiting") return `${name} · ${t.players.length} of ${t.size} seats taken · waiting to start`;
+  if (t.practice) return `${name} practice against the computer · not counted on the leaderboard`;
+  return `${name} · ${t.players.length} players${t.status === "finished" ? " · finished" : ""}`;
 };
 const leaveLabel = (t) => {
   const seated = t.players.some((p) => String(p.id) === myId());
@@ -204,21 +211,25 @@ const leaveLabel = (t) => {
 
 /* ---------------- lobby ---------------- */
 
-function Lobby({ tables, act }) {
-  const [size, setSize] = useState(2);
+const SIZES = { ludo: [2, 3, 4], kallan: [4, 5, 6] };
+const SIZE_NOTE = { 4: "Raja, Manthri, Police, Kallan", 5: "+ Judge", 6: "+ Judge, Vakkeel" };
+
+function Lobby({ game, tables, act }) {
+  const kallan = game === "kallan";
+  const [size, setSize] = useState(SIZES[game][0]);
   const [busy, setBusy] = useState(false);
   const [record, setRecord] = useState(null);
 
   useEffect(() => {
-    fetch(`${API}/api/games/ludo/leaderboard?period=all`, { headers: authHeaders() })
+    fetch(`${API}/api/games/ludo/leaderboard?period=all&game=${game}`, { headers: authHeaders() })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => d && setRecord(d.me))
       .catch(() => {});
-  }, []);
+  }, [game]);
 
   const create = async (practice) => {
     setBusy(true);
-    await act("ludo:create", { size, practice });
+    await act("ludo:create", { size, practice, kind: game });
     setBusy(false);
   };
 
@@ -226,12 +237,14 @@ function Lobby({ tables, act }) {
     <div className="flex flex-wrap gap-5">
       <div className="flex min-w-0 flex-[999_1_480px] flex-col gap-5">
         <section className={card}>
-          <h3 className="text-lg font-semibold">Start a table</h3>
+          <h3 className="text-lg font-semibold">Start a {GAME_NAMES[game]} table</h3>
+          {kallan && <p className="mt-1 text-sm text-slate-600">Chits are dealt every round. Police must find Kallan. First to 5000 wins.</p>}
           <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Number of players">
-            {[2, 3, 4].map((n) => (
+            {SIZES[game].map((n) => (
               <button key={n} type="button" aria-pressed={size === n} onClick={() => setSize(n)}
-                className={`${btn} border ${size === n ? "border-2 border-navy-700 bg-navy-50 text-navy-900" : "border-slate-300 bg-white text-slate-900 hover:bg-slate-50"}`}>
-                {n} players
+                className={`${btn} border ${kallan ? "flex-col !items-start py-2" : ""} ${size === n ? "border-2 border-navy-700 bg-navy-50 text-navy-900" : "border-slate-300 bg-white text-slate-900 hover:bg-slate-50"}`}>
+                <span>{n} players</span>
+                {kallan && <span className="text-xs font-normal text-slate-600">{SIZE_NOTE[n]}</span>}
               </button>
             ))}
           </div>
@@ -239,7 +252,9 @@ function Lobby({ tables, act }) {
             <button type="button" className={btnGo} disabled={busy} onClick={() => create(false)}><FiUser aria-hidden="true" /> Play with colleagues</button>
             <button type="button" className={btnPlain} disabled={busy} onClick={() => create(true)}><FiCpu aria-hidden="true" /> Practise against the computer</button>
           </div>
-          <p className="mt-3 text-sm text-slate-600">Practice games do not count on the leaderboard.</p>
+          <p className="mt-3 text-sm text-slate-600">
+            Practice games do not count on the leaderboard.{kallan && " If fewer than four people join, computer players fill the empty seats."}
+          </p>
         </section>
 
         <section className={card}>
@@ -254,7 +269,7 @@ function Lobby({ tables, act }) {
                 return (
                   <li key={t.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                     <div className="min-w-0">
-                      <p className="font-semibold">{t.name}</p>
+                      <p className="font-semibold">{t.name} <span className="ml-1 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">{GAME_NAMES[t.kind] || "Ludo"}</span></p>
                       <p className="text-sm text-slate-600">
                         {t.players.map((p) => p.name).join(", ")} · {waiting ? `${t.players.length} of ${t.size} seats taken` : "playing"}
                       </p>
@@ -282,7 +297,7 @@ function Lobby({ tables, act }) {
             ))}
           </dl>
         </section>
-        <section className={card}>
+        {kallan ? <KallanRules /> : <section className={card}>
           <h3 className="text-lg font-semibold">House rules</h3>
           <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm text-slate-700">
             <li>A 6 brings a token out, and gives another roll.</li>
@@ -292,9 +307,42 @@ function Lobby({ tables, act }) {
             <li>Stars and the coloured start squares are safe: nobody is sent back there.</li>
             <li>Home needs the exact number.</li>
           </ul>
-        </section>
+        </section>}
       </div>
     </div>
+  );
+}
+
+const CHIT_LIST = [
+  ["Raja", "1000", "bg-amber-100 text-amber-900"],
+  ["Manthri", "800", "bg-teal-100 text-teal-900"],
+  ["Judge", "700 · 5+ players", "bg-violet-100 text-violet-900"],
+  ["Vakkeel", "600 · 6 players", "bg-slate-200 text-slate-900"],
+  ["Police", "500 if caught", "bg-blue-100 text-blue-900"],
+  ["Kallan", "0 · 500 if not caught", "bg-pink-100 text-pink-900"],
+];
+
+function KallanRules() {
+  return (
+    <section className={card}>
+      <h3 className="text-lg font-semibold">The chits</h3>
+      <ul className="mt-3 grid grid-cols-2 gap-2">
+        {CHIT_LIST.map(([name, pts, tone]) => (
+          <li key={name} className={`rounded-xl px-3 py-2 ${tone}`}>
+            <span className="block text-sm font-bold">{name}</span>
+            <span className="block text-xs">{pts}</span>
+          </li>
+        ))}
+      </ul>
+      <h3 className="mt-5 text-lg font-semibold">House rules</h3>
+      <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm text-slate-700">
+        <li>Only you see your chit. Raja opens first and calls Police.</li>
+        <li>Police has 30 seconds to point at Kallan.</li>
+        <li>Caught: everyone keeps their chit's points.</li>
+        <li>Wrong: Police and Kallan swap points.</li>
+        <li>First to 5000 wins. Judge and Vakkeel just hold their points.</li>
+      </ul>
+    </section>
   );
 }
 
@@ -337,6 +385,7 @@ function Waiting({ table, act }) {
           {host ? (
             <button type="button" className={btnGo} disabled={table.players.length < 2} onClick={() => act("ludo:start")}>
               Start with {table.players.length} {table.players.length === 1 ? "player" : "players"}
+              {table.kind === "kallan" && table.players.length < 4 && ` + ${4 - table.players.length} computer`}
             </button>
           ) : (
             <p className="text-sm text-slate-600">Waiting for the table to be started.</p>
@@ -517,8 +566,14 @@ function Game({ table, act, turnSeconds, reactions, onLeave }) {
 
 const PERIODS = [["week", "This week"], ["month", "This month"], ["all", "All time"]];
 
-function Leaderboard() {
+const EXTRA_COLUMN = {
+  ludo: ["Tokens home", (r) => r.tokens_home],
+  kallan: ["Caught / tries", (r) => `${r.catches} / ${r.tries}`],
+};
+
+function Leaderboard({ game }) {
   const [period, setPeriod] = useState("week");
+  const extra = EXTRA_COLUMN[game];
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
 
@@ -526,12 +581,12 @@ function Leaderboard() {
     let alive = true;
     setData(null);
     setError("");
-    fetch(`${API}/api/games/ludo/leaderboard?period=${period}`, { headers: authHeaders() })
+    fetch(`${API}/api/games/ludo/leaderboard?period=${period}&game=${game}`, { headers: authHeaders() })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error("Failed to load the leaderboard"))))
       .then((d) => alive && setData(d))
       .catch((e) => alive && setError(e.message));
     return () => { alive = false; };
-  }, [period]);
+  }, [period, game]);
 
   return (
     <div className="flex flex-col gap-5">
@@ -572,6 +627,8 @@ function Leaderboard() {
                       <th scope="col" className="px-2 py-2.5 font-semibold">Centre</th>
                       <th scope="col" className="px-2 py-2.5 text-right font-semibold">Played</th>
                       <th scope="col" className="px-2 py-2.5 text-right font-semibold">Won</th>
+                      {extra && <th scope="col" className="px-2 py-2.5 text-right font-semibold">{extra[0]}</th>}
+                      {game === "kallan" && <th scope="col" className="px-2 py-2.5 text-right font-semibold">Got away</th>}
                       <th scope="col" className="py-2.5 pl-2 text-right font-semibold">Points</th>
                     </tr>
                   </thead>
@@ -583,6 +640,8 @@ function Leaderboard() {
                         <td className="px-2 py-3 text-slate-600">{r.centre}</td>
                         <td className="px-2 py-3 text-right">{r.played}</td>
                         <td className="px-2 py-3 text-right">{r.won}</td>
+                        {extra && <td className="px-2 py-3 text-right">{extra[1](r)}</td>}
+                        {game === "kallan" && <td className="px-2 py-3 text-right">{r.escapes}</td>}
                         <td className="py-3 pl-2 text-right font-semibold">{r.points}</td>
                       </tr>
                     ))}

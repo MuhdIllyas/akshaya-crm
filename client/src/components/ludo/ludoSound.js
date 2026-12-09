@@ -73,6 +73,12 @@ const SOUNDS = {
   turn: (ac) => { tone(ac, { from: 880, length: 0.14, volume: 0.1 }); tone(ac, { from: 1175, at: 0.12, length: 0.2, volume: 0.1 }); },
   win: (ac) => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(ac, { from: f, at: i * 0.11, length: 0.3, volume: 0.13 })),
   over: (ac) => { tone(ac, { from: 523, length: 0.2 }); tone(ac, { from: 392, at: 0.18, length: 0.35 }); },
+  // Kallan & Police: chits slide out, a chit turns over, Raja calls, Police right or wrong.
+  deal: (ac) => [0, 0.08, 0.16, 0.24, 0.32].forEach((at) => knock(ac, { at, volume: 0.06, pitch: 3600 })),
+  flip: (ac) => knock(ac, { volume: 0.1, pitch: 3000 }),
+  call: (ac) => { tone(ac, { from: 523, length: 0.12, type: "square", volume: 0.06 }); tone(ac, { from: 784, at: 0.12, length: 0.25, type: "square", volume: 0.06 }); },
+  caught: (ac) => [784, 988, 1175].forEach((f, i) => tone(ac, { from: f, at: i * 0.08, length: 0.2 })),
+  escape: (ac) => tone(ac, { from: 700, to: 220, length: 0.45, volume: 0.1, type: "triangle" }),
 };
 
 export const play = (name) => {

@@ -18,6 +18,10 @@
 // when they come back. If every person at a table is away for 5 minutes the
 // game is dropped without a result.
 //
+// The same tables also run the second game, Kallan & Police (a table's `kind`
+// is "ludo" or "kallan"; rules in utils/kallanEngine.js). There a player's chit
+// is secret, so each person at the table gets their own copy of the state.
+//
 // Wired in server.js:  registerLudo(socketServer)  and  attachLudo(socket)  for each staff socket.
 
 import { randomInt } from "crypto";
@@ -26,6 +30,7 @@ import { runWithTenant } from "./tenancy/context.js";
 import { roomFor } from "./tenancy/io.js";
 import { getSetting } from "./utils/orgSettings.js";
 import * as Ludo from "./utils/ludoEngine.js";
+import * as Kallan from "./utils/kallanEngine.js";
 
 const ALLOWED_ROLES = ["staff", "supervisor", "admin", "superadmin"];
 const TURN_MS = 20000;
@@ -36,6 +41,12 @@ const FINISHED_KEEP_MS = 2 * 60 * 1000;
 const MISSES_BEFORE_AWAY = 3;
 const REACTIONS = ["nice", "ohno", "hurry", "gg"];
 const LOBBY = "ludo:lobby";
+const KINDS = ["ludo", "kallan"];
+// Kallan & Police: a few seconds to look at your chit, 30 for Police to point, 5 to see every chit.
+const DEAL_MS = 3500;
+const GUESS_MS = 30000;
+const COMPUTER_GUESS_MS = 2600;
+const REVEAL_MS = 5000;
 
 let server = null;
 let nextTableId = 1;
@@ -83,8 +94,10 @@ const emit = (org, room, event, data) => server?.to(roomFor(org, room)).emit(eve
 const people = (t) => (t.game ? t.game.players : t.players);
 const humans = (t) => people(t).filter((p) => !p.bot);
 
-const view = (t) => ({
+/** What one person may see of a table. In Kallan & Police only open chits and the viewer's own are shown. */
+const view = (t, viewer = null) => ({
   id: t.id,
+  kind: t.kind,
   name: t.name,
   hostId: t.hostId,
   size: t.size,
@@ -94,8 +107,13 @@ const view = (t) => ({
     id: p.id, name: p.name, centre: p.centre, bot: !!p.bot,
     seat: p.seat ?? null, tokens: p.tokens ?? null, place: p.place ?? null,
     left: !!p.left, away: !!p.away, points: p.points ?? null,
+    ...(t.kind === "kallan" ? kallanPlayer(t, p, viewer) : {}),
   })),
-  turn: t.game && !t.game.over ? t.game.turn : null,
+  ...(t.kind === "kallan" && t.game ? {
+    round: t.game.round, phase: t.game.phase, guess: t.game.guess, gains: t.game.phase === "reveal" ? t.game.gains : null,
+    target: Kallan.TARGET, lastGuess: t.lastGuess || null,
+  } : {}),
+  turn: t.game && !t.game.over ? (t.game.turn ?? null) : null,
   dice: t.game?.dice ?? null,
   legal: t.game?.legal ?? [],
   deadline: t.deadline || null,
@@ -106,8 +124,20 @@ const view = (t) => ({
   startedAt: t.startedAt || null,
 });
 
+function kallanPlayer(t, p, viewer) {
+  const g = t.game;
+  if (!g) return {};
+  const i = g.players.indexOf(p);
+  const chit = g.chits[i] || null;
+  const open = g.over || g.phase === "reveal" || (g.phase === "guess" && (chit === "raja" || chit === "police"));
+  return {
+    total: p.total, catches: p.catches, tries: p.tries, escapes: p.escapes,
+    chit: open || (viewer != null && String(p.id) === String(viewer)) ? chit : null,
+  };
+}
+
 const summary = (t) => ({
-  id: t.id, name: t.name, size: t.size, status: t.status, practice: t.practice,
+  id: t.id, kind: t.kind, name: t.name, size: t.size, status: t.status, practice: t.practice,
   players: people(t).filter((p) => !p.left).map((p) => ({ id: p.id, name: p.name, bot: !!p.bot })),
   startedAt: t.startedAt || null,
 });
@@ -118,7 +148,15 @@ const lobbyList = (org) =>
     .map(summary);
 
 const pushLobby = (org) => emit(org, LOBBY, "ludo:tables", lobbyList(org));
-const pushTable = (t) => emit(t.org, tableRoom(t.id), "ludo:state", view(t));
+function pushTable(t) {
+  if (!server) return;
+  const room = roomFor(t.org, tableRoom(t.id));
+  if (t.kind !== "kallan") return server.to(room).emit("ludo:state", view(t));
+  // Chits are secret: every socket at the table gets its own copy.
+  for (const s of server.sockets.sockets.values()) {
+    if (s.rooms.has(room)) s.emit("ludo:state", view(t, s.user?.id));
+  }
+}
 
 function dropTable(t, reason) {
   clearTimeout(t.timer);
@@ -134,11 +172,21 @@ function dropTable(t, reason) {
 /* ---------------- playing ---------------- */
 
 function startGame(t) {
-  t.game = Ludo.newGame(t.players.map((p) => ({ ...p, away: false, misses: 0 })));
   t.status = "playing";
   t.startedAt = new Date().toISOString();
-  t.rolls = 0;
-  t.moves = 0;
+  if (t.kind === "kallan") {
+    // Chits need at least four hands: computer players fill the empty seats.
+    for (let i = 1; t.players.length < Kallan.MIN_PLAYERS; i++) {
+      if (!t.players.some((p) => p.id === `bot${i}`)) t.players.push({ id: `bot${i}`, name: `Computer ${i}`, centre: "", bot: true });
+    }
+    t.game = Kallan.newGame(t.players.map((p) => ({ ...p, away: false, misses: 0 })));
+    t.guesses = 0;
+    Kallan.deal(t.game, shuffle);
+  } else {
+    t.game = Ludo.newGame(t.players.map((p) => ({ ...p, away: false, misses: 0 })));
+    t.rolls = 0;
+    t.moves = 0;
+  }
   schedule(t);
   pushTable(t);
   pushLobby(t.org);
@@ -166,22 +214,71 @@ function doMove(t, token) {
   pushTable(t);
 }
 
+const shuffle = (list) => {
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = randomInt(0, i + 1);
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+  return list;
+};
+
+/** Nobody is at the table: stop the clock, and give up after a while. Returns true when paused. */
+function pauseIfEmpty(t) {
+  if (humans(t).filter((p) => !p.left && p.place === null).every((p) => p.away)) {
+    t.paused = true;
+    if (!t.abandonTimer) t.abandonTimer = setTimeout(() => dropTable(t, "abandoned"), ABANDON_MS);
+    return true;
+  }
+  t.paused = false;
+  clearTimeout(t.abandonTimer);
+  t.abandonTimer = null;
+  return false;
+}
+
+/* Kallan & Police: deal → (Raja calls Police) → Police points → every chit opens → next deal. */
+function doGuess(t, target) {
+  const g = t.game;
+  const r = Kallan.guess(g, target);
+  if (!r.ok) return;
+  t.lastGuess = { n: ++t.guesses, round: g.round, police: r.police, target: r.target, kallan: r.kallan, caught: r.caught };
+  if (g.over) finish(t);
+  else schedule(t);
+  pushTable(t);
+}
+
+function scheduleKallan(t) {
+  const g = t.game;
+  if (g.phase === "deal") {
+    t.timer = setTimeout(() => { Kallan.openGuess(g); schedule(t); pushTable(t); }, DEAL_MS);
+    return;
+  }
+  if (g.phase === "reveal") {
+    t.timer = setTimeout(() => { Kallan.deal(g, shuffle); schedule(t); pushTable(t); }, REVEAL_MS);
+    return;
+  }
+  const police = g.players[Kallan.policeIndex(g)];
+  const guessFor = () => doGuess(t, Kallan.randomGuess(g, (n) => randomInt(0, n)));
+  if (police.bot || police.left || police.away) {
+    t.timer = setTimeout(guessFor, COMPUTER_GUESS_MS);
+    return;
+  }
+  t.deadline = Date.now() + GUESS_MS;
+  t.timer = setTimeout(() => {
+    // Time ran out: a guess is made for them, and they count as away until they come back.
+    police.misses = (police.misses || 0) + 1;
+    police.away = true;
+    guessFor();
+  }, GUESS_MS);
+}
+
 /** Set up whatever has to happen next without anyone clicking: the turn clock, the computer, an away player. */
 function schedule(t, settle = 0) {
   clearTimeout(t.timer);
   t.deadline = null;
   const g = t.game;
   if (!g || g.over) return;
-
-  // Nobody is at the table: stop the clock, and give up after a while.
-  if (humans(t).filter((p) => !p.left && p.place === null).every((p) => p.away)) {
-    t.paused = true;
-    if (!t.abandonTimer) t.abandonTimer = setTimeout(() => dropTable(t, "abandoned"), ABANDON_MS);
-    return;
-  }
-  t.paused = false;
-  clearTimeout(t.abandonTimer);
-  t.abandonTimer = null;
+  if (pauseIfEmpty(t)) return;
+  if (t.kind === "kallan") return scheduleKallan(t);
 
   const cur = g.players[g.turn];
   const act = () => (g.dice === null ? doRoll(t) : doMove(t, Ludo.pickMove(g)));
@@ -221,8 +318,9 @@ function finish(t) {
   t.deadline = null;
   t.status = "finished";
   const g = t.game;
+  const rules = t.kind === "kallan" ? Kallan : Ludo;
   g.players.forEach((p) => {
-    p.points = t.practice ? 0 : Ludo.pointsFor(p.place, p.left);
+    p.points = t.practice ? 0 : rules.pointsFor(p.place, p.left);
   });
   pushLobby(t.org);
   t.timer = setTimeout(() => dropTable(t), FINISHED_KEEP_MS);
@@ -234,10 +332,19 @@ function finish(t) {
     try {
       await client.query("BEGIN");
       const saved = await client.query(
-        `INSERT INTO ludo_games (centre_id, players, started_at) VALUES ($1, $2, $3) RETURNING id`,
-        [t.centreId || null, g.players.length, t.startedAt]
+        `INSERT INTO ludo_games (centre_id, players, started_at, game) VALUES ($1, $2, $3, $4) RETURNING id`,
+        [t.centreId || null, g.players.length, t.startedAt, t.kind]
       );
       for (const p of g.players) {
+        if (p.bot) continue;
+        if (t.kind === "kallan") {
+          await client.query(
+            `INSERT INTO ludo_results (game_id, staff_id, centre_id, place, points, left_early, game, score, catches, tries, escapes, royal_run)
+             VALUES ($1, $2, $3, $4, $5, $6, 'kallan', $7, $8, $9, $10, $11)`,
+            [saved.rows[0].id, p.id, p.centreId || null, p.place, p.points, !!p.left, p.total, p.catches, p.tries, p.escapes, p.bestRajaRun >= 3]
+          );
+          continue;
+        }
         await client.query(
           `INSERT INTO ludo_results (game_id, staff_id, centre_id, place, points, tokens_home, left_early, clean_sweep)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
@@ -247,7 +354,7 @@ function finish(t) {
       await client.query("COMMIT");
     } catch (err) {
       await client.query("ROLLBACK").catch(() => {});
-      console.error("ludo.js: saving the result failed:", err.code === "42P01" ? "run migrations/2026-12-17-ludo.sql" : err.message);
+      console.error("ludo.js: saving the result failed:", ["42P01", "42703"].includes(err.code) ? "run migrations/2026-12-17-ludo.sql and 2026-12-18-kallan.sql" : err.message);
     } finally {
       client.release();
     }
@@ -274,6 +381,17 @@ function leaveTable(org, staffId) {
   if (t.status === "playing") {
     const idx = t.game.players.findIndex((p) => String(p.id) === String(staffId));
     if (idx < 0) return;
+    if (t.kind === "kallan") {
+      Kallan.leave(t.game, idx);
+      const staying = humans(t).filter((p) => !p.left).length;
+      if (!staying) return dropTable(t);
+      // A game between colleagues ends when only one of them is left at the table.
+      if (staying < 2 && humans(t).length >= 2) { Kallan.stop(t.game); finish(t); }
+      else schedule(t);
+      pushTable(t);
+      pushLobby(org);
+      return;
+    }
     Ludo.leave(t.game, idx);
     if (t.game.over) finish(t);
     else if (!humans(t).some((p) => !p.left)) return dropTable(t);
@@ -309,7 +427,7 @@ export function attachLudo(socket) {
   };
   const myTurnTable = () => {
     const t = myTable();
-    if (!t || t.status !== "playing") fail("You are not in a game");
+    if (!t || t.status !== "playing" || t.kind !== "ludo") fail("You are not in a game");
     const cur = t.game.players[t.game.turn];
     if (String(cur.id) !== me) fail("It is not your turn");
     cur.misses = 0;
@@ -353,19 +471,21 @@ export function attachLudo(socket) {
       const p = people(t).find((x) => String(x.id) === me);
       if (p?.away) { p.away = false; p.misses = 0; if (t.status === "playing") schedule(t); pushTable(t); }
     }
-    return { tables: lobbyList(org), table: t ? view(t) : null, turnSeconds: TURN_MS / 1000 };
+    return { tables: lobbyList(org), table: t ? view(t, me) : null, turnSeconds: TURN_MS / 1000, guessSeconds: GUESS_MS / 1000 };
   });
 
   on("ludo:close", async () => {
     socket.leave(roomFor(org, LOBBY));
   });
 
-  on("ludo:create", async ({ size, practice }) => {
+  on("ludo:create", async ({ size, practice, kind }) => {
     if (myTable()) fail("Leave your current table first");
-    const seats = [2, 3, 4].includes(Number(size)) ? Number(size) : 2;
+    const game = KINDS.includes(kind) ? kind : "ludo";
+    const sizes = game === "kallan" ? [4, 5, 6] : [2, 3, 4];
+    const seats = sizes.includes(Number(size)) ? Number(size) : sizes[0];
     const who = await whoAmI();
     const t = {
-      id: nextTableId++, org, hostId: who.id, centreId: who.centreId, size: seats, practice: !!practice,
+      id: nextTableId++, kind: game, org, hostId: who.id, centreId: who.centreId, size: seats, practice: !!practice,
       name: practice ? "Practice" : `${String(who.name).split(" ")[0]}'s table`,
       status: "waiting", players: [who], game: null,
     };
@@ -378,7 +498,7 @@ export function attachLudo(socket) {
     } else {
       pushLobby(org);
     }
-    return { table: view(t) };
+    return { table: view(t, me) };
   });
 
   on("ludo:join", async ({ tableId }) => {
@@ -391,7 +511,7 @@ export function attachLudo(socket) {
     socket.join(roomFor(org, tableRoom(t.id)));
     if (t.players.length === t.size) startGame(t);
     else { pushTable(t); pushLobby(org); }
-    return { table: view(t) };
+    return { table: view(t, me) };
   });
 
   on("ludo:start", async () => {
@@ -400,14 +520,14 @@ export function attachLudo(socket) {
     if (String(t.hostId) !== me) fail("Only the person who opened the table can start it");
     if (t.players.length < 2) fail("Wait for one more player");
     startGame(t);
-    return { table: view(t) };
+    return { table: view(t, me) };
   });
 
   on("ludo:watch", async ({ tableId }) => {
     const t = tables.get(key(org, Number(tableId)));
     if (!t) fail("That table has closed");
     socket.join(roomFor(org, tableRoom(t.id)));
-    return { table: view(t) };
+    return { table: view(t, me) };
   });
 
   on("ludo:unwatch", async ({ tableId }) => {
@@ -433,6 +553,18 @@ export function attachLudo(socket) {
     const t = myTurnTable();
     if (t.game.dice !== null) fail("Move a token first");
     doRoll(t);
+  });
+
+  on("ludo:guess", async ({ target }) => {
+    const t = myTable();
+    if (!t || t.status !== "playing" || t.kind !== "kallan") fail("You are not in a game");
+    const g = t.game;
+    const police = g.players[Kallan.policeIndex(g)];
+    if (String(police.id) !== me || g.phase !== "guess") fail("Only Police can point, after Raja calls");
+    if (!Kallan.suspects(g).includes(Number(target))) fail("Point at someone who is not Raja");
+    police.misses = 0;
+    police.away = false;
+    doGuess(t, Number(target));
   });
 
   on("ludo:move", async ({ token }) => {

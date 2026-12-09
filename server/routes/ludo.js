@@ -2,7 +2,7 @@
    Mounted at /api/games/ludo. Tables: migrations/2026-12-17-ludo.sql
 
      GET /access        may I open the game room right now?            (any staff login)
-     GET /leaderboard   ?period=week|month|all  + my record and badges (any staff login, when allowed)
+     GET /leaderboard   ?period=week|month|all &game=ludo|kallan|both  + my record and badges (any staff login, when allowed)
      GET /settings      the centre's switch: off / set hours / always  (admin; superadmin with ?centre_id)
      PUT /settings      { mode, from, to }
      GET /summary       last 30 days at the centre: games, by hour, by person (admin; superadmin with ?centre_id) */
@@ -16,7 +16,7 @@ import { ludoAccess, cleanAccess, ACCESS_MODES } from "../ludo.js";
 const router = express.Router();
 const ANY_STAFF = ["staff", "supervisor", "admin", "superadmin"];
 const IST = `AT TIME ZONE 'Asia/Kolkata'`;
-const noTable = (err) => err.code === "42P01";
+const noTable = (err) => err.code === "42P01" || err.code === "42703"; // a table or column from a migration not run yet
 
 router.get("/access", authMiddleware(ANY_STAFF), async (req, res) => {
   try {
@@ -35,15 +35,34 @@ const PERIOD_START = {
   all: `'-infinity'::timestamp`,
 };
 
-const BADGES = [
-  { key: "crown", name: "Ludo crown", kind: "crown", rule: "Top of last week. Passed on every Monday." },
-  { key: "first_win", name: "First win", kind: "milestone", rule: "Win a game." },
+const GAMES = ["ludo", "kallan", "both"];
+const BADGES = {
+  ludo: [
+    { key: "crown", name: "Ludo crown", kind: "crown", rule: "Top of last week. Passed on every Monday." },
+    { key: "first_win", name: "First win", kind: "milestone", rule: "Win a game." },
+    { key: "games_25", name: "25 games", kind: "milestone", rule: "Play 25 games." },
+    { key: "clean_sweep", name: "Clean sweep", kind: "milestone", rule: "Get all four tokens home before anyone else gets one." },
+  ],
+  kallan: [
+    { key: "crown", name: "Kallan & Police crown", kind: "crown", rule: "Top of last week. Passed on every Monday." },
+    { key: "first_win", name: "First win", kind: "milestone", rule: "Win a game." },
+    { key: "sharp_eye", name: "Sharp eye", kind: "milestone", rule: "Catch Kallan 10 times as Police." },
+    { key: "master_thief", name: "Master thief", kind: "milestone", rule: "Get away 10 times as Kallan." },
+    { key: "royal_run", name: "Royal run", kind: "milestone", rule: "Be Raja three rounds in a row." },
+  ],
+};
+BADGES.both = [
+  { key: "crown", name: "Game room crown", kind: "crown", rule: "Top of last week across both games. Passed on every Monday." },
+  { key: "first_win", name: "First win", kind: "milestone", rule: "Win a game of either kind." },
   { key: "games_25", name: "25 games", kind: "milestone", rule: "Play 25 games." },
-  { key: "clean_sweep", name: "Clean sweep", kind: "milestone", rule: "Get all four tokens home before anyone else gets one." },
 ];
 
 router.get("/leaderboard", authMiddleware(ANY_STAFF), async (req, res) => {
   const period = PERIOD_START[req.query.period] ? req.query.period : "week";
+  const game = GAMES.includes(req.query.game) ? req.query.game : "ludo";
+  // Only this game's rows ("both" adds the two together). Literal values, never from the request.
+  const only = game === "both" ? "TRUE" : `r.game = '${game}'`;
+  const badges = BADGES[game];
   try {
     if (!(await ludoAccess(req.user)).allowed) return res.status(403).json({ error: "closed" });
 
@@ -51,11 +70,15 @@ router.get("/leaderboard", authMiddleware(ANY_STAFF), async (req, res) => {
       `SELECT r.staff_id, s.name, COALESCE(c.name, '') AS centre,
               COUNT(*)::int AS played,
               COUNT(*) FILTER (WHERE r.place = 1 AND NOT r.left_early)::int AS won,
-              COALESCE(SUM(r.points), 0)::int AS points
+              COALESCE(SUM(r.points), 0)::int AS points,
+              COALESCE(SUM(r.tokens_home), 0)::int AS tokens_home,
+              COALESCE(SUM(r.catches), 0)::int AS catches,
+              COALESCE(SUM(r.tries), 0)::int AS tries,
+              COALESCE(SUM(r.escapes), 0)::int AS escapes
          FROM ludo_results r
          JOIN staff s ON s.id = r.staff_id
          LEFT JOIN centres c ON c.id = s.centre_id
-        WHERE r.finished_at ${IST} >= ${PERIOD_START[period]}
+        WHERE r.finished_at ${IST} >= ${PERIOD_START[period]} AND ${only}
         GROUP BY r.staff_id, s.name, c.name
         ORDER BY points DESC, won DESC, played ASC, s.name
         LIMIT 50`
@@ -63,10 +86,13 @@ router.get("/leaderboard", authMiddleware(ANY_STAFF), async (req, res) => {
 
     const mine = await pool.query(
       `SELECT COUNT(*)::int AS played,
-              COUNT(*) FILTER (WHERE place = 1 AND NOT left_early)::int AS won,
-              COALESCE(SUM(points), 0)::int AS points,
-              COALESCE(BOOL_OR(clean_sweep), FALSE) AS clean_sweep
-         FROM ludo_results WHERE staff_id = $1`,
+              COUNT(*) FILTER (WHERE r.place = 1 AND NOT r.left_early)::int AS won,
+              COALESCE(SUM(r.points), 0)::int AS points,
+              COALESCE(BOOL_OR(r.clean_sweep), FALSE) AS clean_sweep,
+              COALESCE(BOOL_OR(r.royal_run), FALSE) AS royal_run,
+              COALESCE(SUM(r.catches), 0)::int AS catches,
+              COALESCE(SUM(r.escapes), 0)::int AS escapes
+         FROM ludo_results r WHERE r.staff_id = $1 AND ${only}`,
       [req.user.id]
     );
 
@@ -76,6 +102,7 @@ router.get("/leaderboard", authMiddleware(ANY_STAFF), async (req, res) => {
          FROM ludo_results r JOIN staff s ON s.id = r.staff_id
         WHERE r.finished_at ${IST} >= date_trunc('week', now() ${IST}) - INTERVAL '7 days'
           AND r.finished_at ${IST} <  date_trunc('week', now() ${IST})
+          AND ${only}
         GROUP BY r.staff_id, s.name
        HAVING SUM(r.points) > 0
         ORDER BY points DESC, COUNT(*) FILTER (WHERE r.place = 1) DESC, s.name
@@ -89,21 +116,28 @@ router.get("/leaderboard", authMiddleware(ANY_STAFF), async (req, res) => {
       first_win: me.won > 0,
       games_25: me.played >= 25,
       clean_sweep: me.clean_sweep,
+      sharp_eye: me.catches >= 10,
+      master_thief: me.escapes >= 10,
+      royal_run: me.royal_run,
+    };
+    const progress = (key) => {
+      if (earned[key]) return null;
+      if (key === "games_25") return `${me.played} of 25`;
+      if (key === "sharp_eye") return `${me.catches} of 10`;
+      if (key === "master_thief") return `${me.escapes} of 10`;
+      return null;
     };
     res.json({
       period,
+      game,
       rows: board.rows.map((r, i) => ({ ...r, rank: i + 1, me: Number(r.staff_id) === Number(req.user.id) })),
       me: { played: me.played, won: me.won, points: me.points },
       crown: holder ? { staff_id: holder.staff_id, name: holder.name } : null,
-      badges: BADGES.map((b) => ({
-        ...b,
-        earned: earned[b.key],
-        progress: b.key === "games_25" && !earned.games_25 ? `${me.played} of 25` : null,
-      })),
+      badges: badges.map((b) => ({ ...b, earned: earned[b.key], progress: progress(b.key) })),
     });
   } catch (err) {
     if (noTable(err)) {
-      return res.json({ period, rows: [], me: { played: 0, won: 0, points: 0 }, crown: null, badges: BADGES.map((b) => ({ ...b, earned: false, progress: null })) });
+      return res.json({ period, game, rows: [], me: { played: 0, won: 0, points: 0 }, crown: null, badges: badges.map((b) => ({ ...b, earned: false, progress: null })) });
     }
     console.error("ludo leaderboard error:", err.message);
     res.status(500).json({ error: "Failed to load the leaderboard" });
