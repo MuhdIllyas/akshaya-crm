@@ -42,9 +42,9 @@ const MISSES_BEFORE_AWAY = 3;
 const REACTIONS = ["nice", "ohno", "hurry", "gg"];
 const LOBBY = "ludo:lobby";
 const KINDS = ["ludo", "kallan"];
-// Kallan & Police: a few seconds to look at your chit, 30 for Police to point, 5 to see every chit.
+// Kallan & Police: a few seconds to look at your chit, 2 minutes for Police to point, 5 s to see every chit.
 const DEAL_MS = 3500;
-const GUESS_MS = 30000;
+const GUESS_MS = 2 * 60 * 1000;
 const COMPUTER_GUESS_MS = 2600;
 const REVEAL_MS = 5000;
 

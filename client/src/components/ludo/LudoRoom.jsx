@@ -31,7 +31,7 @@ export default function LudoRoom({ onClose, joinTableId = null }) {
   const [tables, setTables] = useState([]);
   const [table, setTable] = useState(null);
   const [turnSeconds, setTurnSeconds] = useState(20);
-  const [guessSeconds, setGuessSeconds] = useState(30);
+  const [guessSeconds, setGuessSeconds] = useState(120);
   const [game, setGameState] = useState(() => (localStorage.getItem(GAME_KEY) === "kallan" ? "kallan" : "ludo"));
   const setGame = (g) => { localStorage.setItem(GAME_KEY, g); setGameState(g); };
   const [tab, setTab] = useState("play");
@@ -64,7 +64,7 @@ export default function LudoRoom({ onClose, joinTableId = null }) {
       if (r.error) { setNotice(r.error); setReady(true); return; }
       setTables(r.tables || []);
       setTurnSeconds(r.turnSeconds || 20);
-      setGuessSeconds(r.guessSeconds || 30);
+      setGuessSeconds(r.guessSeconds || 120);
       setTable(r.table || null);
       setReady(true);
       if (joinTableId && !r.table) act("ludo:join", { tableId: joinTableId });
@@ -337,7 +337,7 @@ function KallanRules() {
       <h3 className="mt-5 text-lg font-semibold">House rules</h3>
       <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm text-slate-700">
         <li>Only you see your chit. Raja opens first and calls Police.</li>
-        <li>Police has 30 seconds to point at Kallan.</li>
+        <li>Police has 2 minutes to point at Kallan.</li>
         <li>Caught: everyone keeps their chit's points.</li>
         <li>Wrong: Police and Kallan swap points.</li>
         <li>First to 5000 wins. Judge and Vakkeel just hold their points.</li>

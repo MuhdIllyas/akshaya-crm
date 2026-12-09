@@ -79,6 +79,8 @@ function Chit({ chit, points, delay = 0, label }) {
 }
 
 const fmt = (n) => Number(n || 0).toLocaleString("en-IN");
+// 95 → "1:35"
+const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 export default function KallanGame({ table, act, guessSeconds, reactions, onLeave }) {
   const [left, setLeft] = useState(null);
@@ -186,11 +188,11 @@ export default function KallanGame({ table, act, guessSeconds, reactions, onLeav
 
         {canPoint && left != null && (
           <p className="flex items-center gap-2 text-sm font-semibold text-amber-900">
-            <FiClock className="h-4 w-4" aria-hidden="true" /> {left} s left of {guessSeconds}. If time runs out, a guess is made for you.
+            <FiClock className="h-4 w-4" aria-hidden="true" /> {clock(left)} left of {clock(guessSeconds)}. If time runs out, a guess is made for you.
           </p>
         )}
         {!canPoint && phase === "guess" && left != null && (
-          <p className="flex items-center gap-2 text-sm text-slate-600"><FiClock className="h-4 w-4" aria-hidden="true" /> Police has {left} s</p>
+          <p className="flex items-center gap-2 text-sm text-slate-600"><FiClock className="h-4 w-4" aria-hidden="true" /> Police has {clock(left)} left</p>
         )}
 
         {mine && playing && (
