@@ -3,6 +3,8 @@ import jwt from "jsonwebtoken";
 import pool from "../../db.js";
 import { getReportData , getQuickMetrics, getStaffComparison } from "./analyticsService.js";
 import { buildPDF, buildExcel, buildCSV } from '../../utils/exportBuilder.js';
+import { buildStaffCompareWorkbook } from '../../utils/excelReports.js';
+import { BADGE_BY_KEY } from '../../utils/staffBadges.js';
 
 const router = express.Router();
 
@@ -110,6 +112,14 @@ router.get('/staff-compare/options', async (req, res) => {
   }
 });
 
+const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const sendFile = (res, buf, type, filename) => {
+  res.setHeader('Content-Type', type);
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
+  res.send(Buffer.from(buf));
+};
+
 router.post('/staff-compare', async (req, res) => {
   const role = String(req.user.role || '').toLowerCase();
   if (!['admin', 'superadmin'].includes(role)) return res.status(403).json({ error: 'Admins only' });
@@ -123,6 +133,12 @@ router.post('/staff-compare', async (req, res) => {
     }
     const result = await getStaffComparison({ staffIds: ids, period, fromDate, toDate });
     if (result.staff.some((x) => !x)) return res.status(404).json({ error: 'Staff member not found' });
+    if (req.body?.format === 'xlsx') {
+      const names = Object.fromEntries([...BADGE_BY_KEY.entries()].map(([k, b]) => [k, b.name]));
+      const buf = await buildStaffCompareWorkbook(result, names).xlsx.writeBuffer();
+      const [a, b] = result.staff.map((x) => x.name.replace(/[^A-Za-z0-9]+/g, '_'));
+      return sendFile(res, buf, XLSX_TYPE, `Staff_Comparison_${a}_vs_${b}_${result.metadata.fromDate}_to_${result.metadata.toDate}.xlsx`);
+    }
     res.json(result);
   } catch (err) {
     console.error('[reports] staff-compare failed:', err);
@@ -170,6 +186,12 @@ router.post("/generate", async (req, res) => {
       fromDate,
       toDate
     });
+    if (format !== 'preview') {
+      if (targetCentreId) {
+        const { rows: c } = await pool.query('SELECT name FROM centres WHERE id = $1', [targetCentreId]);
+        reportData.metadata.centreName = c[0]?.name || null;
+      } else reportData.metadata.centreName = 'All centres';
+    }
 
     // 3. Handle 'Preview' format (Returns raw JSON to frontend)
     if (format === 'preview') {
@@ -202,12 +224,10 @@ router.post("/generate", async (req, res) => {
         return res.status(400).json({ error: "Unsupported export format" });
     }
 
-    // 5. Send File to Frontend
-    const filename = `Akshaya_Report_${new Date().toISOString().split('T')[0]}.${fileExtension}`;
-    
-    res.setHeader('Content-Type', contentType);
-    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-    res.send(fileBuffer);
+    // 5. Send File to Frontend: named after the report when there is one
+    const { fromDate: f, toDate: t } = reportData.metadata;
+    const label = String(req.body.reportName || (reportIds.length === 1 ? `Report_${reportIds[0]}` : 'Akshaya_Reports')).replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '');
+    sendFile(res, fileBuffer, contentType, `${label}_${f}_to_${t}.${fileExtension}`);
 
   } catch (error) {
     console.error("Report Generation Error:", error);

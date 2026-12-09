@@ -276,8 +276,6 @@ const topName = (rows, key) => {
 };
 // Rows keyed by column label, for Excel and the table PDF
 const tableRowsFor = (spec, rows) => rows.map(r => Object.fromEntries(spec.columns.map(([label, key]) => [label, r[key]])));
-// "net_profit" -> "Net Profit", for Excel column headings
-const humanKey = (k) => String(k).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 
 const SimpleTable = ({ columns, rows }) => (
     <div className="overflow-x-auto">
@@ -305,7 +303,7 @@ const SimpleTable = ({ columns, rows }) => (
 );
 
 // ─── Report Preview Panel (Wired to V3 Backend) ───
-const ReportPreviewPanel = ({ report, previewData, onClose, onLogExport }) => {
+const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExport }) => {
     const [activeTab, setActiveTab] = useState('preview');
     const COLORS = CHART_COLORS;
 
@@ -354,120 +352,12 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onLogExport }) => {
     };
 
     // 👇 Excel Data Export Function
-    const generateExcelData = () => {
-        if (!previewData || !previewData.data) {
-            toast.error("No data available to export."); // ✅ Toast
-            return;
-        }
-
-        try {
-            // 1. Determine which data array to export based on the report ID
-            let exportData = [];
-            let sheetName = "Data";
-
-            // Map the report ID to the exact data array we formatted earlier
-            switch (report.id) {
-                case 1: case 2: // Financials & P&L
-                    // Grab the timeline array instead of the single aggregate row
-                    const trendData = previewData?.data?.financials?.periodTrend || [];
-                    exportData = trendData.map(row => ({
-                        Date: row.label,
-                        Billed: row.revenueCollected,
-                        Gross_Profit: row.grossProfit,
-                        Operating_Expenses: row.operatingExpenses,
-                        Net_Profit: row.netProfit
-                    }));
-                    sheetName = report.id === 1 ? "Financial_Summary" : "Profit_And_Loss"; 
-                    break;
-                case 3: // 👈 REVENUE REPORT
-                    exportData = previewData?.data?.serviceRevenue || []; 
-                    sheetName = "Revenue_Report"; 
-                    break;
-                case 4: // Expenses
-                    exportData = expenseData; sheetName = "Expenses"; break;
-                case 5: // Wallets
-                    exportData = walletSummaryData; sheetName = "Wallet_Summary"; break;
-                case 6: // Cash Flow
-                    exportData = cashFlowData; sheetName = "Cash_Flow"; break;
-                case 7: // Ledger
-                    exportData = ledgerData; sheetName = "Ledger_Transactions"; break;
-                case 8: // Pending Collections
-                    exportData = pendingCollectionsData; sheetName = "Pending_Payments"; break;
-                case 9: // Attendance
-                    exportData = attendanceData; sheetName = "Attendance_Log"; break;
-                case 10: // Performance
-                    exportData = performanceData; sheetName = "Staff_Performance"; break;
-                case 11: // Salary
-                    exportData = salaryData; sheetName = "Salaries"; break;
-                case 12: // Incentives
-                    exportData = incentiveData; sheetName = "Incentives"; break;
-                case 13: case 25: // Reviews
-                    exportData = reviewData; sheetName = "Reviews"; break;
-                case 14: // Leaves
-                    exportData = leaveData; sheetName = "Leave_Applications"; break;
-                case 15: case 16: // Service Revenue/Profit
-                    exportData = serviceProfitData.length > 0 ? serviceProfitData : serviceRevenueData; sheetName = "Services"; break;
-                case 17: // Pending Services
-                    exportData = pendingServicesData; sheetName = "Pending_Services"; break;
-                case 18: // Completed Services
-                    exportData = completedServicesData; sheetName = "Completed_Services"; break;
-                case 19: // Staff Wise
-                    exportData = staffWiseServicesData; sheetName = "Staff_Services"; break;
-                case 20: // Service Time
-                    exportData = serviceTimeData; sheetName = "Turnaround_Times"; break;
-                case 21: // Customer Summary
-                    exportData = customerSummaryData; sheetName = "Customers"; break;
-                case 22: // New Customers
-                    exportData = newCustomerData; sheetName = "New_Customers"; break;
-                case 23: // Returning Customers
-                    exportData = repeatCustomerData; sheetName = "Repeat_Customers"; break;
-                case 24: // Customer Activity
-                    exportData = activityData; sheetName = "Customer_Activity"; break;
-                case 26: // Team Financials
-                    exportData = teamFinData; sheetName = "Team_Financials"; break;
-                case 27: // Team Performance
-                    exportData = teamPerfData; sheetName = "Team_Performance"; break;
-                case 28: // Team Contribution
-                    exportData = teamContribData; sheetName = "Team_Contributions"; break;
-                case 29: // Centre Comparison
-                    exportData = centreComparisonData; sheetName = "Centres_Overview"; break;
-                case 30: // Revenue by Centre
-                    exportData = revCentreSummary; sheetName = "Centre_Revenue"; break;
-                case 31: // Profit by Centre
-                    exportData = profitCentreSummary; sheetName = "Centre_Profit"; break;
-                case 32: // Attendance by Centre
-                    exportData = attByCentreData; sheetName = "Centre_Attendance"; break;
-                case 33: // Service Comparison
-                    exportData = svcCompareDataRaw; sheetName = "Centre_Services"; break;
-                case 34: // Salary Advance 
-                    exportData = salaryAdvanceData; sheetName = "Salary_Advances"; break;
-                case 36: case 37: case 38: case 39: // New centre reports
-                    exportData = tableRowsFor(centreTable, centreRows); sheetName = report.name.replace(/\W+/g, '_').slice(0, 30); break;
-                default:
-                    toast.error("Export logic not mapped for this specific report."); // ✅ Toast
-                    return;
-            }
-
-            // 2. Create the Excel Workbook
-            if (!exportData || exportData.length === 0) {
-                toast.error("The table is empty for the selected period.");
-                return;
-            }
-            const readable = exportData.map(row => Object.fromEntries(Object.entries(row).map(([k, v]) => [humanKey(k), v])));
-            const worksheet = XLSX.utils.json_to_sheet(readable);
-            const workbook = XLSX.utils.book_new();
-            XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
-
-            // 3. Trigger Download
-            const fileName = `${report.name.replace(/\s+/g, '_')}_${new Date().toISOString().slice(0, 10)}.xlsx`;
-            XLSX.writeFile(workbook, fileName);
-            toast.success('Excel file downloaded successfully!');
-
-            onLogExport(fileName);
-        } catch (error) {
-            console.error('Error generating Excel:', error);
-            toast.error('Failed to generate Excel file.');
-        }
+    // The server builds the Excel file: a Summary sheet plus a formatted table
+    const [isExcelBusy, setIsExcelBusy] = useState(false);
+    const generateExcelData = async () => {
+        if (isExcelBusy) return;
+        setIsExcelBusy(true);
+        try { await onExport('xlsx', report); } finally { setIsExcelBusy(false); }
     };
 
     // 👇 Multi-page Tabular PDF Export
@@ -1168,7 +1058,7 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onLogExport }) => {
                                         onClick={generateExcelData} 
                                         className="flex items-center space-x-2 px-3 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors text-sm"
                                     >
-                                        <FiDatabase className="h-4 w-4" /><span>Export Excel</span>
+                                        <FiDatabase className="h-4 w-4" /><span>{isExcelBusy ? 'Preparing…' : 'Export Excel'}</span>
                                     </button>
                                 </>
                             )}
@@ -4121,6 +4011,7 @@ const ReportsSection = () => {
             staffId: selectedStaff,
             format: targetFormat,
             reportIds: selectedIds,
+            reportName: reportToGen?.name,
         };
 
         try {

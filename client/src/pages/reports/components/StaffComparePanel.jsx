@@ -4,7 +4,6 @@ import { FiArrowLeft, FiX, FiDatabase, FiCheck } from 'react-icons/fi';
 import {
     LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend,
 } from 'recharts';
-import * as XLSX from 'xlsx';
 import { toast } from 'react-toastify';
 import BadgeIcon from '@/components/staff/badges/BadgeIcon';
 
@@ -141,30 +140,33 @@ const StaffComparePanel = ({ onClose, period, fromDate, toDate, isSuperAdmin, on
         return [...byDate.values()].sort((x, y) => x.date.localeCompare(y.date));
     }, [A, B]);
 
-    const exportExcel = () => {
-        if (!A || !B) return;
-        const rows = METRICS.map(([label, read]) => ({ Measure: label, [A.name]: read(A) ?? '', [B.name]: read(B) ?? '' }));
-        const top = [];
-        for (let i = 0; i < 5; i++) {
-            top.push({
-                Rank: i + 1,
-                [`${A.name} — service`]: A.top_services[i]?.service_name || '',
-                [`${A.name} — count`]: A.top_services[i]?.count ?? '',
-                [`${B.name} — service`]: B.top_services[i]?.service_name || '',
-                [`${B.name} — count`]: B.top_services[i]?.count ?? '',
+    // The server builds a Summary sheet (both people side by side) and formatted tables
+    const [excelBusy, setExcelBusy] = useState(false);
+    const exportExcel = async () => {
+        if (!A || !B || excelBusy) return;
+        setExcelBusy(true);
+        try {
+            const r = await fetch(`${API}/api/reports/staff-compare`, {
+                method: 'POST',
+                headers: authHeaders(),
+                body: JSON.stringify({ staffIds: [A.staff_id, B.staff_id], period, fromDate, toDate, format: 'xlsx' }),
             });
+            if (!r.ok) throw new Error('Could not make the Excel file');
+            const blob = await r.blob();
+            const fileName = (r.headers.get('Content-Disposition') || '').match(/filename="?([^"]+)"?/)?.[1]
+                || `Staff_Comparison_${result.metadata.fromDate}_to_${result.metadata.toDate}.xlsx`;
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url; a.download = fileName;
+            document.body.appendChild(a); a.click(); a.remove();
+            URL.revokeObjectURL(url);
+            toast.success('Excel file downloaded');
+            onLogExport?.(fileName);
+        } catch (e) {
+            toast.error(e.message);
+        } finally {
+            setExcelBusy(false);
         }
-        const badges = [A, B].flatMap((s) => s.badges.map((b) => ({
-            Staff: s.name, Badge: catalogue[b.key]?.name || b.key, Kind: b.kind, Period: `${b.period_type} of ${b.period_start}`, Detail: b.detail || '',
-        })));
-        const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Comparison');
-        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(top), 'Top services');
-        if (badges.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(badges), 'Badges');
-        const fileName = `Staff_Comparison_${A.name}_vs_${B.name}_${result.metadata.fromDate}_to_${result.metadata.toDate}.xlsx`.replace(/\s+/g, '_');
-        XLSX.writeFile(wb, fileName);
-        toast.success('Excel file downloaded');
-        onLogExport?.(fileName);
     };
 
     const selectClass = 'w-full px-3 py-2.5 border border-slate-300 bg-white rounded-xl focus:outline-none focus:ring-2 focus:ring-navy-500/30 focus:border-navy-500 text-sm';
@@ -277,10 +279,10 @@ const StaffComparePanel = ({ onClose, period, fromDate, toDate, isSuperAdmin, on
                     <div className="flex items-center gap-2">
                         <button
                             onClick={exportExcel}
-                            disabled={!A || !B}
+                            disabled={!A || !B || excelBusy}
                             className="flex items-center gap-2 px-3 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 disabled:opacity-40 text-sm"
                         >
-                            <FiDatabase className="h-4 w-4" /><span>Export Excel</span>
+                            <FiDatabase className="h-4 w-4" /><span>{excelBusy ? 'Preparing…' : 'Export Excel'}</span>
                         </button>
                         <button onClick={onClose} className="p-2 hover:bg-slate-100 rounded-lg border border-slate-200" aria-label="Close">
                             <FiX className="h-4 w-4 text-slate-600" />

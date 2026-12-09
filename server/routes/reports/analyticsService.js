@@ -2762,10 +2762,6 @@ export const getReportData = async (params) => {
           compiledReport.data.serviceComparison = await fetchServiceComparisonAnalytics(client, reportDates);
           break;
         }
-        case 34: {
-          compiledReport.data.salaryAdvanceReport = await fetchSalaryAdvanceAnalytics(client, targetCentreId, reportDates);
-          break;
-        }
         case 36: {
           compiledReport.data.expensesByCentre = await fetchExpensesByCentreAnalytics(client, reportDates);
           break;
