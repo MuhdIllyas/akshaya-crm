@@ -3738,7 +3738,7 @@ const ReportsSection = () => {
     });
 
     const SCHEDULABLE_REPORTS = [
-        { id: 40, name: "Business Summary (message + PDF)" },
+        { id: 40, name: "Business Summary" },
         { id: 1, name: "Financial Summary" },
         { id: 2, name: "Profit & Loss" },
         { id: 17, name: "Pending Services" },

@@ -35,8 +35,7 @@ const CommunicationSettings = () => {
     { key: "document_ready", label: "Document Ready - Public" },
     { key: "passport_appointment_reminder", label: "Passport Appointment Reminder" },
     { key: "document_submission_reminder", label: "Document Submission Reminder" },
-    { key: "scheduled_report", label: "Scheduled Report (PDF)" },
-    { key: "business_summary", label: "Business Summary (message)" }
+    { key: "scheduled_report", label: "Scheduled Report (figures + PDF)" }
   ];
 
   useEffect(() => {

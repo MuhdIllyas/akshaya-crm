@@ -150,7 +150,7 @@ export const BusinessSummaryView = ({ summary }) => {
                         <WhatsAppText text={summary.whatsappText} />
                         <div className="text-[11px] text-slate-400 mt-2">Akshaya Sahayi</div>
                     </div>
-                    <p className="text-[11px] text-emerald-900 mt-2">Sent before the PDF by Scheduled Reports. Email gets the same figures.</p>
+                    <p className="text-[11px] text-emerald-900 mt-2">Every scheduled report sends this on WhatsApp, with the PDF attached. Email gets the same figures.</p>
                 </div>
             </div>
 

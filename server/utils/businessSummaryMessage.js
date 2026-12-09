@@ -1,7 +1,8 @@
 // The Business Summary (report 40) as a message: the WhatsApp template's
 // values, a plain-text version and an HTML block for the email.
 //
-// WhatsApp template 'business_summary' (Utility, English), body:
+// WhatsApp template for event 'scheduled_report' (Utility, English):
+// header DOCUMENT (the report PDF), body:
 //
 //   📊 *{{1}} – Business summary*
 //   📅 {{2}}
@@ -18,11 +19,10 @@
 //   🏆 Top performer: {{10}}
 //   🔥 Busiest hour: {{11}}
 //
-//   The full report with charts follows as a PDF.
+//   The full report with charts is attached above.
 //
 // Footer: Akshaya Sahayi. Values must not contain line breaks (Meta's rule).
 
-export const SUMMARY_EVENT_KEY = 'business_summary';
 export const SUMMARY_TEMPLATE_BODY = [
   '📊 *{{1}} – Business summary*',
   '📅 {{2}}',
@@ -39,7 +39,7 @@ export const SUMMARY_TEMPLATE_BODY = [
   '🏆 Top performer: {{10}}',
   '🔥 Busiest hour: {{11}}',
   '',
-  'The full report with charts follows as a PDF.',
+  'The full report with charts is attached above.',
 ].join('\n');
 
 const n = (v) => Number(v) || 0;
@@ -119,7 +119,7 @@ export const summaryPlainText = (s, centreLabel) => {
   if ((s.centres || []).length > 1) {
     text += `\n\n🏢 By centre\n${s.centres.map((c) => `• ${c.centre_name}: ${rupee(c.service_charges)} charges, ${rupee(c.profit)} profit, ${c.hours > 0 ? `${rupee(c.charges_per_hour)}/hour` : 'no hours'}`).join('\n')}`;
   }
-  return text.replace('The full report with charts follows as a PDF.', 'The full report with charts is attached as a PDF.');
+  return text.replace('The full report with charts is attached above.', 'The full report with charts is attached as a PDF.');
 };
 
 const esc = (x) => String(x ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

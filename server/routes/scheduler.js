@@ -9,8 +9,8 @@ import runScheduledActions from "../controllers/scheduledActionWorker.js";
 import { getReportData } from '../routes/reports/analyticsService.js';
 import { buildPDF, buildEmailHTML } from '../utils/pdfReportBuilder.js';
 import { sendReportEmail } from '../utils/emailService.js';
-import { normalizePhone, saveReportPdf, sendReportWhatsApp, sendSummaryWhatsApp, cleanupOldReportPdfs } from '../utils/whatsappReportService.js';
-import { SUMMARY_EVENT_KEY, summaryTemplateValues, summaryPlainText } from '../utils/businessSummaryMessage.js';
+import { normalizePhone, saveReportPdf, sendReportWhatsApp, cleanupOldReportPdfs } from '../utils/whatsappReportService.js';
+import { summaryTemplateValues, summaryPlainText } from '../utils/businessSummaryMessage.js';
 import { calculateHours, recalculateDayDeviation } from './salary.js';
 
 // ==========================================
@@ -189,21 +189,22 @@ const runReportSchedule = async (client, schedule) => {
 
     if (phones.length > 0) {
         console.log(`[CRON] 📱 Sending "${schedule.name}" to ${phones.length} WhatsApp recipients...`);
-        // The figures first, as a message; then the PDF
-        if (summary) {
-            await sendSummaryWhatsApp(phones, {
-                eventKey: SUMMARY_EVENT_KEY,
-                values: summaryTemplateValues(summary, centreLabel),
-                reportName: schedule.name,
-                scheduleCentreId: centreId,
-            });
-        }
+        // One message: the PDF attached on top, the day's figures as the text.
+        // Every schedule carries the figures, so fetch them when report 40 wasn't chosen.
+        const figures = summary || (await getReportData({
+            targetCentreId: centreId,
+            fromDate: fromStr,
+            toDate: todayStr,
+            period: 'custom',
+            staffId: null,
+            reportIds: [40],
+        })).data.businessSummary;
         const link = saveReportPdf(pdfBuffer);
         await sendReportWhatsApp(phones, {
             link,
             fileName,
             reportName: schedule.name,
-            date: periodStr,
+            values: summaryTemplateValues(figures, centreLabel),
             scheduleCentreId: centreId,
         });
     }

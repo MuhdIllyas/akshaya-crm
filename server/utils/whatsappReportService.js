@@ -2,8 +2,9 @@
 //
 // A report goes out at a fixed time, usually outside the 24-hour window, so it
 // has to be a Meta-approved template: event key 'scheduled_report', mapped per
-// WhatsApp account in Communication Settings. The template needs a DOCUMENT
-// header and a body with three variables: {{1}} name, {{2}} report, {{3}} date.
+// WhatsApp account in Communication Settings. The template has a DOCUMENT
+// header (the PDF) and the Business Summary figures as its body: eleven
+// variables, see SUMMARY_TEMPLATE_BODY in businessSummaryMessage.js.
 //
 // Meta downloads the document from a link, so the PDF is saved under
 // uploads/reports with a random name and deleted after REPORT_FILE_DAYS.
@@ -72,9 +73,10 @@ const pickSenderCentre = async (preferredCentreIds) => {
 /**
  * Sends the report to each recipient.
  * @param {{ phone: string, name?: string, centre_id?: number }[]} recipients
- * @param {{ link: string, fileName: string, reportName: string, date: string, scheduleCentreId?: number }} report
+ * @param {{ link: string, fileName: string, reportName: string, values: string[], scheduleCentreId?: number }} report
+ *   values: the template's body values, from summaryTemplateValues()
  */
-export const sendReportWhatsApp = async (recipients, { link, fileName, reportName, date, scheduleCentreId }) => {
+export const sendReportWhatsApp = async (recipients, { link, fileName, reportName, values, scheduleCentreId }) => {
     let sent = 0;
     for (const r of recipients) {
         const centreId = await pickSenderCentre([scheduleCentreId, r.centre_id]);
@@ -94,7 +96,7 @@ export const sendReportWhatsApp = async (recipients, { link, fileName, reportNam
                 },
                 {
                     type: 'body',
-                    parameters: [r.name || 'Team', reportName, date].map(text => ({ type: 'text', text: String(text) }))
+                    parameters: values.map(text => ({ type: 'text', text: String(text || '-') }))
                 }
             ]
         });
@@ -104,27 +106,3 @@ export const sendReportWhatsApp = async (recipients, { link, fileName, reportNam
     return sent;
 };
 
-/**
- * Sends the Business Summary as a WhatsApp text message (template
- * 'business_summary', mapped in Communication Settings), before the PDF.
- * @param {{ phone: string, name?: string, centre_id?: number }[]} recipients
- * @param {{ values: string[], reportName: string, scheduleCentreId?: number }} summary
- */
-export const sendSummaryWhatsApp = async (recipients, { values, reportName, scheduleCentreId, eventKey }) => {
-    let sent = 0;
-    for (const r of recipients) {
-        const centreId = await pickSenderCentre([scheduleCentreId, r.centre_id]);
-        if (!centreId) return sent;
-        const result = await triggerNotification({
-            eventKey,
-            centreId,
-            customerPhone: r.phone,
-            customComponents: [
-                { type: 'body', parameters: values.map((text) => ({ type: 'text', text: String(text) })) },
-            ],
-        });
-        if (result?.success) sent++;
-    }
-    console.log(`[Reports] 📱 "${reportName}" summary message sent on WhatsApp to ${sent}/${recipients.length} recipients`);
-    return sent;
-};
