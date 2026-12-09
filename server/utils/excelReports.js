@@ -120,8 +120,13 @@ const REPORTS = [
     columns: [['Centre', 'centre_name'], ['Service Charges', 'gross_profit', 'money'], ['Expenses', 'total_expenses', 'money'], ['Net Profit', 'net_profit', 'money']] },
   { ids: [32], name: 'Attendance by Centre', sheet: 'Attendance by Centre', rows: (d) => d.attendanceByCentre,
     columns: [['Centre', 'centre_name'], ['Active Staff', 'total_staff', 'int'], ['Present Days', 'present_days', 'int'], ['Absent Days', 'absent_days', 'int'], ['Late Minutes', 'late_mins', 'int']] },
-  { ids: [33], name: 'Services by Centre', sheet: 'Services by Centre', rows: (d) => d.serviceComparison,
-    columns: [['Centre', 'centre_name'], ['Service', 'service_category'], ['Count', 'volume', 'int'], ['Billed', 'revenue', 'money']] },
+  // One row per service, a column per centre: first the number done, then the service charges
+  { ids: [33], name: 'Service Comparison: number done', sheet: 'Services by Centre',
+    rows: (d) => pivotByService(d.serviceComparison, 'volume').rows,
+    columns: (d) => pivotColumns(d.serviceComparison, 'volume', 'int') },
+  { ids: [33], name: 'Service Comparison: service charges', sheet: 'Service Charges by Centre',
+    rows: (d) => pivotByService(d.serviceComparison, 'service_charges').rows,
+    columns: (d) => pivotColumns(d.serviceComparison, 'service_charges', 'money') },
   { ids: [34], name: 'Salary Advance Report', sheet: 'Salary Advances', rows: (d) => d.salaryAdvanceReport,
     columns: [['Staff', 'staff_name'], ['Date Given', 'date_given', 'date'], ['Amount', 'amount_given', 'money'], ['Recovered', 'amount_recovered', 'money'], ['Pending', 'pending_balance', 'money'], ['Status', 'status', 'upper']] },
   { ids: [36], name: 'Expenses by Centre', sheet: 'Expenses by Centre', rows: (d) => d.expensesByCentre,
@@ -132,6 +137,36 @@ const REPORTS = [
     columns: [['Centre', 'centre_name'], ['Working Staff', 'working_staff', 'int'], ['Services', 'services', 'int'], ['Billed', 'revenue', 'money'], ['Service Charges', 'service_charges', 'money'], ['Services per Staff', 'services_per_staff', 'num'], ['Service Charges per Staff', 'service_charges_per_staff', 'money', false], ['Services per Staff-Day', 'services_per_staff_day', 'num']] },
   { ids: [39], name: 'Customers by Centre', sheet: 'Customers by Centre', rows: (d) => d.customersByCentre,
     columns: [['Centre', 'centre_name'], ['Customers', 'customers', 'int'], ['New', 'new_customers', 'int'], ['Returning', 'returning_customers', 'int'], ['Services', 'services', 'int'], ['Average Spend', 'avg_spend', 'money', false]] },
+];
+
+// ── Service Comparison pivot ──
+const shortCentre = (name) => String(name || 'No centre').replace(/^akshayas+e[-s]*centres+/i, '');
+const pivotByService = (list, key) => {
+  const rows = Array.isArray(list) ? list : [];
+  const totals = new Map();
+  const byService = new Map();
+  rows.forEach((r) => {
+    const v = Number(r[key]) || 0;
+    totals.set(r.centre_name, (totals.get(r.centre_name) || 0) + v);
+    if (!byService.has(r.service_category)) byService.set(r.service_category, {});
+    const o = byService.get(r.service_category);
+    o[r.centre_name] = (o[r.centre_name] || 0) + v;
+  });
+  const centres = [...totals.entries()].sort((a, b) => b[1] - a[1]).map(([c]) => c);
+  const out = [...byService.entries()].map(([service, o]) => {
+    const total = centres.reduce((t, c) => t + (o[c] || 0), 0);
+    const best = centres.reduce((b, c) => ((o[c] || 0) > (o[b] || 0) ? c : b), centres[0]);
+    const row = { service, total, busiest: total > 0 ? `${shortCentre(best)} (${Math.round(((o[best] || 0) / total) * 100)}%)` : '' };
+    centres.forEach((c, i) => { row[`c${i}`] = o[c] || 0; });
+    return row;
+  }).filter((r) => r.total > 0).sort((a, b) => b.total - a.total);
+  return { centres, rows: out };
+};
+const pivotColumns = (list, key, type) => [
+  ['Service', 'service'],
+  ...pivotByService(list, key).centres.map((c, i) => [shortCentre(c), `c${i}`, type]),
+  ['All Centres', 'total', type],
+  ['Busiest At', 'busiest'],
 ];
 
 // ── small helpers ──
@@ -292,22 +327,24 @@ export const buildReportsWorkbook = (reportData, reportIds) => {
   const chosen = REPORTS.filter((spec) => spec.ids.some((id) => reportIds.includes(id)));
   const single = chosen.length === 1;
   const summary = wb.addWorksheet('Summary', { views: [{ showGridLines: false }] });
-  let rowNo = writeHeader(summary, single ? chosen[0].name : 'Akshaya CRM Reports', metadata);
+  // One report that makes several sheets is still titled after the report
+  const oneReport = reportIds.length === 1 && metadata.reportName;
+  let rowNo = writeHeader(summary, single ? chosen[0].name : oneReport || 'Akshaya CRM Reports', metadata);
 
   if (!chosen.length) summary.getRow(rowNo).getCell(1).value = 'No reports selected.';
 
   for (const spec of chosen) {
     const raw = spec.rows(data, metadata);
     const rows = Array.isArray(raw) ? raw : [];
+    const columns = typeof spec.columns === 'function' ? spec.columns(data, metadata) : spec.columns;
     const sheet = wb.addWorksheet(safeSheetName(wb, spec.sheet));
-    addDataTable(sheet, spec.columns, rows);
+    addDataTable(sheet, columns, rows);
 
     const figures = [];
     if (!spec.replaceSummary) {
       figures.push(['Records', rows.length, 'int']);
-      spec.columns.filter(isTotalled).forEach((c) => {
-        const i = spec.columns.indexOf(c);
-        figures.push([`Total ${c[0].toLowerCase()}`, rows.reduce((t, r) => t + (Number(cellValue(r, spec.columns[i])) || 0), 0), c[2]]);
+      columns.filter(isTotalled).forEach((c) => {
+        figures.push([`Total ${c[0].toLowerCase()}`, rows.reduce((t, r) => t + (Number(cellValue(r, c)) || 0), 0), c[2]]);
       });
     }
     if (spec.summary) figures.push(...spec.summary(data, rows));

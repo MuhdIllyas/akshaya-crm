@@ -1887,7 +1887,8 @@ const fetchServiceComparisonAnalytics = async (client, dates) => {
         c.name as centre_name,
         COALESCE(srv.name, 'Uncategorized') as service_category,
         COUNT(se.id) as volume,
-        COALESCE(SUM(se.total_charges), 0) as revenue
+        COALESCE(SUM(se.total_charges), 0) as revenue,
+        COALESCE(SUM(se.service_charges), 0) as service_charges
       FROM service_entries se
       JOIN staff st ON se.staff_id = st.id
       JOIN centres c ON st.centre_id = c.id
@@ -1901,7 +1902,8 @@ const fetchServiceComparisonAnalytics = async (client, dates) => {
       centre_name: r.centre_name,
       service_category: r.service_category,
       volume: Number(r.volume),
-      revenue: Number(r.revenue)
+      revenue: Number(r.revenue),
+      service_charges: Number(r.service_charges)
     }));
   } catch (error) {
     console.error("SQL Error in fetchServiceComparisonAnalytics:", error.message);

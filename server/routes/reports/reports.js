@@ -191,6 +191,7 @@ router.post("/generate", async (req, res) => {
         const { rows: c } = await pool.query('SELECT name FROM centres WHERE id = $1', [targetCentreId]);
         reportData.metadata.centreName = c[0]?.name || null;
       } else reportData.metadata.centreName = 'All centres';
+      if (req.body.reportName) reportData.metadata.reportName = String(req.body.reportName).slice(0, 80);
     }
 
     // 3. Handle 'Preview' format (Returns raw JSON to frontend)

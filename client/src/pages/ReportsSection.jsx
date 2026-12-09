@@ -24,6 +24,8 @@ import { toast } from 'react-toastify';
 import { todayIST, addDays } from "@/utils/dates";
 import StaffName from '@/components/staff/StaffName';
 import StaffComparePanel from './reports/components/StaffComparePanel';
+import { ServiceComparisonSummary, ServiceComparisonTable } from './reports/components/ServiceComparisonView';
+import { pivotServices } from './reports/components/serviceComparisonData';
 
 // ─── StatCard Component (matching existing design) ───
 const StatCard = ({ title, value, icon: Icon, color, subtitle, onClick, trend }) => (
@@ -412,7 +414,16 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
             case 30: exportData = revCentreSummary; break;
             case 31: exportData = profitCentreSummary; break;
             case 32: exportData = attByCentreData; break;
-            case 33: exportData = svcCompareDataRaw; break;
+            case 33: {
+                const pv = pivotServices(svcCompareDataRaw, 'count');
+                exportData = pv.services.map(sv => ({
+                    Service: sv.name,
+                    ...Object.fromEntries(pv.centres.map((c, i) => [c.short, sv.values[i]])),
+                    All: sv.total,
+                    'Busiest at': sv.busiest ? `${sv.busiest.centre} (${Math.round(sv.busiest.share * 100)}%)` : '-',
+                }));
+                break;
+            }
             case 34: exportData = salaryAdvanceData; break;
             case 36: case 37: case 38: case 39: exportData = tableRowsFor(centreTable, centreRows); break;
             default: 
@@ -894,21 +905,6 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
     // 2. Service Comparison (ID 33)
     const svcCompareDataRaw = apiData.serviceComparison || [];
     
-    // We need to pivot the data to build a Stacked Bar Chart for Recharts
-    const svcPivotMap = {};
-    const svcCategories = new Set();
-    
-    svcCompareDataRaw.forEach(row => {
-        if (!svcPivotMap[row.centre_name]) svcPivotMap[row.centre_name] = { centre_name: row.centre_name, total_volume: 0 };
-        svcPivotMap[row.centre_name][row.service_category] = row.volume;
-        svcPivotMap[row.centre_name].total_volume += row.volume;
-        svcCategories.add(row.service_category);
-    });
-    
-    const svcCompareChartData = Object.values(svcPivotMap).sort((a, b) => b.total_volume - a.total_volume);
-    const activeSvcCategories = Array.from(svcCategories);
-    const topVolumeCompareCentre = svcCompareChartData.length > 0 ? svcCompareChartData[0] : null;
-
     // ✅ Check if the report includes "Today" - bcz today wallet daily balances will close on tmrw 12.05 am
     const todayStr = todayIST();
     const includesToday = previewData?.metadata?.toDate === todayStr;
@@ -1895,29 +1891,9 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                                 </>
                             )}
 
-                            {/* Service Comparison Preview Summary */}
-                            {report?.id === 33 && svcCompareChartData.length > 0 && (
-                                <>
-                                    <div className="grid grid-cols-2 gap-3">
-                                        <StatCard title="Highest Volume Centre" value={topVolumeCompareCentre?.centre_name || '-'} subtitle={`${topVolumeCompareCentre?.total_volume || 0} Total Services`} icon={FiBriefcase} color="bg-navy-700" />
-                                        <StatCard title="Unique Service Categories" value={activeSvcCategories.length} subtitle="Handled across the network" icon={FiPieChart} color="bg-amber-500" />
-                                    </div>
-                                    {renderChartCard('Service Distribution Matrix (Stacked Category Volume)',
-                                        <ResponsiveContainer width="100%" height="100%">
-                                            <BarChart data={svcCompareChartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                                                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                                                <XAxis dataKey="centre_name" tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
-                                                <YAxis tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
-                                                <Tooltip content={<CustomTooltipComponent />} />
-                                                <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '8px' }} />
-                                                {/* Stack the bars using the generated category list! */}
-                                                {activeSvcCategories.map((cat, idx) => (
-                                                    <Bar key={idx} dataKey={cat} name={cat} stackId="a" fill={CHART_COLORS[idx % CHART_COLORS.length]} animationDuration={800} />
-                                                ))}
-                                            </BarChart>
-                                        </ResponsiveContainer>
-                                    )}
-                                </>
+                            {/* Service Comparison: which services each centre does */}
+                            {report?.id === 33 && (
+                                <ServiceComparisonSummary rows={svcCompareDataRaw} onOpenTable={() => setActiveTab('data')} />
                             )}
 
                         </div>
@@ -1970,34 +1946,7 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onExport, onLogExpor
                                     </table>
                                 </div>
                             ) : report?.id === 33 ? (
-                                <div className="p-0">
-                                    <table className="w-full text-sm">
-                                        <thead className="bg-slate-50 border-b border-slate-200">
-                                            <tr>
-                                                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase">Centre Name</th>
-                                                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase">Service Category</th>
-                                                <th className="px-4 py-3 text-center text-xs font-semibold text-slate-500 uppercase">Volume Processed</th>
-                                                <th className="px-4 py-3 text-right text-xs font-semibold text-slate-500 uppercase">Revenue Generated</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-slate-100">
-                                            {svcCompareDataRaw.length > 0 ? (
-                                                svcCompareDataRaw.map((row, idx) => (
-                                                    <tr key={idx} className="hover:bg-slate-50 transition-colors">
-                                                        <td className="px-4 py-3 text-sm font-bold text-slate-900">{row.centre_name}</td>
-                                                        <td className="px-4 py-3 text-sm text-slate-600">{row.service_category}</td>
-                                                        <td className="px-4 py-3 text-sm text-slate-600 text-center font-medium">{row.volume}</td>
-                                                        <td className="px-4 py-3 text-sm text-emerald-600 text-right font-medium">₹{row.revenue.toLocaleString('en-IN', WHOLE_RUPEES)}</td>
-                                                    </tr>
-                                                ))
-                                            ) : (
-                                                <tr>
-                                                    <td colSpan="4" className="px-4 py-12 text-center text-slate-500">No service data found across centres for this period.</td>
-                                                </tr>
-                                            )}
-                                        </tbody>
-                                    </table>
-                                </div>
+                                <ServiceComparisonTable rows={svcCompareDataRaw} />
                             
                             ) : report?.id === 32 ? (
                                 <div className="p-0">
