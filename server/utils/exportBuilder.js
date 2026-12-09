@@ -879,7 +879,67 @@ const buildWorkbook = (reportData, reportIds) => {
     }
   }
 
+  // --- Reports drawn as plain tables: Wallet Summary, centre reports, Salary Advance ---
+  for (const spec of TABLE_SHEETS) {
+    if (!reportIds.includes(spec.id)) continue;
+    const rows = spec.rows(data);
+    if (!Array.isArray(rows)) continue;
+    addTableSheet(workbook, spec, rows, metadata);
+  }
+
   return workbook;
+};
+
+// Columns: [heading, key, 'money' | 'number' | 'date' | undefined]
+const TABLE_SHEETS = [
+  { id: 5, sheet: 'Wallet Summary', title: 'Wallet Summary', rows: (d) => d.walletSummary,
+    columns: [['Wallet', 'wallet_name'], ['Opening', 'opening_balance', 'money'], ['Credit', 'credit', 'money'], ['Debit', 'debit', 'money'], ['Closing', 'closing_balance', 'money']] },
+  { id: 29, sheet: 'Centre Comparison', title: 'Centre Comparison', rows: (d) => d.centreComparison,
+    columns: [['Centre', 'centre_name'], ['Services', 'total_services', 'number'], ['Billed', 'total_revenue', 'money'], ['Service Charges', 'gross_profit', 'money'], ['Expenses', 'total_expenses', 'money'], ['Net Profit', 'net_profit', 'money'], ['Active Staff', 'active_staff', 'number']] },
+  { id: 30, sheet: 'Revenue by Centre', title: 'Revenue by Centre', rows: (d) => d.revenueByCentre?.summary,
+    columns: [['Centre', 'centre_name'], ['Services', 'total_services', 'number'], ['Billed', 'total_revenue', 'money'], ['Dept Charges', 'total_dept_charges', 'money'], ['Service Charges', 'gross_profit', 'money']] },
+  { id: 31, sheet: 'Profit by Centre', title: 'Profit by Centre', rows: (d) => d.profitByCentre?.summary,
+    columns: [['Centre', 'centre_name'], ['Service Charges', 'gross_profit', 'money'], ['Expenses', 'total_expenses', 'money'], ['Net Profit', 'net_profit', 'money']] },
+  { id: 32, sheet: 'Attendance by Centre', title: 'Attendance by Centre', rows: (d) => d.attendanceByCentre,
+    columns: [['Centre', 'centre_name'], ['Active Staff', 'total_staff', 'number'], ['Present Days', 'present_days', 'number'], ['Absent Days', 'absent_days', 'number'], ['Late Minutes', 'late_mins', 'number']] },
+  { id: 33, sheet: 'Service Comparison', title: 'Services by Centre', rows: (d) => d.serviceComparison,
+    columns: [['Centre', 'centre_name'], ['Service', 'service_category'], ['Count', 'volume', 'number'], ['Billed', 'revenue', 'money']] },
+  { id: 34, sheet: 'Salary Advances', title: 'Salary Advances', rows: (d) => d.salaryAdvanceReport,
+    columns: [['Staff', 'staff_name'], ['Date Given', 'date_given', 'date'], ['Amount', 'amount_given', 'money'], ['Recovered', 'amount_recovered', 'money'], ['Pending', 'pending_balance', 'money'], ['Status', 'status']] },
+  { id: 36, sheet: 'Expenses by Centre', title: 'Expenses by Centre', rows: (d) => d.expensesByCentre,
+    columns: [['Centre', 'centre_name'], ['Expenses', 'total_expenses', 'money'], ['Entries', 'entries', 'number'], ['Biggest Category', 'top_category'], ['Biggest Category Amount', 'top_category_amount', 'money']] },
+  { id: 37, sheet: 'Pending by Centre', title: 'Pending Collections by Centre', rows: (d) => d.pendingByCentre,
+    columns: [['Centre', 'centre_name'], ['Amount Due', 'total_due', 'money'], ['Unpaid Entries', 'pending_entries', 'number'], ['Customers', 'pending_customers', 'number'], ['Largest Due', 'largest_due', 'money']] },
+  { id: 38, sheet: 'Staff Productivity', title: 'Staff Productivity by Centre', rows: (d) => d.staffProductivityByCentre,
+    columns: [['Centre', 'centre_name'], ['Working Staff', 'working_staff', 'number'], ['Services', 'services', 'number'], ['Billed', 'revenue', 'money'], ['Service Charges', 'service_charges', 'money'], ['Services per Staff', 'services_per_staff', 'number'], ['Service Charges per Staff', 'service_charges_per_staff', 'money'], ['Services per Staff-Day', 'services_per_staff_day', 'number']] },
+  { id: 39, sheet: 'Customers by Centre', title: 'Customers by Centre', rows: (d) => d.customersByCentre,
+    columns: [['Centre', 'centre_name'], ['Customers', 'customers', 'number'], ['New', 'new_customers', 'number'], ['Returning', 'returning_customers', 'number'], ['Services', 'services', 'number'], ['Average Spend', 'avg_spend', 'money']] },
+];
+
+const addTableSheet = (workbook, spec, rows, metadata) => {
+  const sheet = workbook.addWorksheet(spec.sheet);
+  sheet.getCell('A1').value = spec.title;
+  sheet.getCell('A1').font = { size: 16, bold: true };
+  sheet.getCell('A3').value = 'Period:';
+  sheet.getCell('B3').value = `${metadata.fromDate} to ${metadata.toDate}`;
+  sheet.addRow([]);
+  const header = sheet.addRow(spec.columns.map(([h]) => h));
+  header.font = { bold: true };
+  rows.forEach((r) => {
+    sheet.addRow(spec.columns.map(([, key, type]) => {
+      const v = r?.[key];
+      if (v == null) return '';
+      if (type === 'money' || type === 'number') return Number(v) || 0;
+      if (type === 'date') return new Date(v).toLocaleDateString('en-IN', IST);
+      return v;
+    }));
+  });
+  spec.columns.forEach(([h, , type], i) => {
+    const col = sheet.getColumn(i + 1);
+    col.width = Math.max(14, h.length + 4, i === 0 ? 28 : 0);
+    if (type === 'money') col.numFmt = '₹#,##0.00';
+  });
+  if (!rows.length) sheet.addRow(['No data for this period']);
 };
 
 export const buildExcel = async (reportData, reportIds) =>

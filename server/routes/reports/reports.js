@@ -1,7 +1,7 @@
 import express from "express";
 import jwt from "jsonwebtoken";
 import pool from "../../db.js";
-import { getReportData , getQuickMetrics } from "./analyticsService.js";
+import { getReportData , getQuickMetrics, getStaffComparison } from "./analyticsService.js";
 import { buildPDF, buildExcel, buildCSV } from '../../utils/exportBuilder.js';
 
 const router = express.Router();
@@ -85,6 +85,51 @@ router.post('/favourites/toggle', authenticateToken, async (req, res) => {
     }
 });
 
+const CENTRE_REPORT_IDS = [29, 30, 31, 32, 33, 36, 37, 38, 39];
+
+/**
+ * GET  /api/reports/staff-compare/options   who this user may compare
+ * POST /api/reports/staff-compare           { staffIds: [a, b], period, fromDate, toDate }
+ * An admin compares staff of their own centre; a superadmin anyone in any centre.
+ */
+router.get('/staff-compare/options', async (req, res) => {
+  const role = String(req.user.role || '').toLowerCase();
+  if (!['admin', 'superadmin'].includes(role)) return res.status(403).json({ error: 'Admins only' });
+  try {
+    const isSuper = role === 'superadmin';
+    const { rows } = await pool.query(`
+      SELECT s.id, s.name, COALESCE(s.role, 'staff') AS role, s.status, s.centre_id, c.name AS centre_name
+        FROM staff s LEFT JOIN centres c ON c.id = s.centre_id
+       WHERE LOWER(COALESCE(s.role, 'staff')) <> 'superadmin'
+         ${isSuper ? '' : 'AND s.centre_id = $1'}
+       ORDER BY c.name NULLS LAST, LOWER(s.name)`, isSuper ? [] : [req.user.centre_id]);
+    res.json(rows);
+  } catch (err) {
+    console.error('[reports] staff-compare options failed:', err);
+    res.status(500).json({ error: 'Failed to load staff' });
+  }
+});
+
+router.post('/staff-compare', async (req, res) => {
+  const role = String(req.user.role || '').toLowerCase();
+  if (!['admin', 'superadmin'].includes(role)) return res.status(403).json({ error: 'Admins only' });
+  const { staffIds, period, fromDate, toDate } = req.body || {};
+  const ids = [...new Set((Array.isArray(staffIds) ? staffIds : []).map(Number))].filter((n) => Number.isInteger(n) && n > 0);
+  if (ids.length !== 2) return res.status(400).json({ error: 'Pick two different staff members' });
+  try {
+    if (role !== 'superadmin') {
+      const { rows } = await pool.query('SELECT id FROM staff WHERE id = ANY($1::int[]) AND centre_id = $2', [ids, req.user.centre_id]);
+      if (rows.length !== 2) return res.status(403).json({ error: 'You can only compare staff of your own centre' });
+    }
+    const result = await getStaffComparison({ staffIds: ids, period, fromDate, toDate });
+    if (result.staff.some((x) => !x)) return res.status(404).json({ error: 'Staff member not found' });
+    res.json(result);
+  } catch (err) {
+    console.error('[reports] staff-compare failed:', err);
+    res.status(500).json({ error: 'Failed to compare staff' });
+  }
+});
+
 /**
  * POST /api/reports/generate
  * Handles requests from ReportsSection.jsx
@@ -98,8 +143,17 @@ router.post("/generate", async (req, res) => {
       centreId, 
       staffId, 
       format, 
-      reportIds 
+      reportIds: requestedIds 
     } = req.body;
+
+    const role = String(req.user.role || '').toLowerCase();
+    if (!['admin', 'superadmin', 'supervisor'].includes(role)) {
+      return res.status(403).json({ error: 'Reports are for admins' });
+    }
+    // Centre reports show every centre's figures, so only a superadmin gets them
+    const reportIds = (Array.isArray(requestedIds) ? requestedIds : [])
+      .map(Number)
+      .filter((id) => Number.isInteger(id) && (role === 'superadmin' || !CENTRE_REPORT_IDS.includes(id)));
 
     // 1. Security Check: Admin/Staff can only request their own centre
     const targetCentreId = req.user.role === 'superadmin'
@@ -134,6 +188,7 @@ router.post("/generate", async (req, res) => {
         fileExtension = 'pdf';
         break;
       case 'excel':
+      case 'xlsx': // the page sends xlsx
         fileBuffer = await buildExcel(reportData, reportIds);
         contentType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
         fileExtension = 'xlsx';

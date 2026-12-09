@@ -23,6 +23,7 @@ import autoTable from 'jspdf-autotable';
 import { toast } from 'react-toastify'; 
 import { todayIST, addDays } from "@/utils/dates";
 import StaffName from '@/components/staff/StaffName';
+import StaffComparePanel from './reports/components/StaffComparePanel';
 
 // ─── StatCard Component (matching existing design) ───
 const StatCard = ({ title, value, icon: Icon, color, subtitle, onClick, trend }) => (
@@ -199,6 +200,7 @@ const TREND_REPORTS = [1, 2, 3];
 const formatDays = (value) => `${value} ${value === 1 ? 'Day' : 'Days'}`;
 
 const WALLET_CHART_REPORTS = [1, 2, 5];
+const STAFF_COMPARE_ID = 35; // opens its own panel, not the report preview
 const SHARE_COLORS = ['#2f6fb8', '#cf6a0a', '#2a9d8f', '#7a5aa8', '#64748b', '#b0527a', '#4d7c0f', '#0e7490'];
 
 // One stacked bar with every part named and valued beside it — used instead of a pie
@@ -207,7 +209,7 @@ const ShareBar = ({ title, data, formatter = (v) => v, colors, footer }) => {
     const total = rows.reduce((sum, d) => sum + d.value, 0);
     if (!total) return null;
     const colorOf = (d, idx) => (colors && colors[d.name]) || SHARE_COLORS[idx % SHARE_COLORS.length];
-    const pct = (v) => `${Math.round((v / total) * 100)}%`;
+    const pct = (v) => { const p = (v / total) * 100; return p > 0 && p < 1 ? '<1%' : `${Math.round(p)}%`; };
     return (
         <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
             <div className="flex items-baseline justify-between gap-3 mb-3">
@@ -238,6 +240,69 @@ const ShareBar = ({ title, data, formatter = (v) => v, colors, footer }) => {
         </div>
     );
 };
+
+// ─── New centre reports: one row per centre ───
+// columns: [label, key, 'money' | 'number' | undefined]
+const CENTRE_TABLES = {
+    36: {
+        key: 'expensesByCentre',
+        columns: [['Centre', 'centre_name'], ['Expenses', 'total_expenses', 'money'], ['Entries', 'entries', 'number'], ['Biggest category', 'top_category'], ['Biggest category amount', 'top_category_amount', 'money']],
+        chart: { title: 'Expenses by Centre', key: 'total_expenses', name: 'Expenses', money: true },
+        cards: (rows) => [['Total expenses', formatRupee(sum(rows, 'total_expenses'))], ['Expense entries', sum(rows, 'entries')], ['Highest centre', topName(rows, 'total_expenses')]],
+    },
+    37: {
+        key: 'pendingByCentre',
+        columns: [['Centre', 'centre_name'], ['Amount due', 'total_due', 'money'], ['Unpaid entries', 'pending_entries', 'number'], ['Customers', 'pending_customers', 'number'], ['Largest due', 'largest_due', 'money']],
+        chart: { title: 'Amount Still Due, by Centre', key: 'total_due', name: 'Amount due', money: true },
+        cards: (rows) => [['Total due', formatRupee(sum(rows, 'total_due'))], ['Unpaid entries', sum(rows, 'pending_entries')], ['Most due at', topName(rows, 'total_due')]],
+    },
+    38: {
+        key: 'staffProductivityByCentre',
+        columns: [['Centre', 'centre_name'], ['Working staff', 'working_staff', 'number'], ['Services', 'services', 'number'], ['Billed', 'revenue', 'money'], ['Service charges', 'service_charges', 'money'], ['Services per staff', 'services_per_staff', 'number'], ['Service charges per staff', 'service_charges_per_staff', 'money'], ['Services per staff-day', 'services_per_staff_day', 'number']],
+        chart: { title: 'Service Charges per Working Staff Member', key: 'service_charges_per_staff', name: 'Per staff', money: true },
+        cards: (rows) => [['Working staff', sum(rows, 'working_staff')], ['Services completed', sum(rows, 'services')], ['Most per staff', topName(rows, 'service_charges_per_staff')]],
+    },
+    39: {
+        key: 'customersByCentre',
+        columns: [['Centre', 'centre_name'], ['Customers', 'customers', 'number'], ['New', 'new_customers', 'number'], ['Returning', 'returning_customers', 'number'], ['Services', 'services', 'number'], ['Average spend', 'avg_spend', 'money']],
+        chart: { title: 'Customers Served, by Centre', key: 'customers', name: 'Customers', money: false },
+        cards: (rows) => [['Customers', sum(rows, 'customers')], ['New', sum(rows, 'new_customers')], ['Returning', sum(rows, 'returning_customers')]],
+    },
+};
+const sum = (rows, key) => rows.reduce((t, r) => t + (Number(r[key]) || 0), 0);
+const topName = (rows, key) => {
+    const best = [...rows].sort((a, b) => (Number(b[key]) || 0) - (Number(a[key]) || 0))[0];
+    return best && Number(best[key]) > 0 ? best.centre_name : '—';
+};
+// Rows keyed by column label, for Excel and the table PDF
+const tableRowsFor = (spec, rows) => rows.map(r => Object.fromEntries(spec.columns.map(([label, key]) => [label, r[key]])));
+// "net_profit" -> "Net Profit", for Excel column headings
+const humanKey = (k) => String(k).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+
+const SimpleTable = ({ columns, rows }) => (
+    <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+            <thead className="bg-slate-50">
+                <tr>
+                    {columns.map(([label, , type]) => (
+                        <th key={label} className={`px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider ${type ? 'text-right' : 'text-left'}`}>{label}</th>
+                    ))}
+                </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200">
+                {rows.map((r, i) => (
+                    <tr key={i} className="hover:bg-slate-50">
+                        {columns.map(([label, key, type]) => (
+                            <td key={label} className={`px-4 py-3 ${type ? 'text-right font-medium text-slate-900' : 'text-slate-700'}`}>
+                                {type === 'money' ? formatRupee(r[key]) : type === 'number' ? Number(r[key] || 0).toLocaleString('en-IN') : (r[key] ?? '-')}
+                            </td>
+                        ))}
+                    </tr>
+                ))}
+            </tbody>
+        </table>
+    </div>
+);
 
 // ─── Report Preview Panel (Wired to V3 Backend) ───
 const ReportPreviewPanel = ({ report, previewData, onClose, onLogExport }) => {
@@ -376,13 +441,20 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onLogExport }) => {
                     exportData = svcCompareDataRaw; sheetName = "Centre_Services"; break;
                 case 34: // Salary Advance 
                     exportData = salaryAdvanceData; sheetName = "Salary_Advances"; break;
+                case 36: case 37: case 38: case 39: // New centre reports
+                    exportData = tableRowsFor(centreTable, centreRows); sheetName = report.name.replace(/\W+/g, '_').slice(0, 30); break;
                 default:
                     toast.error("Export logic not mapped for this specific report."); // ✅ Toast
                     return;
             }
 
             // 2. Create the Excel Workbook
-            const worksheet = XLSX.utils.json_to_sheet(exportData);
+            if (!exportData || exportData.length === 0) {
+                toast.error("The table is empty for the selected period.");
+                return;
+            }
+            const readable = exportData.map(row => Object.fromEntries(Object.entries(row).map(([k, v]) => [humanKey(k), v])));
+            const worksheet = XLSX.utils.json_to_sheet(readable);
             const workbook = XLSX.utils.book_new();
             XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
 
@@ -450,6 +522,7 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onLogExport }) => {
             case 32: exportData = attByCentreData; break;
             case 33: exportData = svcCompareDataRaw; break;
             case 34: exportData = salaryAdvanceData; break;
+            case 36: case 37: case 38: case 39: exportData = tableRowsFor(centreTable, centreRows); break;
             default: 
                 toast.error("Export logic not mapped for this report.");
                 return;
@@ -499,6 +572,8 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onLogExport }) => {
     // 1. SAFELY EXTRACT API DATA 
     // We default everything to empty objects/arrays so React never crashes
     const apiData = previewData?.data || {};
+    const centreTable = CENTRE_TABLES[report?.id];
+    const centreRows = centreTable ? (apiData[centreTable.key] || []) : [];
     const financials = apiData.financials?.today || {};
     const staffData = apiData.staff?.staff || {};
     const serviceRevenueData = apiData.serviceRevenue || [];
@@ -1078,15 +1153,17 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onLogExport }) => {
                                 </button>
                             )}
 
-                            {/* If they are on the DATA tab -> Show Table PDF and Excel */}
-                            {activeTab === 'data' && (
+                            {/* Table tab -> Table PDF. Excel is offered on both tabs. */}
+                            {(
                                 <>
+                                    {activeTab === 'data' && (
                                     <button 
                                         onClick={generateTabularPDF} 
                                         className="flex items-center space-x-2 px-3 py-2 bg-navy-700 text-white rounded-xl hover:bg-navy-800 transition-colors text-sm"
                                     >
                                         <FiFileText className="h-4 w-4" /><span>Export Table PDF</span>
                                     </button>
+                                    )}
                                     <button 
                                         onClick={generateExcelData} 
                                         className="flex items-center space-x-2 px-3 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors text-sm"
@@ -1187,6 +1264,34 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onLogExport }) => {
                                     </BarChart>
                                 </ResponsiveContainer>
                             )}
+
+                            {/* New centre reports */}
+                            {centreTable && (centreRows.length > 0 ? (
+                                <>
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                        {centreTable.cards(centreRows).map(([title, value]) => (
+                                            <StatCard key={title} title={title} value={value} subtitle="Selected period" icon={FiHome} color="bg-navy-700" />
+                                        ))}
+                                    </div>
+                                    {renderChartCard(centreTable.chart.title,
+                                        <ResponsiveContainer width="100%" height="100%">
+                                            <BarChart data={centreRows} layout="vertical" margin={{ top: 4, right: 16, left: 8, bottom: 0 }}>
+                                                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" horizontal={false} />
+                                                <XAxis type="number" tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={centreTable.chart.money ? formatAxisRupee : undefined} allowDecimals={false} axisLine={false} tickLine={false} />
+                                                <YAxis type="category" dataKey="centre_name" tick={{ fontSize: 11, fill: '#334155' }} width={150} axisLine={false} tickLine={false} />
+                                                <Tooltip content={<CustomTooltipComponent formatter={centreTable.chart.money ? formatRupee : undefined} />} />
+                                                <Bar dataKey={centreTable.chart.key} name={centreTable.chart.name} fill="#2f6fb8" radius={[0, 4, 4, 0]} maxBarSize={22} animationDuration={800} />
+                                            </BarChart>
+                                        </ResponsiveContainer>,
+                                        FiHome
+                                    )}
+                                    <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                                        <SimpleTable columns={centreTable.columns} rows={centreRows} />
+                                    </div>
+                                </>
+                            ) : (
+                                <p className="py-16 text-center text-sm text-slate-500">No figures for this period.</p>
+                            ))}
 
                             {/* Each of these belongs to one report only */}
                             {report?.id === 4 && expenseWalletDistribution.length > 0 && (
@@ -1931,7 +2036,11 @@ const ReportPreviewPanel = ({ report, previewData, onClose, onLogExport }) => {
                         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
                             
                             {/* Salary Advance Data Table */}
-                            {report?.id === 34 ? (
+                            {centreTable ? (
+                                centreRows.length > 0
+                                    ? <SimpleTable columns={centreTable.columns} rows={centreRows} />
+                                    : <p className="p-12 text-center text-sm text-slate-500">No figures for this period.</p>
+                            ) : report?.id === 34 ? (
                                 <div className="p-0">
                                     <table className="w-full text-sm">
                                         <thead className="bg-slate-50 border-b border-slate-200">
@@ -3754,6 +3863,7 @@ const ReportsSection = () => {
 
     // 👇 ADD THESE NEW LINES HERE 👇
     const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
+    const [isCompareOpen, setIsCompareOpen] = useState(false);
     const [scheduleForm, setScheduleForm] = useState({
         name: '',
         report_ids: [],
@@ -3874,6 +3984,11 @@ const ReportsSection = () => {
         { id: 32, name: 'Attendance by Centre', description: 'Staff attendance', category: 'centre' },
         { id: 33, name: 'Service Comparison', description: 'Services handled', category: 'centre' },
         { id: 34, name: 'Salary Advance Report', description: 'Staff advance payouts & recovery', category: 'staff' },
+        { id: 35, name: 'Staff Comparison', description: 'Two staff side by side: work, speed, badges', category: 'staff' },
+        { id: 36, name: 'Expenses by Centre', description: 'Spending and biggest category per centre', category: 'centre' },
+        { id: 37, name: 'Pending Collections by Centre', description: 'Unpaid balances per centre', category: 'centre' },
+        { id: 38, name: 'Staff Productivity by Centre', description: 'Services and charges per working staff', category: 'centre' },
+        { id: 39, name: 'Customers by Centre', description: 'New and returning customers per centre', category: 'centre' },
     ];
 
     // ─── Filters ───
@@ -4180,7 +4295,7 @@ const ReportsSection = () => {
                     report={report}
                     isFavourite={favourites.includes(report.id)}
                     onToggleFavourite={toggleFavourite}
-                    onClick={() => handleGenerate('preview', report)}
+                    onClick={() => (report.id === STAFF_COMPARE_ID ? setIsCompareOpen(true) : handleGenerate('preview', report))}
                 />
             ))}
         </div>
@@ -4487,6 +4602,20 @@ const ReportsSection = () => {
                 </div>
             </div>
             </div>
+
+            {/* ─── STAFF COMPARISON ─── */}
+            <AnimatePresence>
+                {isCompareOpen && (
+                    <StaffComparePanel
+                        onClose={() => setIsCompareOpen(false)}
+                        period={period}
+                        fromDate={fromDate}
+                        toDate={toDate}
+                        isSuperAdmin={isSuperAdmin}
+                        onLogExport={logLocalExport}
+                    />
+                )}
+            </AnimatePresence>
 
             {/* ─── REPORT PREVIEW PANEL ─── */}
            <AnimatePresence>
