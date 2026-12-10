@@ -6,6 +6,7 @@ import {
   FiMonitor, FiMapPin, FiFlag, FiClock, FiCheckSquare, FiSmartphone, FiShield, FiCheckCircle, FiAlertTriangle,
 } from "react-icons/fi";
 import { punchAttendance } from "/src/services/salaryService";
+import useWarmLocation from "/src/hooks/useWarmLocation";
 import { getCentreFlags, getMyFlags } from "/src/services/entryFlags";
 import { getWalletsForCentre } from "@/services/walletService";
 import { todayIST, addDays } from "../../utils/dates";
@@ -125,12 +126,22 @@ const SupervisorMobileHome = () => {
 
   const att = d?.mine?.todayAttendance;
   const state = !att?.punch_in ? "out" : !att.punch_out ? "in" : "done";
+  useWarmLocation(state !== "done");
   const punch = async () => {
     setPunching(true);
     try {
-      await punchAttendance({ punch_type: state === "in" ? "out" : "in", date: todayIST(), time: nowHM() });
+      const type = state === "in" ? "out" : "in";
+      const time = nowHM();
+      const row = await punchAttendance({ punch_type: type, date: todayIST(), time });
       toast.success(state === "in" ? "Punched out" : "Punched in");
-      await load();
+      // Show it straight away; the rest of the screen refreshes behind it
+      setD((p) => {
+        if (!p?.mine) return p;
+        const a = p.mine.todayAttendance;
+        const next = row?.punch_in ? { ...a, ...row } : type === "in" ? { ...a, punch_in: time, punch_out: null } : { ...a, punch_out: time };
+        return { ...p, mine: { ...p.mine, todayAttendance: next } };
+      });
+      load();
     } catch (err) {
       toast.error(err.response?.data?.error || "Failed to update attendance");
     } finally {

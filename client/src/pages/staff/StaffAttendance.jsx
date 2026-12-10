@@ -16,7 +16,7 @@ import {
   getStaffList, getAllAttendance, getSalaryData, getLeaves, submitLeave, postAttendance, postBreak, getCalendarData,
   getAttendanceLocation,
 } from "/src/services/salaryService";
-import { getBestPosition, distanceMetres } from "/src/utils/attendanceLocation";
+import { getBestPosition, distanceMetres, passesRule } from "/src/utils/attendanceLocation";
 import CalendarView from "/src/components/CalendarView";
 import { buildPayslip } from "/src/utils/payslipPdf";
 import AttendancePhoneCard from "/src/components/phone/AttendancePhoneCard";
@@ -690,6 +690,7 @@ const StaffAttendance = () => {
     setWhereAmI({ status: "locating" });
     try {
       const reading = await getBestPosition({
+        enough: (r) => passesRule(r, locationRule), // plainly inside: a sharper reading changes nothing
         onProgress: (r) => run === locateRun.current && setWhereAmI({ status: "locating", reading: withDistance(r) }),
       });
       if (run === locateRun.current) setWhereAmI({ status: "ready", reading: withDistance(reading) });
