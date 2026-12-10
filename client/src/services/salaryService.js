@@ -49,23 +49,36 @@ export const saveAttendanceLocation = async (data) => {
   return (await api.put('/attendance-location', data)).data;
 };
 
-/* One-tap punch (dashboards): if the centre needs GPS attendance, find the phone's
-   position first and send it along. Failures carry response.data.error, like an
-   API error, so callers can show them the same way. */
-export const punchAttendance = async (data) => {
+// The centre's rule hardly ever changes: asked once, kept for 5 minutes
+let ruleCache = null; // { at, rule }
+export const getMyAttendanceRule = async () => {
+  if (ruleCache && Date.now() - ruleCache.at < 5 * 60 * 1000) return ruleCache.rule;
   const rule = await getAttendanceLocation().catch(() => null);
+  if (rule) ruleCache = { at: Date.now(), rule };
+  return rule;
+};
+
+/* One-tap punch (dashboards): if the centre needs GPS attendance, find the phone's
+   position first and send it along. When the screen warmed the GPS (warmLocation)
+   and the phone is already inside, there is no wait at all; otherwise it stops as
+   soon as a reading passes the centre's rule. Failures carry response.data.error,
+   like an API error, so callers can show them the same way. */
+export const punchAttendance = async (data) => {
+  const rule = await getMyAttendanceRule();
   if (!rule?.required) return postAttendance(data);
 
-  const toastId = toast.info('Finding your location…', { autoClose: false });
+  const { getBestPosition, passesRule, warmReading, markLocationAllowed } = await import('../utils/attendanceLocation');
+  const ready = warmReading();
+  const toastId = ready && passesRule(ready, rule) ? null : toast.info('Finding your location…', { autoClose: false });
   try {
-    const { getBestPosition } = await import('../utils/attendanceLocation');
-    const location = await getBestPosition();
+    const location = await getBestPosition({ maxWaitMs: 15000, enough: (r) => passesRule(r, rule) });
+    markLocationAllowed();
     return await postAttendance({ ...data, location });
   } catch (err) {
     if (!err.response) err.response = { data: { error: err.message } };
     throw err;
   } finally {
-    toast.dismiss(toastId);
+    if (toastId !== null) toast.dismiss(toastId);
   }
 };
 

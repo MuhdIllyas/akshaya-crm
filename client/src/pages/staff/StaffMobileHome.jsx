@@ -7,6 +7,7 @@ import {
 } from "react-icons/fi";
 import { punchAttendance } from "/src/services/salaryService";
 import { getMyFlags } from "/src/services/entryFlags";
+import useWarmLocation from "/src/hooks/useWarmLocation";
 
 /* The staff home on a phone (the "staff app"): today's attendance with one-tap punch,
    quick actions, what needs attention and today's numbers. Shown instead of the
@@ -28,6 +29,12 @@ const greeting = () => {
 const todayYmd = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 const nowHM = () =>
   new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" });
+
+// Today's attendance after a punch: the saved row when the server sent one back
+const afterPunch = (att, row, type, time) => {
+  if (row?.punch_in) return { ...att, ...row };
+  return type === "in" ? { ...att, punch_in: time, punch_out: null } : { ...att, punch_out: time };
+};
 
 const ACTIONS = [
   { to: "/dashboard/staff/new-entry", label: "New entry", icon: FiPlus },
@@ -61,13 +68,17 @@ const StaffMobileHome = () => {
 
   const att = data?.todayAttendance;
   const state = !att?.punch_in ? "out" : !att.punch_out ? "in" : "done";
+  useWarmLocation(state !== "done");
 
   const punch = async () => {
     setPunching(true);
     try {
-      await punchAttendance({ punch_type: state === "in" ? "out" : "in", date: todayYmd(), time: nowHM() });
+      const time = nowHM();
+      const row = await punchAttendance({ punch_type: state === "in" ? "out" : "in", date: todayYmd(), time });
       toast.success(state === "in" ? "Punched out" : "Punched in");
-      await load();
+      // Show it straight away; the rest of the screen refreshes behind it
+      setData((d) => d && ({ ...d, todayAttendance: afterPunch(d.todayAttendance, row, state === "in" ? "out" : "in", time) }));
+      load();
     } catch (err) {
       toast.error(err.response?.data?.error || "Failed to update attendance");
     } finally {

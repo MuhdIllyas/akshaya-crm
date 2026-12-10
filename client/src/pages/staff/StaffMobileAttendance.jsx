@@ -7,7 +7,8 @@ import {
 import {
   getStaffList, getAllAttendance, getSalaryData, getLeaves, submitLeave, postAttendance, postBreak, getAttendanceLocation,
 } from "/src/services/salaryService";
-import { getBestPosition, distanceMetres } from "/src/utils/attendanceLocation";
+import { getBestPosition, distanceMetres, passesRule, markLocationAllowed } from "/src/utils/attendanceLocation";
+import useWarmLocation from "/src/hooks/useWarmLocation";
 import { buildPayslip, targetHours } from "/src/utils/payslipPdf";
 import { LoadError, SectionTitle, Figure } from "@/components/phone/PhoneParts";
 import AttendancePhoneCard from "@/components/phone/AttendancePhoneCard";
@@ -156,13 +157,18 @@ const StaffMobileAttendance = () => {
     const run = ++locateRun.current;
     setWhere({ status: "locating" });
     try {
-      const r = await getBestPosition({ onProgress: (p) => run === locateRun.current && setWhere({ status: "locating", reading: withDistance(p) }) });
+      const r = await getBestPosition({
+        enough: (p) => passesRule(p, rule), // plainly inside: a sharper reading changes nothing
+        onProgress: (p) => run === locateRun.current && setWhere({ status: "locating", reading: withDistance(p) }),
+      });
+      markLocationAllowed();
       if (run === locateRun.current) setWhere({ status: "ready", reading: withDistance(r) });
     } catch (err) {
       if (run === locateRun.current) setWhere({ status: "error", message: err.message });
     }
   };
   const punching = action === "in" || action === "out";
+  useWarmLocation(tab === "today");
   useEffect(() => {
     if (punching && gps) locate();
     else { locateRun.current += 1; setWhere({ status: "idle" }); }
