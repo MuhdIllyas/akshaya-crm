@@ -273,9 +273,22 @@ export const transferWallet = async (transferData) => {
   }
   try {
     console.log("transferWallet: Sending payload:", transferData);
-    const response = await axios.post(`${API_URL}/api/wallet/transfer`, transferData, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
+    let response;
+    try {
+      response = await axios.post(`${API_URL}/api/wallet/transfer`, transferData, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+    } catch (err) {
+      // the same transfer was saved a few minutes ago: ask before saving it again
+      if (err.response?.status === 409 && err.response?.data?.code === "DUPLICATE_TRANSFER"
+          && window.confirm(err.response.data.error)) {
+        response = await axios.post(`${API_URL}/api/wallet/transfer`,
+          { ...transferData, confirm_duplicate: true },
+          { headers: { Authorization: `Bearer ${token}` } });
+      } else {
+        throw err;
+      }
+    }
     console.log("transferWallet response:", response.data);
     return response;
   } catch (error) {
