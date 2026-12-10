@@ -727,6 +727,32 @@ router.post('/transfer', async (req, res) => {
     }
     if (Number(fromWallet.balance) < amount) throw httpError(400, 'Insufficient balance in source wallet');
 
+    // Same transfer (same wallets, same amount) saved in the last 10 minutes? Most likely the
+    // button was pressed again — ask first. The client resends with confirm_duplicate: true.
+    if (req.body.confirm_duplicate !== true) {
+      const dup = await client.query(
+        `SELECT d.created_at, s.name AS staff_name
+           FROM wallet_transactions d
+           JOIN wallet_transactions c ON c.id = d.reference_id AND c.wallet_id = $2
+                AND c.type = 'credit' AND c.category = 'Transfer'
+           LEFT JOIN staff s ON s.id = d.staff_id
+          WHERE d.wallet_id = $1 AND d.type = 'debit' AND d.category = 'Transfer'
+            AND d.amount = $3 AND COALESCE(d.is_reversal, FALSE) = FALSE
+            AND d.created_at > NOW() - INTERVAL '10 minutes'
+          ORDER BY d.created_at DESC LIMIT 1`,
+        [fromId, toId, amount]
+      );
+      if (dup.rows.length) {
+        const mins = Math.max(0, Math.round((Date.now() - new Date(dup.rows[0].created_at).getTime()) / 60000));
+        const ago = mins < 1 ? 'less than a minute ago' : `${mins} minute${mins === 1 ? '' : 's'} ago`;
+        const err = httpError(409,
+          `₹${amount} was already moved from ${fromWallet.name} to ${toWallet.name} ${ago}` +
+          `${dup.rows[0].staff_name ? ` by ${dup.rows[0].staff_name}` : ''}. Move it again?`);
+        err.code = 'DUPLICATE_TRANSFER';
+        throw err;
+      }
+    }
+
     const debit = await client.query(
       `INSERT INTO wallet_transactions
          (wallet_id, staff_id, type, amount, description, category, reference_type, created_at)
@@ -771,7 +797,10 @@ router.post('/transfer', async (req, res) => {
   } catch (err) {
     await client.query('ROLLBACK');
     console.error('Error processing transfer:', err);
-    res.status(err.status || 500).json({ error: err.status ? err.message : 'Failed to process transfer' });
+    res.status(err.status || 500).json({
+      error: err.status ? err.message : 'Failed to process transfer',
+      ...(err.code === 'DUPLICATE_TRANSFER' ? { code: err.code } : {}),
+    });
   } finally {
     client.release();
   }

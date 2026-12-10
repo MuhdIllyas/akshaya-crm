@@ -1,4 +1,5 @@
 import express from 'express';
+import crypto from 'crypto';
 import pool from '../db.js';
 import { authMiddleware } from './staff.js';
 import { logActivity } from "../utils/activityLogger.js";
@@ -1560,22 +1561,26 @@ router.post('/records/:id/pay', authMiddleware(['admin', 'superadmin']), async (
       const description = `Salary Payout: ${record.staff_name} (${monthString})`;
 
       // 6. Log into Expenses Table (NOW INCLUDES team_id)
+      // correction group from the start, so a later correction replaces this debit everywhere
+      const salaryGroupId = crypto.randomUUID();
       const expRes = await client.query(`
           INSERT INTO expenses (
               centre_id, wallet_id, category_id, category, amount, expense_date, staff_id,
-              description, payment_method, status, created_at, approved_at, approved_by, team_id
-          ) VALUES ($1, $2, 1, 'Salary', $3, CURRENT_DATE, $4, $5, 'Wallet Transfer', 'approved', NOW(), NOW(), $6, $7)
+              description, payment_method, status, created_at, approved_at, approved_by, team_id,
+              correction_group_id
+          ) VALUES ($1, $2, 1, 'Salary', $3, CURRENT_DATE, $4, $5, 'Wallet Transfer', 'approved', NOW(), NOW(), $6, $7, $8)
           RETURNING id
-      `, [record.centre_id, wallet_id, amount, record.staff_id, description, req.user.id, teamId]);
+      `, [record.centre_id, wallet_id, amount, record.staff_id, description, req.user.id, teamId, salaryGroupId]);
 
       const newExpenseId = expRes.rows[0].id;
 
       // 7. Log into Wallet Transactions Table
       await client.query(`
           INSERT INTO wallet_transactions (
-              wallet_id, amount, type, description, reference_type, reference_id, staff_id, category, created_at
-          ) VALUES ($1, $2, 'debit', $3, 'expense', $4, $5, 'Expense', NOW())
-      `, [wallet_id, amount, description, newExpenseId, req.user.id]);
+              wallet_id, amount, type, description, reference_type, reference_id, staff_id, category,
+              correction_group_id, created_at
+          ) VALUES ($1, $2, 'debit', $3, 'expense', $4, $5, 'Expense', $6, NOW())
+      `, [wallet_id, amount, description, newExpenseId, req.user.id, salaryGroupId]);
 
       // 8. Lock the Salary Record as Paid
       const updateRes = await client.query(`

@@ -749,7 +749,21 @@ router.put("/:id/correct", async (req, res) => {
       return res.json({ message: "Expense team corrected", data: { ...original, team_id: newTeamId } });
     }
 
-    const groupId = original.correction_group_id || crypto.randomUUID();
+    // The original expense (e.g. a salary payout) may have no correction group yet. Put the
+    // original expense and its wallet debit into the new group FIRST — otherwise the old debit
+    // stays "the latest of its own group" and the daily summary / ledger keep counting it next
+    // to the corrected one (the expense would be counted twice).
+    let groupId = original.correction_group_id;
+    if (!groupId) {
+      groupId = crypto.randomUUID();
+      await client.query(`UPDATE expenses SET correction_group_id = $1 WHERE id = $2`, [groupId, expenseId]);
+      await client.query(
+        `UPDATE wallet_transactions SET correction_group_id = $1
+          WHERE reference_id = $2 AND reference_type = 'expense' AND category = 'Expense'
+            AND correction_group_id IS NULL`,
+        [groupId, expenseId]
+      );
+    }
  
     const countRes = await client.query(
       `SELECT COUNT(*)::int AS n FROM expenses WHERE correction_group_id = $1 AND COALESCE(is_reversal, FALSE) = FALSE`,
