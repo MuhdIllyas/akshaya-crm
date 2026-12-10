@@ -280,8 +280,13 @@ export const transferWallet = async (transferData) => {
       });
     } catch (err) {
       // the same transfer was saved a few minutes ago: ask before saving it again
-      if (err.response?.status === 409 && err.response?.data?.code === "DUPLICATE_TRANSFER"
-          && window.confirm(err.response.data.error)) {
+      if (err.response?.status === 409 && err.response?.data?.code === "DUPLICATE_TRANSFER") {
+        if (!window.confirm(err.response.data.error)) {
+          // the user chose not to repeat it: say so plainly instead of repeating the question
+          const cancelled = new Error("Transfer not saved.");
+          cancelled.cancelled = true;
+          throw cancelled;
+        }
         response = await axios.post(`${API_URL}/api/wallet/transfer`,
           { ...transferData, confirm_duplicate: true },
           { headers: { Authorization: `Bearer ${token}` } });
