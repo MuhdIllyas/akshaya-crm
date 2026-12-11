@@ -507,6 +507,7 @@ const Chat = ({
     }
   };
 
+  const typingWhenTapped = useRef(false); // was the typing box in use when Send was tapped?
   const handleSendMessage = () => {
     if ((!newMessage.trim() && !fileToUpload) || !activeConversation) return;
 
@@ -1521,7 +1522,7 @@ const Chat = ({
               onPaste={handlePaste}
               placeholder={windowClosed ? "Reply window closed — send a template" : writingNote ? "Internal note for staff…" : "Message"}
               disabled={inputDisabled}
-              className="flex-1 min-w-0 resize-none bg-transparent border-0 focus:ring-0 focus:outline-none text-[15px] leading-6 text-slate-800 placeholder:text-slate-400 py-1.5 px-1 max-h-[140px] disabled:cursor-not-allowed"
+              className="flex-1 min-w-0 resize-none bg-transparent border-0 focus:ring-0 focus:outline-none text-[15px] max-md:text-base leading-6 text-slate-800 placeholder:text-slate-400 py-1.5 px-1 max-h-[140px] disabled:cursor-not-allowed"
             />
 
             <input
@@ -1543,7 +1544,16 @@ const Chat = ({
 
           <motion.button
             whileTap={{ scale: 0.92 }}
-            onClick={handleSendMessage}
+            // Keep the focus in the typing box: a tap on Send would otherwise move it to the
+            // button, and on a phone the keyboard closes after every message. If a phone moves
+            // it anyway, it is put back during the same tap, which keeps the keyboard open.
+            onPointerDown={(e) => { typingWhenTapped.current = document.activeElement === chatInputRef.current; e.preventDefault(); }}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              handleSendMessage();
+              if (typingWhenTapped.current && document.activeElement !== chatInputRef.current) chatInputRef.current?.focus();
+              typingWhenTapped.current = false;
+            }}
             disabled={!canSend}
             className={`h-11 w-11 shrink-0 rounded-xl flex items-center justify-center transition shadow-sm ${
               canSend

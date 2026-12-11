@@ -73,6 +73,7 @@ import staffperformanceRoutes from "./routes/staffPerformance.js";
 import staffBadgeRoutes from "./routes/staffBadges.js";
 import entryFlagRoutes from "./routes/entryFlags.js";
 import deskScanRoutes from "./routes/deskScans.js";
+import { staffRouter as scanLinkRoutes, publicRouter as customerUploadRoutes } from "./routes/customerUploads.js";
 import attendancePhoneRoutes from "./routes/attendancePhones.js";
 import pushRoutes from "./routes/push.js";
 import yearRecapRoutes from "./routes/yearRecap.js";
@@ -89,6 +90,7 @@ import printAgentRoutes from "./routes/printAgent.js";
 import communicationRoutes from "./routes/communication.js";
 
 //notification routes
+import { markAtDesk } from "./utils/notificationDevices.js";
 import notificationRoutes from "./routes/notifications.js";
 
 //Operation Hub
@@ -372,10 +374,12 @@ socketServer.on("connection", (socket) => {
      CHAT CONVERSATION ROOMS
   ========================== */
 
-  socket.on("join", ({ staffId, centreId }) => {
-    socket.join(room(`user:${staffId}`));
-    socket.join(room(`centre:${centreId}`));
-  });
+  // (There is no "join" message for user/centre rooms: everyone is put in their own rooms
+  // above. Letting the client name a staff id would let anyone hear another person's
+  // notifications, which can quote their Phone <-> desk texts.)
+
+  // The website on a computer says so while it is being used: phones stay quiet then
+  socket.on("at_desk", () => runWithTenant(org, () => markAtDesk(user.id)));
 
   socket.on("join_conversation", (conversationId) => {
     socket.join(room(`conversation:${conversationId}`));
@@ -539,6 +543,8 @@ app.use('/api/staffperformance', staffperformanceRoutes);
 app.use('/api/staffbadges', staffBadgeRoutes);
 app.use('/api/entry-flags', entryFlagRoutes);
 app.use('/api/scans', deskScanRoutes);
+app.use('/api/scan-links', scanLinkRoutes); // customer upload links (staff)
+app.use('/api/customer-upload', customerUploadRoutes); // customer upload (public, by link)
 app.use('/api/attendance-phones', attendancePhoneRoutes);
 app.use('/api/push', pushRoutes);
 app.use('/api/yearrecap', yearRecapRoutes);

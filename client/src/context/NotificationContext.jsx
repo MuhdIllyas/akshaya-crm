@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { socket } from '../services/socket.js';
 import { toast } from 'react-toastify';
 import { getNotificationLink, goTo } from '../utils/notificationLinks';
+import { reportAtDesk, showsHere, unreadHere } from '../utils/notificationDevices';
 
 const NotificationContext = createContext();
 
@@ -32,7 +33,7 @@ export const NotificationProvider = ({ children }) => {
         
         const data = await res.json();
         if (data.unread !== undefined) {
-          setUnreadCount(data.unread);
+          setUnreadCount(unreadHere(data));
         }
       } catch (error) {
         console.error('Failed to fetch unread count:', error);
@@ -45,10 +46,12 @@ export const NotificationProvider = ({ children }) => {
   // 2. Listen to Global Socket Events
   useEffect(() => {
     const handleNotificationCount = (data) => {
-      setUnreadCount(data.unread);
+      setUnreadCount(unreadHere(data));
     };
 
     const handleNewNotification = (notification) => {
+      if (!showsHere(notification)) return; // meant for their other device
+
       // Optimistically increase the bell count instantly
       setUnreadCount((prev) => prev + 1);
 
@@ -101,6 +104,9 @@ export const NotificationProvider = ({ children }) => {
       socket.off('notification', handleNewNotification);
     };
   }, []);
+
+  // 3. While this computer is being used, the phone stays quiet
+  useEffect(() => reportAtDesk(socket), []);
 
   // Provide a manual way to update the count from UI components
   const decrementUnread = () => setUnreadCount((prev) => Math.max(0, prev - 1));

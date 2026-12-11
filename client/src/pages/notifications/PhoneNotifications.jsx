@@ -36,7 +36,7 @@ const PhoneNotifications = () => {
   const load = useCallback(async () => {
     setFailed(false);
     try {
-      const res = await fetch(`${API}/api/notifications?limit=50`, { headers: auth() });
+      const res = await fetch(`${API}/api/notifications?limit=50&device=phone`, { headers: auth() });
       if (!res.ok) throw new Error("load");
       const data = await res.json();
       const list = Array.isArray(data?.notifications) ? data.notifications : Array.isArray(data) ? data : [];
@@ -66,7 +66,7 @@ const PhoneNotifications = () => {
     setItems((p) => p.map((x) => ({ ...x, isRead: true })));
     lastUnread.current = 0;
     clearUnread();
-    fetch(`${API}/api/notifications/read-all`, { method: "PATCH", headers: auth() }).catch(() => {});
+    fetch(`${API}/api/notifications/read-all?device=phone`, { method: "PATCH", headers: auth() }).catch(() => {});
   };
   const open = (n) => {
     markRead(n);

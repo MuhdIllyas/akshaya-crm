@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
+import { showsHere } from '@/utils/notificationDevices';
 import {
   FiBell, FiMessageCircle, FiAtSign, FiBriefcase, FiCheckSquare,
   FiCalendar, FiDollarSign, FiUsers, FiStar, FiClock, FiX,
@@ -112,9 +113,14 @@ export const mapDBNotificationToUI = (dbNotif) => {
   const meta = dbNotif.metadata || {};
   const aboutPhone = dbNotif.related_entity_type === 'staff' && /attendance phone/i.test(dbNotif.title || '');
 
-  // A scan sent from the phone: the list of scans (staff and supervisors have that page)
+  // Phone <-> desk: the end it was sent to (staff and supervisors have that page)
   if (dbNotif.related_entity_type === 'desk_scan' && staffLike) {
-    actionUrl = '/dashboard/staff/scans';
+    actionUrl = `/dashboard/staff/scans?tab=${meta.direction === 'to_phone' ? 'phone' : 'desk'}`;
+  }
+
+  // A customer sent documents through an upload link
+  if (dbNotif.related_entity_type === 'upload_link' && staffLike) {
+    actionUrl = '/dashboard/staff/scans?tab=desk';
   }
 
   // Attendance phones: a request goes to the page where it is approved,
@@ -145,7 +151,7 @@ export const mapDBNotificationToUI = (dbNotif) => {
       
       type: typeStr,
       icon: typeStr === 'salary_paid' ? FiDollarSign :
-            entity === 'desk_scan' ? FiFileText :
+            entity === 'desk_scan' || entity === 'upload_link' ? FiFileText :
             aboutPhone ? FiPhone :
             entity === 'service_entry' && meta.entry_flag_id ? FiAlertCircle :
             entity === 'expense' || typeStr.includes('expense') ? FiDollarSign :
@@ -477,7 +483,7 @@ const NotificationsPage = () => {
   useEffect(() => {
     const fetchNotifications = async () => {
       try {
-        const res = await fetch(`${API_BASE_URL}/api/notifications?limit=50`, {
+        const res = await fetch(`${API_BASE_URL}/api/notifications?limit=50&device=desk`, {
           headers: { 'Authorization': `Bearer ${token}` }
         });
         const data = await res.json();
@@ -505,6 +511,7 @@ const NotificationsPage = () => {
 
     // Socket Listeners
     const handleNewNotification = (newDbNotif) => {
+      if (!showsHere(newDbNotif, 'desk')) return; // meant for the phone
       setNotifications((prev) => [mapDBNotificationToUI(newDbNotif), ...prev]);
     };
 
@@ -635,7 +642,7 @@ const NotificationsPage = () => {
     toast.success('All notifications marked as read');
 
     try {
-      await fetch(`${API_BASE_URL}/api/notifications/read-all`, {
+      await fetch(`${API_BASE_URL}/api/notifications/read-all?device=desk`, {
         method: 'PATCH',
         headers: { 'Authorization': `Bearer ${token}` }
       });
