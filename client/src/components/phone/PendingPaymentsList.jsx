@@ -150,7 +150,9 @@ const CollectSheet = ({ payment, onClose, onSaved }) => {
   );
 };
 
-const PendingPaymentsList = ({ scope, summaryText = "Still to collect" }) => {
+/* centreId: a superadmin looking at one centre. readOnly: no Collect button (the superadmin
+   only looks; the centre collects). */
+const PendingPaymentsList = ({ scope, centreId, readOnly = false, summaryText = "Still to collect" }) => {
   const [rows, setRows] = useState(null);
   const [failed, setFailed] = useState(false);
   const [typed, setTyped] = useState("");
@@ -159,7 +161,7 @@ const PendingPaymentsList = ({ scope, summaryText = "Still to collect" }) => {
 
   const load = useCallback(() => {
     setFailed(false);
-    getPendingPayments(scope ? { scope } : {})
+    getPendingPayments({ ...(scope ? { scope } : {}), ...(centreId ? { centreId } : {}) })
       .then((d) => setRows(listOf(d, "payments").map((r) => ({
         id: String(r.service_entry_id || r.id),
         name: r.customer_name || "No name",
@@ -170,7 +172,7 @@ const PendingPaymentsList = ({ scope, summaryText = "Still to collect" }) => {
         days: daysSince(r.created_at),
       })).filter((r) => r.due > 0)))
       .catch(() => { setFailed(true); setRows((prev) => prev || []); });
-  }, [scope]);
+  }, [scope, centreId]);
   useEffect(() => { load(); }, [load]);
 
   const q = typed.trim().toLowerCase();
@@ -226,10 +228,12 @@ const PendingPaymentsList = ({ scope, summaryText = "Still to collect" }) => {
                     {r.days !== null ? ` · ${r.days === 0 ? "today" : `${plural(r.days, "day")} ago`}` : ""}
                   </p>
                   <p className="mt-0.5 break-words text-sm text-slate-600">{[r.phone, r.staff && `Entry by ${r.staff}`].filter(Boolean).join(" · ")}</p>
-                  <button type="button" onClick={() => setCollect(r)} aria-label={`Collect payment from ${r.name}`}
-                    className="mt-3 min-h-[48px] w-full rounded-full bg-navy-700 text-sm font-semibold text-white">
-                    Collect
-                  </button>
+                  {!readOnly && (
+                    <button type="button" onClick={() => setCollect(r)} aria-label={`Collect payment from ${r.name}`}
+                      className="mt-3 min-h-[48px] w-full rounded-full bg-navy-700 text-sm font-semibold text-white">
+                      Collect
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
