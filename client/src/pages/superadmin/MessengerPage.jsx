@@ -430,7 +430,8 @@ const MessengerPage = ({ user }) => {
     const measureIfFree = () => { if (!keyboard) measure(); };
     const stopFollowing = followKeyboard(() => messengerRootRef.current, (open) => {
       keyboard = open;
-      if (!open) measure();
+      // again a little later: from the Home Screen the height comes back late
+      if (!open) { measure(); setTimeout(measureIfFree, 400); }
     });
     const vv = window.visualViewport;
     measure();
@@ -3227,7 +3228,7 @@ const renderTasksView = () => {
     <div
       ref={messengerRootRef}
       style={{ height: messengerHeight ? `${messengerHeight}px` : "100dvh" }}
-      className="relative flex flex-col md:flex-row w-full overflow-hidden bg-slate-50 max-md:-m-3 max-md:w-[calc(100%+1.5rem)]"
+      className="no-focus-slide relative flex flex-col md:flex-row w-full overflow-hidden bg-slate-50 max-md:-m-3 max-md:w-[calc(100%+1.5rem)]"
     >
       <AnimatePresence mode="wait">
         {isNewChatModalOpen && (<NewChatModal key="new-chat-modal" isOpen={isNewChatModalOpen} onClose={() => setIsNewChatModalOpen(false)} onCreate={handleCreateConversation} staffList={staffList} centresMap={centresMap} />)}
