@@ -67,6 +67,10 @@ import StaffFlaggedEntry from "./pages/staff/StaffFlaggedEntry";
 import StaffMobileEntry from "./pages/staff/StaffMobileEntry";
 import StaffScan from "./pages/staff/StaffScan";
 import StaffScans from "./pages/staff/StaffScans";
+import StaffSign from "./pages/staff/StaffSign";
+import StaffPhoto from "./pages/staff/StaffPhoto";
+import StaffCustomerUpload from "./pages/staff/StaffCustomerUpload";
+import PublicUpload from "./pages/PublicUpload";
 import ServiceEntry from "./pages/staff/ServiceEntry";
 import Leads from "./pages/leads/Leads";
 import LiveScreens from "./pages/screens/LiveScreens";
@@ -368,6 +372,8 @@ const App = () => {
         {/* 3. DYNAMIC PUBLIC PAGES */}
         <Route path="/review/:token" element={<PublicReview />} />
         <Route path="/track/:trackingId" element={<PublicTrackingPage />} />
+        {/* Customer upload: a customer sends documents from their own phone, by a staff member's link */}
+        <Route path="/upload/:token" element={<PublicUpload />} />
         <Route path="/print" element={<SelfServicePrint />} />
 
         <Route element={<ProtectedRoute />}>
@@ -396,6 +402,10 @@ const App = () => {
             {/* Scan to desk: scan on the phone, pick it up on the computer */}
             <Route path="staff/scan" element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><StaffScan /></ProtectedRoute>} />
             <Route path="staff/scans" element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><StaffScans /></ProtectedRoute>} />
+            {/* Phone <-> desk: signature and passport photo from the phone, customers' own uploads */}
+            <Route path="staff/sign" element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><StaffSign /></ProtectedRoute>} />
+            <Route path="staff/photo" element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><StaffPhoto /></ProtectedRoute>} />
+            <Route path="staff/customer-upload" element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><StaffCustomerUpload /></ProtectedRoute>} />
             {/* The supervisor's own staff dashboard (token queue, online work, punch in) */}
             <Route path="supervisor/mywork" element={<ProtectedRoute allowedRoles={["supervisor"]}><StaffDashboard bannerSlot={<SupervisorWorkStrip />} /></ProtectedRoute>} />
             <Route path="supervisor/expenses" element={<ProtectedRoute allowedRoles={["supervisor"]}><AdminExpenseManagement /></ProtectedRoute>} />

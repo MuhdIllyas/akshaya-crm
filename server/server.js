@@ -73,6 +73,7 @@ import staffperformanceRoutes from "./routes/staffPerformance.js";
 import staffBadgeRoutes from "./routes/staffBadges.js";
 import entryFlagRoutes from "./routes/entryFlags.js";
 import deskScanRoutes from "./routes/deskScans.js";
+import { staffRouter as scanLinkRoutes, publicRouter as customerUploadRoutes } from "./routes/customerUploads.js";
 import attendancePhoneRoutes from "./routes/attendancePhones.js";
 import pushRoutes from "./routes/push.js";
 import yearRecapRoutes from "./routes/yearRecap.js";
@@ -540,6 +541,8 @@ app.use('/api/staffperformance', staffperformanceRoutes);
 app.use('/api/staffbadges', staffBadgeRoutes);
 app.use('/api/entry-flags', entryFlagRoutes);
 app.use('/api/scans', deskScanRoutes);
+app.use('/api/scan-links', scanLinkRoutes); // customer upload links (staff)
+app.use('/api/customer-upload', customerUploadRoutes); // customer upload (public, by link)
 app.use('/api/attendance-phones', attendancePhoneRoutes);
 app.use('/api/push', pushRoutes);
 app.use('/api/yearrecap', yearRecapRoutes);

@@ -112,9 +112,9 @@ export const mapDBNotificationToUI = (dbNotif) => {
   const meta = dbNotif.metadata || {};
   const aboutPhone = dbNotif.related_entity_type === 'staff' && /attendance phone/i.test(dbNotif.title || '');
 
-  // A scan sent from the phone: the list of scans (staff and supervisors have that page)
+  // Phone <-> desk: the end it was sent to (staff and supervisors have that page)
   if (dbNotif.related_entity_type === 'desk_scan' && staffLike) {
-    actionUrl = '/dashboard/staff/scans';
+    actionUrl = `/dashboard/staff/scans?tab=${meta.direction === 'to_phone' ? 'phone' : 'desk'}`;
   }
 
   // Attendance phones: a request goes to the page where it is approved,
