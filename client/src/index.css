@@ -120,3 +120,11 @@
   background: #d1d5db;
   border-radius: 6px;
 }
+
+/* iPhone: Safari zooms the whole page in when a text box with letters under 16 px is
+   tapped, and stays zoomed. At 16 px it doesn't. (Only iPhone and iPad know this property.) */
+@supports (-webkit-touch-callout: none) {
+  @media (max-width: 767px) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select { font-size: max(1rem, 16px) !important; }
+  }
+}

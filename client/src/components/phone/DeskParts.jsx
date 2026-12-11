@@ -8,15 +8,20 @@ import { FiArrowLeft, FiCheckCircle, FiPlus } from "react-icons/fi";
 const homePath = () => `/dashboard/${localStorage.getItem("role") === "supervisor" ? "supervisor" : "staff"}`;
 const INBOX_PATH = "/dashboard/staff/scans";
 
-export const PhoneShell = ({ title, back, wide = false, children }) => (
-  <div className={`-m-3 min-h-full bg-navy-50 md:rounded-2xl p-4 pb-6 sm:-m-5 md:m-0 ${wide ? "md:max-w-3xl" : "md:max-w-xl"}`}>
+/* The page fills the screen on a phone and the whole content card on a computer.
+   "narrow" keeps the content itself in a readable column in the middle (signature). */
+export const DESK_PAGE = "max-md:-m-3 max-md:min-h-full bg-navy-50 p-4 pb-6 md:-m-6 md:min-h-[calc(100dvh-7rem)] md:rounded-2xl md:p-6";
+export const PhoneShell = ({ title, back, narrow = false, children }) => (
+  <div className={DESK_PAGE}>
+   <div className={narrow ? "mx-auto md:max-w-2xl" : ""}>
     <div className="mb-3 flex items-center gap-2">
       {back
         ? <button type="button" onClick={back} aria-label="Back" className="grid h-11 w-11 place-items-center rounded-full text-slate-800 hover:bg-navy-100"><FiArrowLeft className="h-5 w-5" aria-hidden="true" /></button>
         : <Link to={homePath()} aria-label="Back" className="grid h-11 w-11 place-items-center rounded-full text-slate-800 hover:bg-navy-100"><FiArrowLeft className="h-5 w-5" aria-hidden="true" /></Link>}
-      <h1 className="text-xl font-semibold text-slate-900">{title}</h1>
+      <h1 className="text-xl font-semibold text-slate-900 md:text-2xl md:font-bold">{title}</h1>
     </div>
     {children}
+   </div>
   </div>
 );
 

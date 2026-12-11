@@ -6,8 +6,9 @@ const socketNotifications = {
     if (io) io.to(`user:${recipientStaffId}`).emit('notification', notification);
   },
 
-  emitUnreadCount: (recipientStaffId, count) => {
-    if (io) io.to(`user:${recipientStaffId}`).emit('notification_count', { unread: count });
+  // counts: { unread, unread_desk, unread_phone }
+  emitUnreadCount: (recipientStaffId, counts) => {
+    if (io) io.to(`user:${recipientStaffId}`).emit('notification_count', counts);
   },
 
   emitNotificationUpdated: (recipientStaffId, notification) => {

@@ -7,6 +7,7 @@ import {
   applyLook, fitToSize, formatBytes, FULL_QUAD, detectCorners, isFullQuad, isRectQuad, quadSize, rotateQuad, validQuad, warpQuad,
 } from "@/utils/scanImage";
 import { uploadScan } from "/src/services/scans";
+import { DESK_PAGE } from "@/components/phone/DeskParts";
 
 /* /dashboard/staff/scan — Scan to desk. Take photos of a document with the phone,
    mark the four corners of each page (they are found automatically where possible) so
@@ -462,7 +463,7 @@ const StaffScan = () => {
     setPages([]); setCurrent(0); setSent([]); setCustomer(""); setError(""); setTooBig(null); setStep("pages");
   };
 
-  const shell = "-m-3 min-h-full bg-navy-50 md:rounded-2xl p-4 pb-6 sm:-m-5 md:m-0 md:max-w-xl";
+  const shell = `${DESK_PAGE} md:[&>*]:mx-auto md:[&>*]:max-w-2xl`;
   const header = (title, back) => (
     <div className="mb-3 flex items-center gap-2">
       {back

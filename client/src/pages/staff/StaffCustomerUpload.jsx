@@ -126,9 +126,9 @@ const StaffCustomerUpload = () => {
     const state = linkState(link);
     const open = state === "Open";
     return (
-      <PhoneShell title="Customer upload" back={newLink} wide>
-        <div className="grid gap-4 md:grid-cols-[auto,1fr]">
-          <div className="rounded-2xl bg-white p-4 text-center shadow-sm">
+      <PhoneShell title="Customer upload" back={newLink}>
+        <div className="grid gap-4 md:grid-cols-[minmax(290px,360px)_1fr] md:items-start md:gap-6">
+          <div className="rounded-2xl bg-white p-4 text-center shadow-sm md:p-6">
             <p className="text-base font-semibold text-slate-900">{link.customer_name}</p>
             {active.url && open ? (
               <>
@@ -150,7 +150,7 @@ const StaffCustomerUpload = () => {
             </p>
           </div>
 
-          <div className="space-y-3">
+          <div className="min-w-0 space-y-3 md:space-y-4">
             {active.url && open && (
               <div className="rounded-2xl bg-white p-4 shadow-sm">
                 <p className="text-sm font-semibold text-slate-800">Or send the link</p>
@@ -173,7 +173,7 @@ const StaffCustomerUpload = () => {
               {files.length === 0 ? (
                 <p className="mt-1 text-sm text-slate-600">{open ? "Waiting for the customer… files show up here as they arrive." : "Nothing was sent."}</p>
               ) : (
-                <ul className="mt-2 space-y-2">
+                <ul className="mt-2 grid gap-2 xl:grid-cols-2">
                   {files.map((f) => {
                     const Icon = f.mime_type === "application/pdf" ? FiFileText : FiImage;
                     return (
@@ -195,14 +195,16 @@ const StaffCustomerUpload = () => {
               <p className="mt-2 text-xs text-slate-600">They are also in Phone ↔ Desk, and are deleted after 7 days.</p>
             </div>
 
+            <div className="space-y-3 md:flex md:flex-row-reverse md:gap-3 md:space-y-0">
             {open && (
-              <button type="button" onClick={close} className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full border border-red-300 text-sm font-semibold text-red-800">
+              <button type="button" onClick={close} className="inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full border border-red-300 text-sm font-semibold text-red-800">
                 <FiLock className="h-4 w-4" aria-hidden="true" /> Close the link now
               </button>
             )}
             <PrimaryButton onClick={newLink}>
               <FiPlus className="h-5 w-5" aria-hidden="true" /> New link for another customer
             </PrimaryButton>
+            </div>
           </div>
         </div>
       </PhoneShell>
@@ -211,6 +213,8 @@ const StaffCustomerUpload = () => {
 
   return (
     <PhoneShell title="Customer upload">
+      <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-6">
+      <div className="md:rounded-2xl md:bg-white md:p-6 md:shadow-sm">
       <div className="rounded-3xl bg-navy-100 p-5 text-navy-900">
         <p className="flex items-center gap-2 text-base font-semibold"><FiUploadCloud className="h-5 w-5" aria-hidden="true" /> Let the customer send their documents</p>
         <p className="mt-1 text-sm text-navy-800">Make a link, show the QR code, and the customer sends photos or PDFs from their own phone. No WhatsApp forwarding, and the link stops working on its own.</p>
@@ -225,15 +229,17 @@ const StaffCustomerUpload = () => {
       <PrimaryButton onClick={make} disabled={busy} className="mt-4">
         {busy ? "Making…" : "Make link and QR code"}
       </PrimaryButton>
+      </div>
 
-      {recent.length > 0 && (
-        <section aria-labelledby="cu-recent" className="mt-6">
-          <h2 id="cu-recent" className="mb-2 text-sm font-semibold text-slate-800">Today's links</h2>
+      {/* On a phone an empty list is left out; on a computer its column says so */}
+        <section aria-labelledby="cu-recent" className={`mt-6 md:rounded-2xl md:bg-white md:p-6 md:shadow-sm lg:mt-0 ${recent.length ? "" : "max-lg:hidden"}`}>
+          <h2 id="cu-recent" className="mb-2 text-sm font-semibold text-slate-800 md:text-base">Today's links</h2>
+          {recent.length === 0 && <p className="text-sm text-slate-600">No links yet today. Each link you make is listed here with the files it brought in, so you can open it again.</p>}
           <ul className="space-y-2">
             {recent.map((l) => (
               <li key={l.id}>
                 <button type="button" onClick={() => { setFiles([]); setActive({ link: l }); }}
-                  className="flex min-h-[52px] w-full items-center justify-between gap-3 rounded-xl bg-white px-3 text-left shadow-sm">
+                  className="flex min-h-[52px] w-full items-center justify-between gap-3 rounded-xl bg-white px-3 text-left shadow-sm md:bg-navy-50 md:shadow-none md:hover:bg-navy-100">
                   <span className="min-w-0">
                     <span className="block truncate text-[15px] font-semibold text-slate-900">{l.customer_name}</span>
                     <span className="block text-sm text-slate-600">{clock(l.created_at)} · {l.files_received} file{l.files_received === 1 ? "" : "s"}</span>
@@ -244,7 +250,7 @@ const StaffCustomerUpload = () => {
             ))}
           </ul>
         </section>
-      )}
+      </div>
     </PhoneShell>
   );
 };

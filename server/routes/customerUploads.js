@@ -207,23 +207,25 @@ publicRouter.post('/:token', (req, res, next) => {
 
     storedPath = await storeFile(link.staff_id, req.file.buffer, mime);
     const fileName = cleanFileName(`${link.customer_name} - ${number}`, TYPES[mime]);
-    const row = await pool.query(
+    await pool.query(
       `INSERT INTO desk_scans (staff_id, centre_id, kind, direction, file_name, stored_path, mime_type, size_bytes, pages, from_label, upload_link_id)
        VALUES ($1, $2, 'customer', 'to_desk', $3, $4, $5, $6, 1, $7, $8) RETURNING id`,
       [link.staff_id, link.centre_id, fileName, storedPath, mime, req.file.size, link.customer_name, link.id]
     );
 
-    notificationService.createNotification({
-      recipientStaffId: link.staff_id,
+    // One notification per link, refreshed as more files come in, not one per file
+    notificationService.createOrBumpBulkNotifications({
+      recipientStaffIds: [link.staff_id],
       centreId: link.centre_id,
-      relatedEntityType: 'desk_scan',
-      relatedEntityId: row.rows[0].id,
+      relatedEntityType: 'upload_link',
+      relatedEntityId: link.id,
       type: NOTIFICATION_TYPES.SYSTEM,
       category: NOTIFICATION_CATEGORIES.WORK,
-      title: `Document from ${link.customer_name}`,
-      message: `${fileName} is ready in Phone ↔ Desk.`,
+      title: number > 1 ? `${number} documents from ${link.customer_name}` : `Document from ${link.customer_name}`,
+      message: number > 1 ? 'They are ready in Phone ↔ Desk.' : `${fileName} is ready in Phone ↔ Desk.`,
+      pushUpdates: false,
       priority: 'normal',
-      metadata: { desk_scan_id: row.rows[0].id, direction: 'to_desk', kind: 'customer', upload_link_id: link.id },
+      metadata: { upload_link_id: link.id },
     }).catch((err) => console.error('Customer upload notification failed:', err.message));
 
     res.status(201).json({ received: true, files_left: Math.max(0, claim.rows[0].max_files - number) });

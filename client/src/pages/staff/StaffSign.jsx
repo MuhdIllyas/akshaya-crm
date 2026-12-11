@@ -211,14 +211,14 @@ const StaffSign = () => {
 
   if (sent) {
     return (
-      <PhoneShell title="Signature to desk">
+      <PhoneShell narrow title="Signature to desk">
         <SentCard item={sent} againLabel="Take another signature" onAgain={again} />
       </PhoneShell>
     );
   }
 
   return (
-    <PhoneShell title="Signature to desk">
+    <PhoneShell narrow title="Signature to desk">
       <p className="mb-2 px-1 text-sm text-slate-700">Hand the phone to the customer and ask them to sign in the box. Turn the phone sideways for more room.</p>
       <div ref={wrap} className="relative">
         <canvas ref={pad} role="img" aria-label="Signature box. Sign here with a finger."

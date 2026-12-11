@@ -2,30 +2,34 @@ import pool from '../db.js';
 import socketNotifications from '../utils/socketNotifications.js';
 import { NOTIFICATION_TYPES } from '../utils/notificationTemplates.js';
 import { pushNotification } from '../utils/push.js';
+import { deviceParam, shownOnSql } from '../utils/notificationDevices.js';
+
+// Unread in all, and as a computer and a phone show it (see notificationDevices.js)
+const unreadCounts = async (staffId) => {
+  const { rows } = await pool.query(
+    `SELECT COUNT(*)::int AS unread,
+            (COUNT(*) FILTER (WHERE ${shownOnSql('desk')}))::int AS unread_desk,
+            (COUNT(*) FILTER (WHERE ${shownOnSql('phone')}))::int AS unread_phone
+       FROM notifications n WHERE n.recipient_staff_id = $1 AND n.is_read = false`,
+    [staffId]
+  );
+  return rows[0];
+};
 
 // 🔥 UPDATED: Uses 'pool' instead of 'client' so it reads committed data outside the transaction
 const syncUnreadCount = async (staffId) => {
-  const countRes = await pool.query(
-    `SELECT COUNT(*) FROM notifications WHERE recipient_staff_id = $1 AND is_read = false`,
-    [staffId]
-  );
-  const unreadCount = parseInt(countRes.rows[0].count, 10);
-  socketNotifications.emitUnreadCount(staffId, unreadCount);
-  return unreadCount;
+  const counts = await unreadCounts(staffId);
+  socketNotifications.emitUnreadCount(staffId, counts);
+  return counts.unread;
 };
 
 const notificationService = {
 
-  async getUnreadCount(staffId) {
-    const result = await pool.query(
-      `SELECT COUNT(*) FROM notifications WHERE recipient_staff_id = $1 AND is_read = false`,
-      [staffId]
-    );
-    return parseInt(result.rows[0].count, 10);
-  },  
+  /** { unread, unread_desk, unread_phone } */
+  getUnreadCounts: unreadCounts,  
 
   async getPaginatedNotifications(staffId, queryParams) {
-    const { page = 1, limit = 50, unread, type, category } = queryParams;
+    const { page = 1, limit = 50, unread, type, category, device } = queryParams;
     const offset = (page - 1) * limit;
 
     // 🔥 ADDED LEFT JOINS TO GRAB NAMES
@@ -39,6 +43,7 @@ const notificationService = {
     let paramIdx = 2;
 
     if (unread === 'true') baseQuery += ` AND n.is_read = false`;
+    if (deviceParam(device)) baseQuery += ` AND ${shownOnSql(device)}`;
     if (type) { baseQuery += ` AND n.type = $${paramIdx++}`; params.push(type); }
     if (category) { baseQuery += ` AND n.category = $${paramIdx++}`; params.push(category); }
 
@@ -281,7 +286,8 @@ const notificationService = {
    * Prevents 5 saves in a row from creating 5 notifications.
    */
   async createOrBumpBulkNotifications(options) {
-    const { recipientStaffIds, type, relatedEntityType, relatedEntityId, title, message, metadata = {} } = options;
+    // pushUpdates false: phones are told about the first one only, not each refresh
+    const { recipientStaffIds, type, relatedEntityType, relatedEntityId, title, message, metadata = {}, pushUpdates = true } = options;
     if (!recipientStaffIds || recipientStaffIds.length === 0) return [];
     if (!relatedEntityType || relatedEntityId === null || relatedEntityId === undefined) {
       return this.createBulkNotifications(options);
@@ -311,7 +317,7 @@ const notificationService = {
       `, [bumpIds]);
       for (const notif of enriched.rows) {
         socketNotifications.emitNotificationUpdated(notif.recipient_staff_id, notif);
-        pushNotification(notif);
+        if (pushUpdates) pushNotification(notif);
       }
     }
 
@@ -351,16 +357,17 @@ const notificationService = {
 
   /**
    * Mark all unread notifications as read for a specific user
+   * (with a device: only those that device shows)
    */
-  async markAllAsRead(staffId) {
+  async markAllAsRead(staffId, device = null) {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
       
       const updateQuery = `
-        UPDATE notifications 
+        UPDATE notifications n
         SET is_read = true 
-        WHERE recipient_staff_id = $1 AND is_read = false
+        WHERE n.recipient_staff_id = $1 AND n.is_read = false AND ${shownOnSql(deviceParam(device))}
       `;
       
       const result = await client.query(updateQuery, [staffId]);

@@ -52,8 +52,7 @@ router.get('/', async (req, res) => {
  */
 router.get('/count', async (req, res) => {
   try {
-    const unreadCount = await notificationService.getUnreadCount(req.user.id);
-    res.json({ unread: unreadCount });
+    res.json(await notificationService.getUnreadCounts(req.user.id));
   } catch (err) {
     console.error('Error fetching unread count:', err);
     res.status(500).json({ error: err.message });
@@ -104,7 +103,7 @@ router.patch('/:id/pin', async (req, res) => {
  */
 router.patch('/read-all', async (req, res) => {
   try {
-    await notificationService.markAllAsRead(req.user.id);
+    await notificationService.markAllAsRead(req.user.id, req.query.device);
     res.json({ success: true });
   } catch (err) {
     console.error('Error marking all notifications as read:', err);

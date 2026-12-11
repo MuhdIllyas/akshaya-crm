@@ -5,6 +5,8 @@
    - Only the notification's TITLE is sent, never its message. A message can quote a
      customer's WhatsApp text, an amount or a name; a locked phone shows pushes to anyone.
    - The centre's OTPs and UPI credits are not notifications and never come through here.
+   - Something meant for one device (a file sent to the desk) is pushed to that side only,
+     and phones wait while the person is at a computer (utils/notificationDevices.js).
    - Sending is best effort and never blocks or fails the thing that made the notification.
 
    Two ways out, each off until it is set up in .env:
@@ -18,6 +20,7 @@ import webpush from 'web-push';
 import { JWT } from 'google-auth-library';
 import pool from '../db.js';
 import { activeStaffSql } from './staffStatus.js';
+import { onlyFor, placeOf, whenAwayFromDesk } from './notificationDevices.js';
 
 const PUBLIC_KEY = process.env.VAPID_PUBLIC_KEY || '';
 const PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY || '';
@@ -101,16 +104,19 @@ async function sendApp(sub, payload) {
   throw err;
 }
 
-/** Send to every subscription of one staff member. Returns how many were accepted. */
-export async function pushToStaff(staffId, payloadFor, what = 'notification') {
+/** Send to the subscriptions of one staff member: all of them, or those `wanted(place)`
+    says yes to (place: 'phone', 'desk' or null). Returns how many were accepted. */
+export async function pushToStaff(staffId, payloadFor, what = 'notification', wanted = () => true) {
   if ((!ready && !fcm) || !staffId) return 0;
-  const { rows } = await pool.query(
-    `SELECT p.id, p.kind, p.endpoint, p.p256dh, p.auth, s.role
+  const { rows: all } = await pool.query(
+    `SELECT p.id, p.kind, p.device, p.endpoint, p.p256dh, p.auth, s.role
        FROM push_subscriptions p
        JOIN staff s ON s.id = p.staff_id
       WHERE p.staff_id = $1 AND ${activeStaffSql('s')}`,
     [staffId]
   );
+  const rows = all.filter((sub) => wanted(placeOf(sub)));
+  if (all.length && !rows.length) return 0; // theirs are all on the other side
   let sent = 0;
   let dropped = 0;
   for (const sub of rows) {
@@ -144,8 +150,25 @@ export async function pushToStaff(staffId, payloadFor, what = 'notification') {
 /** Called after a notification row is saved. Never throws, never awaited by the caller. */
 export function pushNotification(notification) {
   if ((!ready && !fcm) || !notification?.recipient_staff_id) return;
-  pushToStaff(notification.recipient_staff_id, (role) => pushPayload(notification, role), `notification ${notification.id}`)
-    .catch((err) => console.error('[push] could not send:', err.message));
+  const staffId = notification.recipient_staff_id;
+  const side = onlyFor(notification);
+  const push = (wanted) => pushToStaff(staffId, (role) => pushPayload(notification, role), `notification ${notification.id}`, wanted);
+  const failed = (err) => console.error('[push] could not send:', err.message);
+
+  if (side !== 'phone') push((place) => place !== 'phone').catch(failed);
+  if (side === 'desk') return;
+  // Sent to the phone on purpose: at once, the person is about to pick it up
+  if (side === 'phone') { push((place) => place === 'phone').catch(failed); return; }
+  const sendToPhone = async (late) => {
+    if (late) {
+      const { rows } = await pool.query(`SELECT 1 FROM notifications WHERE id = $1 AND is_read = false`, [notification.id]);
+      if (!rows.length) return; // read at the computer meanwhile
+    }
+    await push((place) => place === 'phone');
+  };
+  let late = false;
+  Promise.resolve(whenAwayFromDesk(staffId, `n-${notification.id}`, () => sendToPhone(late))).catch(failed);
+  late = true;
 }
 
 /* A chat message makes no notification row, so it is pushed from here (utils/messageRouter.js).
@@ -158,7 +181,7 @@ export function pushChatMessage({ messageId, conversationId, recipientStaffId, s
   const title = fromCustomer
     ? 'New message from a customer'
     : `${note ? 'New note' : 'New message'} from ${cleanTitle(senderName || 'a colleague').slice(0, 60)}`;
-  const send = async () => {
+  const send = async (wanted) => {
     const { rows } = await pool.query(
       `SELECT 1 FROM chat_messages m
         WHERE m.id = $1 AND m.is_deleted = false
@@ -171,8 +194,13 @@ export function pushChatMessage({ messageId, conversationId, recipientStaffId, s
       body: 'Open Sahayi to read it.',
       tag: `c-${conversationId}`, // one line per chat, however many messages
       url: rolePath(role, 'messenger'),
-    }), `message ${messageId}`);
+    }), `message ${messageId}`, wanted);
   };
-  const timer = setTimeout(() => send().catch((err) => console.error('[push] could not send:', err.message)), CHAT_WAIT_MS);
+  const failed = (err) => console.error('[push] could not send:', err.message);
+  const timer = setTimeout(() => {
+    send((place) => place !== 'phone').catch(failed);
+    // Not read and gone from the computer: then the phone
+    Promise.resolve(whenAwayFromDesk(recipientStaffId, `m-${messageId}`, () => send((place) => place === 'phone'))).catch(failed);
+  }, CHAT_WAIT_MS);
   timer.unref?.();
 }

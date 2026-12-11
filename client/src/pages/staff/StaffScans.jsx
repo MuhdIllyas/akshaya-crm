@@ -9,6 +9,7 @@ import { deleteScan, fetchScanFile, listScans, sendText, uploadScan } from "/src
 import { formatBytes } from "@/utils/scanImage";
 import { canShareFiles, canShareText, copyText, inSahayiApp, shareBlob, shareTextOut } from "@/utils/deskImage";
 import { saveBlob } from "@/utils/saveFile";
+import { DESK_PAGE } from "@/components/phone/DeskParts";
 
 /* /dashboard/staff/scans — Phone ↔ Desk. One private inbox with two ends:
    "On my desk"  what was sent from the phone (scans, signatures, photos, files, text)
@@ -101,7 +102,7 @@ const Composer = ({ direction, onDirection, onSent }) => {
   };
 
   return (
-    <section aria-labelledby="pd-send" className="mb-5 rounded-2xl border border-slate-200 bg-white p-4">
+    <section aria-labelledby="pd-send" className="mb-5 rounded-2xl bg-white p-4 shadow-sm md:p-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 id="pd-send" className="text-base font-semibold text-slate-900">Send to my {where}</h2>
         <div role="group" aria-label="Send to" className="flex rounded-lg bg-slate-100 p-1">
@@ -257,21 +258,27 @@ const StaffScans = () => {
   const btnMain = "inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-navy-700 px-3 text-sm font-semibold text-white disabled:opacity-50";
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className={DESK_PAGE}>
       <div className="mb-4">
-        <h1 className="text-2xl font-bold text-slate-900">Phone ↔ Desk</h1>
+        <h1 className="text-2xl font-bold text-slate-900 max-md:sr-only">Phone ↔ Desk</h1>
         <p className="text-sm text-slate-600">Send files and text between your phone and your computer. Only you can see them, and each is deleted after {keepDays} days.</p>
       </div>
 
-      <nav aria-label="Phone tools" className="mb-4 grid grid-cols-4 gap-2">
+      {/* On a computer: sending on the left, what has arrived on the right */}
+      <div className="lg:grid lg:grid-cols-[minmax(340px,420px)_1fr] lg:items-start lg:gap-6">
+      <div>
+      <nav aria-label="Phone tools" className="mb-4 grid grid-cols-4 gap-2 lg:grid-cols-2">
         {TOOLS.map(({ to, label, icon: Icon }) => (
-          <Link key={to} to={to} className="flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-xl bg-navy-50 px-1 text-center text-[13px] font-semibold text-navy-900 hover:bg-navy-100">
+          <Link key={to} to={to} className="flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-xl bg-white px-1 text-center text-[13px] font-semibold text-navy-900 shadow-sm hover:bg-navy-100 lg:min-h-[76px] lg:text-sm">
             <Icon className="h-5 w-5" aria-hidden="true" /> {label}
           </Link>
         ))}
       </nav>
 
       <Composer direction={sendDir} onDirection={setSendDir} onSent={() => { if (sendDir === tab) load(); }} />
+      </div>
+
+      <div className="min-w-0 lg:rounded-2xl lg:bg-white lg:p-5 lg:shadow-sm">
 
       <div role="tablist" aria-label="Where" className="mb-3 flex gap-2">
         {TABS.map(({ id, label, icon: Icon }) => (
@@ -294,7 +301,7 @@ const StaffScans = () => {
       {items === null && !failed && <p className="text-sm text-slate-600">Loading…</p>}
 
       {items?.length === 0 && (
-        <div className="rounded-2xl border border-slate-200 bg-slate-50 p-6 text-center">
+        <div className="rounded-2xl bg-white p-6 text-center lg:bg-slate-50 lg:py-16">
           {tab === "to_desk"
             ? <FiSmartphone className="mx-auto h-8 w-8 text-navy-700" aria-hidden="true" />
             : <FiMonitor className="mx-auto h-8 w-8 text-navy-700" aria-hidden="true" />}
@@ -376,6 +383,8 @@ const StaffScans = () => {
           })}
         </ul>
       )}
+      </div>
+      </div>
     </div>
   );
 };

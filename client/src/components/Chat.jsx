@@ -1521,7 +1521,7 @@ const Chat = ({
               onPaste={handlePaste}
               placeholder={windowClosed ? "Reply window closed — send a template" : writingNote ? "Internal note for staff…" : "Message"}
               disabled={inputDisabled}
-              className="flex-1 min-w-0 resize-none bg-transparent border-0 focus:ring-0 focus:outline-none text-[15px] leading-6 text-slate-800 placeholder:text-slate-400 py-1.5 px-1 max-h-[140px] disabled:cursor-not-allowed"
+              className="flex-1 min-w-0 resize-none bg-transparent border-0 focus:ring-0 focus:outline-none text-[15px] max-md:text-base leading-6 text-slate-800 placeholder:text-slate-400 py-1.5 px-1 max-h-[140px] disabled:cursor-not-allowed"
             />
 
             <input

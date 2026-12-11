@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { followKeyboard } from "@/utils/followKeyboard";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -423,36 +424,22 @@ const MessengerPage = ({ user }) => {
       const least = window.innerWidth < 768 ? 220 : 420;
       setMessengerHeight(Math.max(least, Math.floor(viewport - top - Math.min(below, 96))));
     };
-    // iPhone: the keyboard does not make the page shorter, it only covers it, and Safari
-    // then slides the whole page up to show the typing box, which leaves the box at the
-    // top (or off the screen) with a blank gap above the keyboard. The messenger is
-    // already sized to the part that is visible, so with the keyboard open the page is
-    // held at the top. (On Android the page itself gets shorter, so this never applies.)
+    // iPhone: with the keyboard open the messenger is held over the visible part of the
+    // screen (see utils/followKeyboard.js); its normal height is measured again after.
+    let keyboard = false;
+    const measureIfFree = () => { if (!keyboard) measure(); };
+    const stopFollowing = followKeyboard(() => messengerRootRef.current, (open) => {
+      keyboard = open;
+      if (!open) measure();
+    });
     const vv = window.visualViewport;
-    const keyboardOpen = () => !!vv && window.innerHeight - vv.height > 120;
-    const pin = () => {
-      if (!keyboardOpen() || window.innerWidth >= 768) return;
-      if (window.scrollY > 0 || vv.offsetTop > 0) window.scrollTo(0, 0);
-      for (let node = messengerRootRef.current?.parentElement; node && node !== document.body; node = node.parentElement) {
-        if (node.scrollTop > 0) node.scrollTop = 0;
-      }
-    };
-    const timers = [];
-    const pinSoon = () => { [0, 100, 300, 600].forEach((ms) => timers.push(setTimeout(pin, ms))); };
-    const onViewport = () => { measure(); pinSoon(); };
     measure();
-    window.addEventListener("resize", measure);
-    window.addEventListener("scroll", pin, { passive: true });
-    vv?.addEventListener("resize", onViewport);
-    vv?.addEventListener("scroll", pin);
-    document.addEventListener("focusin", pinSoon);
+    window.addEventListener("resize", measureIfFree);
+    vv?.addEventListener("resize", measureIfFree);
     return () => {
-      timers.forEach(clearTimeout);
-      window.removeEventListener("resize", measure);
-      window.removeEventListener("scroll", pin);
-      vv?.removeEventListener("resize", onViewport);
-      vv?.removeEventListener("scroll", pin);
-      document.removeEventListener("focusin", pinSoon);
+      window.removeEventListener("resize", measureIfFree);
+      vv?.removeEventListener("resize", measureIfFree);
+      stopFollowing();
     };
   }, []);
 
