@@ -7,7 +7,7 @@ import {
 } from "react-icons/fi";
 import { deleteScan, fetchScanFile, listScans, sendText, uploadScan } from "/src/services/scans";
 import { formatBytes } from "@/utils/scanImage";
-import { canShareFiles, copyText, inSahayiApp, shareBlob } from "@/utils/deskImage";
+import { canShareFiles, canShareText, copyText, inSahayiApp, shareBlob, shareTextOut } from "@/utils/deskImage";
 import { saveBlob } from "@/utils/saveFile";
 
 /* /dashboard/staff/scans — Phone ↔ Desk. One private inbox with two ends:
@@ -236,7 +236,7 @@ const StaffScans = () => {
   };
 
   const shareText = async (item) => {
-    try { await navigator.share({ text: item.body }); } catch { /* closed */ }
+    try { await shareTextOut(item.body); } catch { /* closed */ }
   };
 
   const remove = async (item) => {
@@ -336,7 +336,7 @@ const StaffScans = () => {
                         <button type="button" onClick={() => copy(s)} className={btnMain}>
                           <FiCopy className="h-4 w-4" aria-hidden="true" /> Copy
                         </button>
-                        {typeof navigator !== "undefined" && navigator.share && phone && (
+                        {canShareText() && phone && (
                           <button type="button" onClick={() => shareText(s)} className={btn}>
                             <FiShare2 className="h-4 w-4" aria-hidden="true" /> Share
                           </button>

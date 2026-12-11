@@ -95,7 +95,7 @@ export async function jpegShrunk(canvas, maxBytes) {
     file the page made, so files are handed to the app (window.SahayiApp). */
 export const inSahayiApp = () => typeof window !== "undefined" && typeof window.SahayiApp?.saveFile === "function";
 
-// The app's own share sheet, from the app version that adds SahayiApp.shareFile
+// The app's own share sheet, from app version 1.7 (SahayiApp.shareFile and shareText)
 const appShare = () => typeof window !== "undefined" && typeof window.SahayiApp?.shareFile === "function";
 
 const browserShare = () => {
@@ -118,6 +118,17 @@ export async function shareBlob(blob, name) {
   }
   const file = new File([blob], name, { type: blob.type });
   await navigator.share({ files: [file], title: name });
+}
+
+const appShareText = () => typeof window !== "undefined" && typeof window.SahayiApp?.shareText === "function";
+
+/** Can text be sent through the phone's share sheet here? */
+export const canShareText = () => appShareText() || (typeof navigator !== "undefined" && !!navigator.share);
+
+/** Share text through the phone's share sheet: the app's where it has one, else the browser's. */
+export async function shareTextOut(text) {
+  if (appShareText()) { window.SahayiApp.shareText(text); return; }
+  await navigator.share({ text });
 }
 
 /** Copy text, with an old-style fallback for pages not served over https. */
