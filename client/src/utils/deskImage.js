@@ -3,6 +3,7 @@
    opening a photo, and turning a canvas into a JPEG or PNG file of a given size. */
 
 import { fitToSize } from "@/utils/scanImage";
+import { toBase64 } from "@/utils/saveFile";
 
 export const newCanvas = (w, h) => {
   const c = document.createElement("canvas");
@@ -90,8 +91,14 @@ export async function jpegShrunk(canvas, maxBytes) {
   return { blob: r.file, fits: r.fits };
 }
 
-/** Share a file through the phone's share sheet (WhatsApp, Gmail…) where that is possible. */
-export const canShareFiles = () => {
+/** Inside the Sahayi Android app (a WebView). It cannot open a new tab or download a
+    file the page made, so files are handed to the app (window.SahayiApp). */
+export const inSahayiApp = () => typeof window !== "undefined" && typeof window.SahayiApp?.saveFile === "function";
+
+// The app's own share sheet, from the app version that adds SahayiApp.shareFile
+const appShare = () => typeof window !== "undefined" && typeof window.SahayiApp?.shareFile === "function";
+
+const browserShare = () => {
   try {
     return typeof navigator !== "undefined" && !!navigator.canShare
       && navigator.canShare({ files: [new File(["x"], "x.txt", { type: "text/plain" })] });
@@ -99,6 +106,19 @@ export const canShareFiles = () => {
     return false;
   }
 };
+
+/** Can a file be sent through the phone's share sheet (WhatsApp, Gmail…) here? */
+export const canShareFiles = () => appShare() || browserShare();
+
+/** Share a file through the phone's share sheet: the app's where it has one, else the browser's. */
+export async function shareBlob(blob, name) {
+  if (appShare()) {
+    window.SahayiApp.shareFile(await toBase64(blob), blob.type || "", name);
+    return;
+  }
+  const file = new File([blob], name, { type: blob.type });
+  await navigator.share({ files: [file], title: name });
+}
 
 /** Copy text, with an old-style fallback for pages not served over https. */
 export async function copyText(text) {

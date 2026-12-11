@@ -3,7 +3,7 @@
    download such a file by itself, so it is handed straight to the app, which writes it
    to the phone's Downloads folder and opens it. Returns "app" or "browser". */
 
-const toBase64 = (blob) =>
+export const toBase64 = (blob) =>
   new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error("Couldn't read the file"));

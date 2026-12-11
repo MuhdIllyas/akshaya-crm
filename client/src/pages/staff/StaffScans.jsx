@@ -7,7 +7,8 @@ import {
 } from "react-icons/fi";
 import { deleteScan, fetchScanFile, listScans, sendText, uploadScan } from "/src/services/scans";
 import { formatBytes } from "@/utils/scanImage";
-import { canShareFiles, copyText } from "@/utils/deskImage";
+import { canShareFiles, copyText, inSahayiApp, shareBlob } from "@/utils/deskImage";
+import { saveBlob } from "@/utils/saveFile";
 
 /* /dashboard/staff/scans — Phone ↔ Desk. One private inbox with two ends:
    "On my desk"  what was sent from the phone (scans, signatures, photos, files, text)
@@ -185,6 +186,8 @@ const StaffScans = () => {
   };
 
   const open = async (item) => {
+    // In the app there are no tabs: the app saves the file and opens it in the phone's viewer
+    if (inSahayiApp()) { await download(item); return; }
     // Opened straight away, while this is still a click: a tab opened after the download is blocked as a pop-up
     const win = window.open("", "_blank");
     if (!win) { toast.error("Allow pop-ups for Sahayi to view a file, or download it."); return; }
@@ -204,14 +207,8 @@ const StaffScans = () => {
   const download = async (item) => {
     setWorking(item.id);
     try {
-      const url = URL.createObjectURL(await fetchScanFile(item.id, { download: true }));
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = item.file_name;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      // In the Android app the app writes it to Downloads and opens it; in a browser a download
+      if ((await saveBlob(await fetchScanFile(item.id, { download: true }), item.file_name)) === "app") toast.success("Saved to Downloads");
       load();
     } catch (err) {
       toast.error(err.message);
@@ -225,8 +222,7 @@ const StaffScans = () => {
     setWorking(item.id);
     try {
       const blob = await fetchScanFile(item.id);
-      const file = new File([blob], item.file_name, { type: blob.type || item.mime_type });
-      await navigator.share({ files: [file], title: item.file_name });
+      await shareBlob(blob.type ? blob : new Blob([blob], { type: item.mime_type }), item.file_name);
     } catch (err) {
       if (err?.name !== "AbortError") toast.error(err.message || "Couldn't share the file.");
     } finally {

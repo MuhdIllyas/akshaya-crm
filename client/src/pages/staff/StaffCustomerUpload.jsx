@@ -4,7 +4,8 @@ import { toast } from "react-toastify";
 import { FiCopy, FiDownload, FiEye, FiFileText, FiImage, FiLock, FiMessageCircle, FiPlus, FiUploadCloud } from "react-icons/fi";
 import { closeUploadLink, createUploadLink, fetchScanFile, getUploadLink, listUploadLinks } from "/src/services/scans";
 import { formatBytes } from "@/utils/scanImage";
-import { copyText } from "@/utils/deskImage";
+import { copyText, inSahayiApp } from "@/utils/deskImage";
+import { saveBlob } from "@/utils/saveFile";
 import { Choice, ErrorBox, PhoneShell, PrimaryButton, TextField } from "@/components/phone/DeskParts";
 
 /* /dashboard/staff/customer-upload — Customer upload. Make a short-lived link for one
@@ -91,20 +92,20 @@ const StaffCustomerUpload = () => {
   const newLink = () => { setActive(null); setFiles([]); setName(""); setMobile(""); setError(""); loadRecent(); };
 
   const openFile = async (f, download = false) => {
-    const win = download ? null : window.open("", "_blank");
-    if (!download && !win) { toast.error("Allow pop-ups for Sahayi to view a file, or download it."); return; }
-    try {
-      const url = URL.createObjectURL(await fetchScanFile(f.id, { download }));
-      if (download) {
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = f.file_name;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-      } else {
-        win.location.href = url;
+    // In the Android app there are no tabs: the app saves the file and opens it
+    if (download || inSahayiApp()) {
+      try {
+        if ((await saveBlob(await fetchScanFile(f.id, { download: true }), f.file_name)) === "app") toast.success("Saved to Downloads");
+      } catch (err) {
+        toast.error(err.message);
       }
+      return;
+    }
+    const win = window.open("", "_blank");
+    if (!win) { toast.error("Allow pop-ups for Sahayi to view a file, or download it."); return; }
+    try {
+      const url = URL.createObjectURL(await fetchScanFile(f.id));
+      win.location.href = url;
       setTimeout(() => URL.revokeObjectURL(url), 60000);
     } catch (err) {
       win?.close();
