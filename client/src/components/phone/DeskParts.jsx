@@ -11,6 +11,16 @@ const INBOX_PATH = "/dashboard/staff/scans";
 /* The page fills the screen on a phone and the whole content card on a computer.
    "narrow" keeps the content itself in a readable column in the middle (signature). */
 export const DESK_PAGE = "max-md:-m-3 max-md:min-h-full bg-navy-50 p-4 pb-6 md:-m-6 md:min-h-[calc(100dvh-7rem)] md:rounded-2xl md:p-6";
+/* Fit to page (Phone ↔ Desk, Customer upload): on a computer wide enough for three
+   panels the page is exactly as tall as the screen and only the lists inside scroll.
+   Narrower computers and very short windows fall back to a page that scrolls.
+   FIT_PAGE is the outer box (a container, so the panels follow the page's own width
+   whether the sidebar is open or not), FIT_BODY goes inside it, FIT_GRID holds the panels. */
+export const FIT_PAGE = "@container max-md:-m-3 max-md:min-h-full bg-navy-50 md:-m-6 md:rounded-2xl";
+export const FIT_BODY = "flex flex-col p-4 pb-6 md:min-h-[calc(100dvh-7rem)] md:p-5 [@media(max-height:719px)]:md:p-3 @min-[820px]:h-[max(29rem,calc(100dvh-7rem))]";
+export const FIT_GRID = "grid gap-4 md:grid-cols-2 [@media(max-height:719px)]:md:gap-3 @min-[820px]:min-h-0 @min-[820px]:flex-1 @min-[820px]:grid-cols-3";
+export const PANEL = "flex min-w-0 flex-col rounded-2xl bg-white p-4 shadow-sm [@media(max-height:719px)]:md:p-3 @min-[820px]:min-h-0";
+
 export const PhoneShell = ({ title, back, narrow = false, children }) => (
   <div className={DESK_PAGE}>
    <div className={narrow ? "mx-auto md:max-w-2xl" : ""}>
