@@ -486,7 +486,7 @@ const StaffScan = () => {
         <div role="status" className="rounded-2xl bg-white p-5 text-center shadow-sm">
           <FiCheckCircle className="mx-auto h-10 w-10 text-emerald-700" aria-hidden="true" />
           <p className="mt-2 text-lg font-semibold text-slate-900">Sent to your desk</p>
-          <p className="mt-1 text-[15px] text-slate-700">Open <b>Scans</b> in Sahayi on your computer to download {sent.length === 1 ? "it" : "them"}.</p>
+          <p className="mt-1 text-[15px] text-slate-700">Open <b>Phone ↔ Desk</b> in Sahayi on your computer to download {sent.length === 1 ? "it" : "them"}.</p>
           <ul className="mt-3 space-y-1 text-left text-sm text-slate-800">
             {sent.map((s) => (
               <li key={s.id} className="flex justify-between gap-3 rounded-lg bg-navy-50 px-3 py-2">
@@ -499,7 +499,7 @@ const StaffScan = () => {
         <button type="button" onClick={startAgain} className="mt-4 inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full bg-navy-700 text-base font-semibold text-white">
           <FiPlus className="h-5 w-5" aria-hidden="true" /> Scan another
         </button>
-        <Link to="/dashboard/staff/scans" className="mt-2 flex min-h-[48px] items-center justify-center rounded-full border border-slate-300 text-sm font-semibold text-navy-700">See my scans</Link>
+        <Link to="/dashboard/staff/scans" className="mt-2 flex min-h-[48px] items-center justify-center rounded-full border border-slate-300 text-sm font-semibold text-navy-700">See Phone ↔ Desk</Link>
       </div>
     );
   }
@@ -511,7 +511,7 @@ const StaffScan = () => {
         {pickers}
         <div className="rounded-3xl bg-navy-100 p-5 text-navy-900">
           <p className="text-base font-semibold">Scan a document with this phone</p>
-          <p className="mt-1 text-sm text-navy-800">Take a photo of each page. It will be waiting in Scans on your computer.</p>
+          <p className="mt-1 text-sm text-navy-800">Take a photo of each page. It will be waiting in Phone ↔ Desk on your computer.</p>
           <button type="button" onClick={() => cameraInput.current.click()} disabled={adding}
             className="mt-4 inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full bg-navy-700 text-base font-semibold text-white disabled:opacity-60">
             <FiCamera className="h-5 w-5" aria-hidden="true" /> {adding ? "Opening…" : "Take a photo"}
@@ -523,7 +523,7 @@ const StaffScan = () => {
         </div>
         <p className="mt-4 px-1 text-sm text-slate-600">Lay the page flat in good light on a plain surface, with a little of the surface showing all round. It does not have to be straight: the edges are found and the page is straightened. Scans are private to you and are deleted after 7 days.</p>
         {errorBox}
-        <Link to="/dashboard/staff/scans" className="mt-4 flex min-h-[48px] items-center justify-center rounded-full border border-slate-300 text-sm font-semibold text-navy-700">See my scans</Link>
+        <Link to="/dashboard/staff/scans" className="mt-4 flex min-h-[48px] items-center justify-center rounded-full border border-slate-300 text-sm font-semibold text-navy-700">See Phone ↔ Desk</Link>
       </div>
     );
   }
