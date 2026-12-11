@@ -1,20 +1,39 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import React, { useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   FiBook, FiUsers, FiCreditCard, FiList, FiClock, FiChevronLeft, FiChevronRight, FiSearch, FiStar, FiChevronDown,
+  FiMapPin, FiRefreshCw,
 } from "react-icons/fi";
 import PendingPaymentsList from "@/components/phone/PendingPaymentsList";
-import { LoadError, SectionTitle, Figure, Row } from "@/components/phone/PhoneParts";
-import { rupees, plural, shortDate } from "@/utils/phoneDash";
+import { ReportScope } from "./reportScope";
+import { LoadError, SectionTitle, Figure, Row, PeriodChips, ClosingLine } from "@/components/phone/PhoneParts";
+import { rupees, plural, shortDate, periodRange, closingSummary, getJson } from "@/utils/phoneDash";
 import { todayIST, addDays, monthStartIST, yearStartIST } from "@/utils/dates";
 
-/* The admin's Reports on a phone (/dashboard/admin/reports below 768 px): a menu, then
-   one read-only screen per tab. They read the same addresses as the computer page
-   (pages/reports/AdminReports.jsx), so the figures match. Anything that changes money
-   (collecting a pending payment, wallet reconciliation) stays on the full page. */
+/* Reports on a phone, below 768 px: a menu, then one read-only screen per tab. They read
+   the same addresses as the computer pages, so the figures match. Anything that changes
+   money (wallet reconciliation, and for a superadmin collecting a payment) stays on the
+   full page.
+   - admin:      /dashboard/admin/reports?tab=…            their own centre
+   - superadmin: /dashboard/superadmin/reports             every centre (AllCentresReports)
+                 /dashboard/superadmin/reports?centre=3&tab=…  one centre, with a centre picker
+   ReportScope (set in pages/admin/AdminPhonePages.jsx) says which. */
 
 const API = import.meta.env.VITE_API_URL;
-const REPORTS = "/dashboard/admin/reports";
+
+const useScope = () => useContext(ReportScope);
+
+/** The address of one report screen (no tab = the menu). */
+const reportLink = (scope, tab, full = false) => {
+  const p = new URLSearchParams();
+  if (scope.centreId) p.set("centre", scope.centreId);
+  if (tab) p.set("tab", tab);
+  if (full) p.set("full", "1");
+  const q = p.toString();
+  return q ? `${scope.base}?${q}` : scope.base;
+};
+/** Adds the chosen centre to a server address (a superadmin's; an admin's server keeps them to their own). */
+const forCentre = (scope, path) => (scope.centreId ? `${path}${path.includes("?") ? "&" : "?"}centreId=${scope.centreId}` : path);
 
 const get = async (path) => {
   const res = await fetch(`${API}${path}`, { headers: { Authorization: `Bearer ${localStorage.getItem("token")?.trim() || ""}` } });
@@ -27,20 +46,52 @@ const field = "min-h-[48px] w-full rounded-xl border border-slate-400 bg-white p
 const n = (v) => Number(v) || 0;
 
 const FullPage = ({ tab, text }) => (
-  <Link to={`${REPORTS}?tab=${tab}&full=1`} className="mt-5 flex min-h-[48px] items-center justify-center rounded-full border border-slate-300 bg-white px-4 text-center text-sm font-semibold text-navy-700">
+  <Link to={reportLink(useScope(), tab, true)} className="mt-5 flex min-h-[48px] items-center justify-center rounded-full border border-slate-300 bg-white px-4 text-center text-sm font-semibold text-navy-700">
     {text}
   </Link>
 );
 
+/* A superadmin's centre picker: changing it keeps the same screen for the other centre. */
+export const CentrePicker = () => {
+  const scope = useScope();
+  const navigate = useNavigate();
+  const location = useLocation();
+  if (!scope.centreId) return null;
+  const choose = (id) => {
+    const p = new URLSearchParams(location.search);
+    p.set("centre", id);
+    navigate(`${location.pathname}?${p}`, { replace: true });
+  };
+  const known = scope.centres.some((c) => String(c.id) === String(scope.centreId));
+  return (
+    <div className="relative mb-3">
+      <FiMapPin className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-navy-700" aria-hidden="true" />
+      <label htmlFor="report-centre" className="sr-only">Centre</label>
+      <select id="report-centre" value={String(scope.centreId)} onChange={(e) => choose(e.target.value)}
+        className={`${field} appearance-none pl-10 pr-10 font-semibold`}>
+        {!known && <option value={String(scope.centreId)}>Centre {scope.centreId}</option>}
+        {scope.centres.map((c) => <option key={c.id} value={String(c.id)}>{c.name}</option>)}
+      </select>
+      <FiChevronDown className="pointer-events-none absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-600" aria-hidden="true" />
+    </div>
+  );
+};
+
 // Reports is a bottom-bar page, so the app bar shows no back arrow: each screen has its own.
-const Head = ({ title }) => (
-  <div className="mb-3 flex items-center gap-1">
-    <Link to={REPORTS} aria-label="Back to Reports" className="-ml-2 grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-900 hover:bg-navy-100">
-      <FiChevronLeft className="h-6 w-6" aria-hidden="true" />
-    </Link>
-    <h1 className="min-w-0 text-xl font-semibold text-slate-900">{title}</h1>
-  </div>
-);
+export const Head = ({ title }) => {
+  const scope = useScope();
+  return (
+    <>
+      <div className="mb-3 flex items-center gap-1">
+        <Link to={reportLink(scope)} aria-label="Back to Reports" className="-ml-2 grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-900 hover:bg-navy-100">
+          <FiChevronLeft className="h-6 w-6" aria-hidden="true" />
+        </Link>
+        <h1 className="min-w-0 text-xl font-semibold text-slate-900">{title}</h1>
+      </div>
+      <CentrePicker />
+    </>
+  );
+};
 
 const Chips = ({ name, value, onChange, options }) => (
   <fieldset className="mb-3">
@@ -60,20 +111,34 @@ const Chips = ({ name, value, onChange, options }) => (
 
 /* ---------- menu ---------- */
 
-export const ReportsMenu = () => (
-  <div className={shell}>
-    <h1 className="px-1 text-2xl font-semibold text-slate-900">Reports</h1>
-    <p className="mb-3 mt-1 px-1 text-sm text-slate-700">Your centre's figures. Tap one to open it.</p>
-    <div className="space-y-2">
-      <Row to={`${REPORTS}?tab=accounting`} icon={FiBook} title="Accounts" sub="Money in and out today, closing, wallets" />
-      <Row to={`${REPORTS}?tab=staff`} icon={FiUsers} title="Staff performance" sub="Who did how much, and what they collected" />
-      <Row to={`${REPORTS}?tab=wallets`} icon={FiCreditCard} title="Wallets" sub="Balance of every wallet" />
-      <Row to={`${REPORTS}?tab=transactions`} icon={FiList} title="Transactions" sub="Every money movement, day by day" />
-      <Row to={`${REPORTS}?tab=pendingPayments`} icon={FiClock} title="Pending payments" sub="Customers who still owe money" />
+export const ReportsMenu = () => {
+  const scope = useScope();
+  const superadmin = !!scope.centreId;
+  return (
+    <div className={shell}>
+      {superadmin ? (
+        <div className="mb-3 flex items-center gap-1">
+          <Link to={scope.base} aria-label="Back to all centres" className="-ml-2 grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-900 hover:bg-navy-100">
+            <FiChevronLeft className="h-6 w-6" aria-hidden="true" />
+          </Link>
+          <h1 className="min-w-0 text-xl font-semibold text-slate-900">Centre reports</h1>
+        </div>
+      ) : (
+        <h1 className="px-1 text-2xl font-semibold text-slate-900">Reports</h1>
+      )}
+      <CentrePicker />
+      <p className="mb-3 mt-1 px-1 text-sm text-slate-700">{superadmin ? "This centre's figures. Tap one to open it." : "Your centre's figures. Tap one to open it."}</p>
+      <div className="space-y-2">
+        <Row to={reportLink(scope, "accounting")} icon={FiBook} title="Accounts" sub="Money in and out today, closing, wallets" />
+        <Row to={reportLink(scope, "staff")} icon={FiUsers} title="Staff performance" sub="Who did how much, and what they collected" />
+        <Row to={reportLink(scope, "wallets")} icon={FiCreditCard} title="Wallets" sub="Balance of every wallet" />
+        <Row to={reportLink(scope, "transactions")} icon={FiList} title="Transactions" sub="Every money movement, day by day" />
+        <Row to={reportLink(scope, "pendingPayments")} icon={FiClock} title="Pending payments" sub="Customers who still owe money" />
+      </div>
+      <FullPage tab="overview" text="Full page (overview charts, exports)" />
     </div>
-    <FullPage tab="overview" text="Full page (overview charts, exports)" />
-  </div>
-);
+  );
+};
 
 /* ---------- staff performance ---------- */
 
@@ -90,6 +155,7 @@ const perfRange = (period) => {
 };
 
 export const StaffPerformancePhone = () => {
+  const scope = useScope();
   const [period, setPeriod] = useState("month");
   const [rows, setRows] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -99,10 +165,10 @@ export const StaffPerformancePhone = () => {
     const [from, to] = perfRange(period);
     setFailed(false);
     setRows(null);
-    get(`/api/staffreport/staff-performance?from=${from}&to=${to}`)
+    get(forCentre(scope, `/api/staffreport/staff-performance?from=${from}&to=${to}`))
       .then((d) => setRows(Array.isArray(d) ? d : []))
       .catch(() => { setFailed(true); setRows([]); });
-  }, [period]);
+  }, [period, scope.centreId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { load(); }, [load]);
 
   const total = useMemo(() => (rows || []).reduce((s, r) => ({
@@ -183,12 +249,16 @@ export const StaffPerformancePhone = () => {
 const WALLET_KIND = { cash: "Cash", bank: "Bank", digital: "Digital", upi: "UPI" };
 
 export const WalletsPhone = () => {
+  const scope = useScope();
   const [rows, setRows] = useState(null);
   const [failed, setFailed] = useState(false);
   const load = useCallback(() => {
     setFailed(false);
-    get("/api/wallet/my-centre-wallets").then((d) => setRows(Array.isArray(d) ? d : [])).catch(() => { setFailed(true); setRows([]); });
-  }, []);
+    setRows(null);
+    // A superadmin has no centre of their own: their address takes the centre
+    get(scope.centreId ? `/api/wallet/centre/${scope.centreId}` : "/api/wallet/my-centre-wallets")
+      .then((d) => setRows(Array.isArray(d) ? d : [])).catch(() => { setFailed(true); setRows([]); });
+  }, [scope.centreId]);
   useEffect(() => { load(); }, [load]);
 
   // A wallet's status says how it behaves, not whether it is used: "online" is bank-like
@@ -249,6 +319,7 @@ export const WalletsPhone = () => {
 const words = (s) => String(s || "").replace(/_/g, " ");
 
 export const TransactionsPhone = () => {
+  const scope = useScope();
   const today = todayIST();
   const [day, setDay] = useState(today);
   const [typed, setTyped] = useState("");
@@ -267,6 +338,7 @@ export const TransactionsPhone = () => {
 
   const load = useCallback(() => {
     const params = new URLSearchParams({ search, sort_by: "date", sort_order: "desc", page, limit: 50, from: day, to: day });
+    if (scope.centreId) params.set("centreId", scope.centreId);
     setFailed(false);
     if (page === 1) setRows(null); else setMore(true);
     let alive = true;
@@ -280,7 +352,7 @@ export const TransactionsPhone = () => {
       .catch(() => { if (alive) { setFailed(true); setRows((prev) => prev || []); } })
       .finally(() => { if (alive) setMore(false); });
     return () => { alive = false; };
-  }, [day, search, page]);
+  }, [day, search, page, scope.centreId]);
   useEffect(() => load(), [load]);
 
   const goto = (d) => { setDay(d); setPage(1); };
@@ -345,10 +417,119 @@ export const TransactionsPhone = () => {
 
 /* ---------- pending payments ---------- */
 
-export const PendingPaymentsPhone = () => (
-  <div className={shell}>
-    <Head title="Pending payments" />
-    <PendingPaymentsList summaryText="Still to collect in the centre" />
-    <FullPage tab="pendingPayments" text="Full page (reminders, documents, cleared history)" />
-  </div>
-);
+export const PendingPaymentsPhone = () => {
+  const scope = useScope();
+  return (
+    <div className={shell}>
+      <Head title="Pending payments" />
+      {/* A superadmin only looks: the centre collects */}
+      <PendingPaymentsList key={scope.centreId || "mine"} centreId={scope.centreId} readOnly={!!scope.centreId} summaryText="Still to collect in the centre" />
+      <FullPage tab="pendingPayments" text="Full page (reminders, documents, cleared history)" />
+    </div>
+  );
+};
+
+/* ---------- superadmin: every centre ---------- */
+
+const ORDER = { bad: 0, warn: 1, ok: 2 };
+
+/* /dashboard/superadmin/reports on a phone: every centre together for the period, and one
+   line per centre (money, still to collect, last night's closing). Tap a centre for its
+   reports. Same addresses as the superadmin's phone home: /api/analytics/superadmin/dashboard
+   and /api/accounting/nightly-close/all. */
+export const AllCentresReports = () => {
+  const scope = useScope();
+  const [period, setPeriod] = useState("today");
+  const [dash, setDash] = useState(null); // { period, data }
+  const [closings, setClosings] = useState(null); // { ok, date, rows }
+  const [failed, setFailed] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(() => {
+    let alive = true;
+    setLoading(true);
+    const { start, end } = periodRange(period);
+    const qs = new URLSearchParams({ modules: "stats,financials,leaderboards", timeframe: "custom", customStartDate: start, customEndDate: end });
+    Promise.allSettled([
+      getJson(`/api/analytics/superadmin/dashboard?${qs}`),
+      getJson("/api/accounting/nightly-close/all"), // yesterday's
+    ]).then(([d, c]) => {
+      if (!alive) return;
+      setFailed(d.status === "rejected");
+      if (d.status === "fulfilled") setDash({ period, data: d.value });
+      setClosings(c.status === "fulfilled" ? { ok: true, date: c.value.date, rows: c.value.rows || [] } : { ok: false, rows: [] });
+      setLoading(false);
+    });
+    return () => { alive = false; };
+  }, [period]);
+  useEffect(() => load(), [load]);
+
+  const shown = dash?.data;
+  const stale = dash && dash.period !== period;
+  const periodWord = { today: "today", week: "this week", month: "this month" }[period];
+  const totals = shown?.finance?.financials?.totals || {};
+  const figures = new Map((shown?.leaderboards?.centres?.fullList || []).map((c) => [String(c.id), c]));
+  const closingOf = new Map((closings?.rows || []).map((r) => [String(r.centre_id), closingSummary(r)]));
+
+  // Every centre, even one with no figures yet; ones whose closing needs a look first
+  const names = scope.centres.length ? scope.centres : [...figures.values()].map((c) => ({ id: c.id, name: c.name }));
+  const lines = names.map((c) => ({ ...c, f: figures.get(String(c.id)), closing: closingOf.get(String(c.id)) }))
+    .sort((a, b) => (ORDER[a.closing?.tone] ?? 3) - (ORDER[b.closing?.tone] ?? 3) || String(a.name).localeCompare(String(b.name)));
+  const toCollect = [...figures.values()].reduce((sum, c) => sum + n(c.pendingAmount), 0);
+
+  return (
+    <div className={shell}>
+      <div className="mb-3 flex items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <h1 className="px-1 text-2xl font-semibold text-slate-900">Reports</h1>
+          <p className="px-1 text-sm text-slate-700">Every centre. Tap one for its reports.</p>
+        </div>
+        <button type="button" onClick={load} disabled={loading} aria-label="Refresh"
+          className="grid h-11 w-11 place-items-center rounded-full text-slate-800 hover:bg-navy-100 disabled:opacity-50">
+          <FiRefreshCw className={`h-5 w-5 ${loading ? "animate-spin motion-reduce:animate-none" : ""}`} aria-hidden="true" />
+        </button>
+      </div>
+      {failed && <LoadError text="Couldn't load the centres' figures." onRetry={load} />}
+      <PeriodChips value={period} onChange={setPeriod} />
+
+      <section aria-label={`All centres ${periodWord}`} aria-busy={loading} className={`rounded-3xl bg-navy-100 p-4 text-navy-950 ${stale ? "opacity-60" : ""}`}>
+        <p className="text-sm">Collected {periodWord}, all centres</p>
+        <p className="text-3xl font-bold">{shown ? rupees(totals.revenue) : "–"}</p>
+        <dl className="mt-3 grid grid-cols-3 gap-2">
+          <Figure label="Expenses" value={shown ? rupees(totals.expenses) : "–"} />
+          <Figure label="Profit" value={shown ? rupees(totals.profit) : "–"} />
+          <Figure label="To collect" value={shown ? rupees(toCollect) : "–"} />
+        </dl>
+      </section>
+
+      <SectionTitle>Centres{closings?.date ? ` · closing of ${shortDate(closings.date)}` : ""}</SectionTitle>
+      {!shown && !failed && lines.length === 0 && <p className="px-1 text-sm text-slate-700">Loading…</p>}
+      {lines.length === 0 && (shown || failed) && <p className="rounded-2xl bg-white/70 p-4 text-sm text-slate-700">No centres yet.</p>}
+      <ul className={`space-y-2 ${stale ? "opacity-60" : ""}`}>
+        {lines.map((c) => (
+          <li key={c.id}>
+            <Link to={`${scope.base}?centre=${c.id}`} className="block rounded-2xl bg-white px-4 py-3 shadow-sm hover:bg-navy-50">
+              <span className="flex items-center gap-3">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-base font-semibold text-slate-900">{c.name}</span>
+                  <span className="block text-sm text-slate-700">
+                    {c.f ? `${rupees(c.f.revenue)} collected · ${plural(n(c.f.servicesCompleted), "service")}` : shown ? "No figures for this period" : "…"}
+                    {c.f && n(c.f.pendingAmount) > 0 ? ` · ${rupees(c.f.pendingAmount)} to collect` : ""}
+                  </span>
+                </span>
+                <FiChevronRight className="h-5 w-5 shrink-0 text-slate-400" aria-hidden="true" />
+              </span>
+              {c.closing && <div className="mt-1 border-t border-slate-100"><ClosingLine title="Closing" view={c.closing} /></div>}
+              {!c.closing && closings?.ok && <div className="mt-1 text-sm text-slate-600">No closing record</div>}
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {closings && !closings.ok && <p className="mt-2 px-1 text-sm text-slate-700">Couldn't load the closings.</p>}
+
+      <Link to={`${scope.base}?full=1`} className="mt-5 flex min-h-[48px] items-center justify-center rounded-full border border-slate-300 bg-white px-4 text-center text-sm font-semibold text-navy-700">
+        Full page (charts, exports)
+      </Link>
+    </div>
+  );
+};

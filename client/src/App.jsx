@@ -42,7 +42,7 @@ import AdminTokenManagement from "./pages/admin/AdminTokenManagement";
 import AdminAttendance from './pages/admin/AdminAttendance';
 import AdminExpenseManagement from "./pages/admin/AdminExpenseManagement";
 import AdminReports from './pages/reports/AdminReports';
-import { AdminEntriesPage, AdminReportsPage } from './pages/admin/AdminPhonePages';
+import { AdminEntriesPage, AdminReportsPage, SuperadminReportsPage } from './pages/admin/AdminPhonePages';
 import CentreManagement from "./pages/superadmin/CentreManagement";
 import SuperadminStaffManagement from './pages/superadmin/SuperadminStaffManagement';
 import WalletManagementSuperAdmin from './pages/superadmin/WalletManagementSuperAdmin';
@@ -50,7 +50,6 @@ import ServiceManagementSuperAdmin from './pages/superadmin/ServiceManagementSup
 import SuperadminServiceLogs from './pages/superadmin/SuperadminServiceLogs';
 import AttendanceSuperAdmin from './pages/superadmin/AttendanceSuperAdmin';
 import CampaignManagementSuperAdmin from './pages/superadmin/CampaignManagementSuperAdmin';
-import SuperAdminReports from './pages/reports/SuperAdminReports';
 import Messenger from './pages/superadmin/MessengerPage';
 import CommunicationSettings from './pages/superadmin/CommunicationSettings';
 import TeamManagement from "./pages/team/TeamManagement";
@@ -563,7 +562,7 @@ const App = () => {
             />
             <Route
               path="superadmin/reports"
-              element={<ProtectedRoute allowedRoles={["superadmin"]}><SuperAdminReports /></ProtectedRoute>}
+              element={<ProtectedRoute allowedRoles={["superadmin"]}><SuperadminReportsPage /></ProtectedRoute>}
             />
             <Route
               path="superadmin/analytics"

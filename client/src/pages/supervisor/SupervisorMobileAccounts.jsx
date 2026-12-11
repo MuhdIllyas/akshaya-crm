@@ -27,8 +27,10 @@ const PATHS = {
 const WALLET_ORDER = ["cash", "bank", "digital"];
 const WALLET_WORD = { cash: "Cash", bank: "Bank", digital: "Digital" };
 
-const SupervisorMobileAccounts = () => {
-  const paths = PATHS[localStorage.getItem("role")] || PATHS.supervisor;
+/* centreId + paths: a superadmin looking at one centre (pages/admin/AdminPhonePages.jsx).
+   A superadmin does not close a centre's day, so paths.closeDay is left out for them. */
+const SupervisorMobileAccounts = ({ centreId = null, paths: givenPaths = null, head = null }) => {
+  const paths = givenPaths || PATHS[localStorage.getItem("role")] || PATHS.supervisor;
   const [d, setD] = useState(null);
   const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -40,13 +42,14 @@ const SupervisorMobileAccounts = () => {
     const today = todayIST();
     const yesterday = addDays(today, -1);
     const me = Number(localStorage.getItem("id"));
+    const c = centreId ? `&centreId=${centreId}` : "";
     const r = await Promise.allSettled([
-      getJson(`/api/accounting/daily-summary?date=${today}`),
-      getJson(`/api/accounting/closing-status?date=${today}`),
-      getJson(`/api/accounting/closing-status?date=${yesterday}`),
-      getJson(`/api/wallet/my-centre-wallets`),
-      getJson(`/api/servicemanagement/pending-payments?scope=centre`),
-      getJson(`/api/expense`),
+      getJson(`/api/accounting/daily-summary?date=${today}${c}`),
+      getJson(`/api/accounting/closing-status?date=${today}${c}`),
+      getJson(`/api/accounting/closing-status?date=${yesterday}${c}`),
+      getJson(centreId ? `/api/wallet/centre/${centreId}` : `/api/wallet/my-centre-wallets`),
+      getJson(centreId ? `/api/servicemanagement/pending-payments?centreId=${centreId}` : `/api/servicemanagement/pending-payments?scope=centre`),
+      getJson(centreId ? `/api/expense?centreId=${centreId}` : `/api/expense`),
     ]);
     if (mine !== request.current) return;
     const ok = (i) => r[i].status === "fulfilled";
@@ -63,7 +66,7 @@ const SupervisorMobileAccounts = () => {
       toApprove: Array.isArray(v(5)) ? v(5).filter((e) => e.status === "pending" && Number(e.staff_id) !== me) : null,
     });
     setLoading(false);
-  }, []);
+  }, [centreId]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -95,7 +98,8 @@ const SupervisorMobileAccounts = () => {
 
   return (
     <div className="-m-3 min-h-full bg-navy-50 p-4 pb-6 md:rounded-2xl">
-      <header className="mb-3 flex items-center gap-2">
+      {head}
+      <header className={`mb-3 flex items-center gap-2 ${head ? "sr-only" : ""}`}>
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-semibold text-slate-900">Accounts</h1>
           <p className="text-sm text-slate-600">{d ? `Today, ${shortDate(d.today)}` : "Today"}</p>
@@ -158,16 +162,18 @@ const SupervisorMobileAccounts = () => {
               : <p className="py-2.5 text-sm text-slate-600">Couldn't check yesterday's closing.</p>}
           </div>
         )}
-        <Link to={paths.closeDay}
-          className={`my-3 flex min-h-[52px] items-center justify-center gap-2 rounded-full text-base font-semibold ${todayOpen || !tView ? "bg-navy-700 text-white" : "border border-slate-300 text-navy-700"}`}>
-          <FiCheckSquare className="h-5 w-5" aria-hidden="true" /> {todayOpen || !tView ? "Count cash and close the day" : "Open the close-day screen"}
-        </Link>
+        {paths.closeDay ? (
+          <Link to={paths.closeDay}
+            className={`my-3 flex min-h-[52px] items-center justify-center gap-2 rounded-full text-base font-semibold ${todayOpen || !tView ? "bg-navy-700 text-white" : "border border-slate-300 text-navy-700"}`}>
+            <FiCheckSquare className="h-5 w-5" aria-hidden="true" /> {todayOpen || !tView ? "Count cash and close the day" : "Open the close-day screen"}
+          </Link>
+        ) : <div className="h-2" />}
       </section>
 
       {/* Waiting */}
       {(toApprove.length > 0 || pending.length > 0) && (
         <>
-          <SectionTitle>Waiting on you</SectionTitle>
+          <SectionTitle>{paths.lookOnly ? "Waiting at the centre" : "Waiting on you"}</SectionTitle>
           <div className="space-y-2">
             {toApprove.length > 0 && (
               <Row to={paths.expenses} icon={FiFileText}
@@ -230,7 +236,7 @@ const SupervisorMobileAccounts = () => {
               ))}
             </ul>
             <Link to={paths.pending} state={{ tab: "pending" }} className="flex min-h-[48px] items-center justify-between border-t border-slate-200 text-sm font-semibold text-navy-700">
-              See all and collect a payment <FiChevronRight className="h-5 w-5" aria-hidden="true" />
+              {paths.lookOnly ? "See all" : "See all and collect a payment"} <FiChevronRight className="h-5 w-5" aria-hidden="true" />
             </Link>
           </section>
         </>

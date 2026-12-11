@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo } from "react";
+import { useSearchParams } from "react-router-dom";
 import { FiBarChart2, FiLoader, FiChevronDown, FiMapPin } from "react-icons/fi";
 import OverviewSection from "./components/OverviewSection";
 import SuperAdminWalletsSection from "./components/SuperAdminWalletsSection";
@@ -10,10 +11,14 @@ import SuperAdminPendingPayments from "./components/SuperAdminPendingPayments";
 const LAST_CENTRE_KEY = "superadmin_reports_centre";
 const SECTIONS = ["overview", "wallets", "staff", "accounting", "transactions", "pending"];
 
+// ?tab= from the phone screens' "Full page" links (pages/admin/AdminMobileReports.jsx)
+const FROM_PHONE_TAB = { overview: "overview", wallets: "wallets", staff: "staff", accounting: "accounting", transactions: "transactions", pendingPayments: "pending" };
+
 const SuperAdminReports = () => {
+  const [params] = useSearchParams();
   const [centres, setCentres] = useState([]);
   const [selectedCentreId, setSelectedCentreId] = useState(null);
-  const [activeSection, setActiveSection] = useState("overview");
+  const [activeSection, setActiveSection] = useState(() => FROM_PHONE_TAB[params.get("tab")] || "overview");
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState(null);
   const [dataLoading, setDataLoading] = useState(false);
@@ -36,7 +41,7 @@ const SuperAdminReports = () => {
         setCentres(list);
 
         if (list.length > 0) {
-          const saved = localStorage.getItem(LAST_CENTRE_KEY);
+          const saved = params.get("centre") || localStorage.getItem(LAST_CENTRE_KEY);
           const initial = list.find((c) => String(c.id) === saved) || list[0];
           setSelectedCentreId(initial.id);
         }
@@ -47,7 +52,7 @@ const SuperAdminReports = () => {
       }
     };
     fetchCentres();
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- ?centre= is read once, when the page opens
 
   // 2. Load overview data whenever the centre changes
   useEffect(() => {
