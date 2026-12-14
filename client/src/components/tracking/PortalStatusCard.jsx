@@ -4,7 +4,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import { toast } from 'react-toastify';
-import { FiGlobe, FiRefreshCw, FiAlertTriangle, FiCheckCircle, FiCornerUpLeft } from 'react-icons/fi';
+import { FiGlobe, FiRefreshCw, FiAlertTriangle, FiCheckCircle, FiCornerUpLeft, FiExternalLink } from 'react-icons/fi';
 
 const api = axios.create({ baseURL: `${import.meta.env.VITE_API_URL}/api/portal-agents` });
 api.interceptors.request.use((config) => {
@@ -49,6 +49,7 @@ export default function PortalStatusCard({ trackingId, onChanged, variant = 'des
   useEffect(load, [load]);
 
   if (!data?.portal) return null;
+  if (data.kind === 'link') return <PortalLink data={data} phone={variant === 'phone'} />;
 
   const checkNow = async () => {
     setChecking(true);
@@ -127,6 +128,38 @@ export default function PortalStatusCard({ trackingId, onChanged, variant = 'des
       <p className="mt-2 text-[11px] text-slate-400">
         {data.checkedAt ? `Last checked ${when(data.checkedAt)}` : 'Never checked'}
         {s?.closed ? ' · closed on the portal, no more checks' : data.numberOk ? ' · checked daily' : ''}
+      </p>
+    </div>
+  );
+}
+
+/**
+ * Portals Sahayi can't read (eDistrict turns away servers): a button that opens the application's
+ * status on the portal in a new tab, with the number and certificate type filled in.
+ */
+function PortalLink({ data, phone }) {
+  const { link } = data;
+  return (
+    <div className={phone ? 'rounded-2xl bg-white p-4 shadow-sm' : 'rounded-xl border border-gray-200 p-4'}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="flex items-center gap-1.5 text-sm font-bold text-gray-900">
+          <FiGlobe className="text-navy-600" /> On {data.portalLabel}
+        </h3>
+        <a
+          href={link.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-navy-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-navy-700"
+        >
+          <FiExternalLink /> Open on {data.portalLabel}
+        </a>
+      </div>
+      <p className="mt-2 text-xs text-slate-500">
+        {link.direct
+          ? `Shows its status on ${data.portalLabel} (${link.certificate} certificate). Update the status here to match.`
+          : !data.numberOk
+            ? `Add the ${data.portalLabel} application number to open its status directly.`
+            : `Opens ${data.portalLabel}'s Track Application page: the certificate type couldn't be worked out from the sub-category, so pick it there.`}
       </p>
     </div>
   );

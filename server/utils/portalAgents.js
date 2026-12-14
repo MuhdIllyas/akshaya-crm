@@ -24,9 +24,14 @@ import {
   resolveStatusList, findStatus, currentStatus, statusForStage, progressFor, normalizeStage, STAGES,
 } from "./statusLists.js";
 import * as ksmart from "./portals/ksmart.js";
+import * as edistrict from "./portals/edistrict.js";
 
-export const PORTALS = { ksmart };
-export const PORTAL_OPTIONS = Object.entries(PORTALS).map(([key, p]) => ({ key, label: p.label }));
+// A portal with check() is checked automatically; one of kind "link" only gives staff a link that
+// opens the application on the portal (its site turns away anything but a real browser).
+export const PORTALS = { ksmart, edistrict };
+export const PORTAL_OPTIONS = Object.entries(PORTALS).map(([key, p]) => ({ key, label: p.label, kind: p.kind || "check" }));
+export const isChecked = (key) => typeof PORTALS[key]?.check === "function";
+const CHECKED_PORTALS = Object.keys(PORTALS).filter(isChecked);
 
 const DAY_MS = 86_400_000;
 const FRESH_DAYS = 3;          // portal changes newer than this message the customer
@@ -88,6 +93,7 @@ export async function checkApplication(trackingId, { manual = false, staffId = n
   if (!row) return { ok: false, error: "Application not found" };
   const portal = PORTALS[row.portal];
   if (!portal) return { ok: false, error: "This service isn't checked on a portal" };
+  if (!isChecked(row.portal)) return { ok: false, error: `${portal.label} can't be checked automatically` };
 
   if (manual && row.portal_checked_at && Date.now() - new Date(row.portal_checked_at).getTime() < MANUAL_MIN_GAP_MS) {
     return { ok: true, skipped: "Checked less than a minute ago", outcome: row.portal_state?.outcome, label: row.portal_state?.label };
@@ -286,7 +292,7 @@ async function staffTask(row, refKey, { title, description, priority }) {
  * small batch (the cron runs often, so all of them get checked through the day).
  */
 export async function runDuePortalChecks({ limit = BATCH } = {}) {
-  const portals = Object.keys(PORTALS);
+  const portals = CHECKED_PORTALS;
   const { rows } = await pool.query(
     `SELECT st.id
        FROM service_tracking st

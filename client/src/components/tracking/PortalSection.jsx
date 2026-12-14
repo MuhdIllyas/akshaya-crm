@@ -24,14 +24,19 @@ export default function PortalSection({ service, canEdit, onSaved }) {
   }, []);
 
   const current = service.portal || '';
-  const label = portals.find((p) => p.key === current)?.label;
+  const chosen = portals.find((p) => p.key === current);
+  const label = chosen?.label;
+  const linkOnly = chosen?.kind === 'link';
 
   const change = async (e) => {
     const portal = e.target.value || null;
     setSaving(true);
     try {
       await api.put(`/services/${service.id}`, { portal });
-      toast.success(portal ? `Applications will be checked on ${portals.find((p) => p.key === portal)?.label}` : 'Portal checks turned off');
+      const p = portals.find((x) => x.key === portal);
+      toast.success(!p ? 'Portal checks turned off'
+        : p.kind === 'link' ? `Applications get an "Open on ${p.label}" button`
+          : `Applications will be checked on ${p.label}`);
       onSaved?.();
     } catch (err) {
       toast.error(err.response?.data?.error || 'Could not save');
@@ -58,13 +63,16 @@ export default function PortalSection({ service, canEdit, onSaved }) {
           </select>
           {current && (
             <p className="text-xs text-slate-500">
-              Checked daily by application number. Approved: completed, and the customer gets the message.
-              Returned: resubmit, and staff get a task.
+              {linkOnly
+                ? `Not checked automatically (${label} turns away servers). Each application gets an "Open on ${label}" button that shows its status there.`
+                : 'Checked daily by application number. Approved: completed, and the customer gets the message. Returned: resubmit, and staff get a task.'}
             </p>
           )}
         </div>
       ) : (
-        <p className="text-sm text-slate-600">{label ? `Checked daily on ${label}` : 'Not checked on a portal'}</p>
+        <p className="text-sm text-slate-600">
+          {!label ? 'Not checked on a portal' : linkOnly ? `"Open on ${label}" button on each application` : `Checked daily on ${label}`}
+        </p>
       )}
     </section>
   );

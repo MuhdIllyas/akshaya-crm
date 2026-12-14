@@ -5,7 +5,7 @@ import express from "express";
 import jwt from "jsonwebtoken";
 import pool from "../db.js";
 import { scheduleForEachOrg } from "../tenancy/jobs.js";
-import { PORTALS, PORTAL_OPTIONS, checkApplication, runDuePortalChecks } from "../utils/portalAgents.js";
+import { PORTALS, PORTAL_OPTIONS, isChecked, checkApplication, runDuePortalChecks } from "../utils/portalAgents.js";
 
 const router = express.Router();
 
@@ -28,10 +28,12 @@ async function applicationFor(req) {
   if (!Number.isInteger(id) || id <= 0) return null;
   const { rows } = await pool.query(
     `SELECT st.id, st.application_number, st.portal_state, st.portal_checked_at, st.portal_ok_at,
-            st.portal_changed_at, st.portal_next_check_at, st.portal_error, s.portal, sf.centre_id
+            st.portal_changed_at, st.portal_next_check_at, st.portal_error, s.portal, sf.centre_id,
+            sub.name AS subcategory_name
        FROM service_tracking st
        JOIN service_entries se ON se.id = st.service_entry_id
        JOIN services s ON s.id = se.category_id
+       LEFT JOIN subcategories sub ON sub.id = se.subcategory_id
        LEFT JOIN staff sf ON sf.id = se.staff_id
       WHERE st.id = $1`,
     [id]
@@ -71,6 +73,17 @@ router.get("/tracking/:id", async (req, res) => {
     const row = await applicationFor(req);
     if (!row) return res.status(404).json({ error: "Application not found" });
     if (!row.portal || !PORTALS[row.portal]) return res.json({ portal: null });
+    const p = PORTALS[row.portal];
+    if (!isChecked(row.portal)) {
+      // Link-only portal: where "Open on <portal>" goes
+      return res.json({
+        portal: row.portal,
+        portalLabel: p.label,
+        kind: "link",
+        numberOk: p.numberOk(row.application_number),
+        link: p.linkFor(row.application_number, row.subcategory_name),
+      });
+    }
     const { rows: checks } = await pool.query(
       `SELECT id, ok, outcome, summary, error, changed, status_applied, manual, created_at
          FROM portal_checks WHERE service_tracking_id = $1 ORDER BY created_at DESC LIMIT 10`,
@@ -79,6 +92,7 @@ router.get("/tracking/:id", async (req, res) => {
     res.json({
       portal: row.portal,
       portalLabel: PORTALS[row.portal].label,
+      kind: "check",
       numberOk: PORTALS[row.portal].numberOk(row.application_number),
       state: row.portal_state,
       checkedAt: row.portal_checked_at,
