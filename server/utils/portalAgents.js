@@ -81,6 +81,10 @@ function decide(list, row, result) {
   if (result.outcome === "running" && stage === "resubmit" && prevOutcome === "returned") {
     return { item: statusForStage(list, "in_progress"), why: "resubmitted" };
   }
+  // Portals that say only "Processing" (eDistrict): a pending application has moved on
+  if (result.outcome === "running" && stage === "pending" && result.movesPending) {
+    return { item: statusForStage(list, "in_progress"), why: "processing" };
+  }
   return null;
 }
 
@@ -125,6 +129,36 @@ export async function checkApplication(trackingId, { manual = false, staffId = n
     return { ok: false, error: result.message };
   }
 
+  return applyResult(row, portal, result, { manual, staffId, fresh: isFresh(result.since) });
+}
+
+/**
+ * A status read off a link-only portal's page by the Sahayi browser extension, when a staff
+ * member opened the application there. Applied like an automatic check.
+ */
+export async function reportPortalStatus(trackingId, { number, statusText, staffId = null }) {
+  const row = await loadApplication(pool, trackingId);
+  if (!row) return { ok: false, error: "Application not found" };
+  const portal = PORTALS[row.portal];
+  if (!portal?.parseStatus) return { ok: false, error: "This service isn't on a portal the extension reads" };
+  const own = String(row.application_number || "").trim();
+  if (!own || own !== String(number || "").trim()) {
+    return { ok: false, error: `That page is for application ${number}, but this application's number is ${own || "not set"}` };
+  }
+  if (row.portal_checked_at && Date.now() - new Date(row.portal_checked_at).getTime() < MANUAL_MIN_GAP_MS
+      && row.portal_state?.status === String(statusText || "").trim()) {
+    return { ok: true, skipped: "Already updated a moment ago", outcome: row.portal_state.outcome, label: row.portal_state.label };
+  }
+  const result = portal.parseStatus(statusText);
+  if (!result.ok) return { ok: false, error: result.message };
+  // Staff are looking at it now, so the customer gets the message as if staff changed it
+  return applyResult(row, portal, result, { manual: true, staffId, fresh: true });
+}
+
+/** Saves a portal result and, when it calls for it, changes the Sahayi status. */
+async function applyResult(row, portal, result, { manual, staffId, fresh }) {
+  const trackingId = row.id;
+  const number = String(row.application_number || "").trim();
   const prev = row.portal_state || null;
   const portalChanged = !prev || prev.status !== result.status || prev.stage !== result.stage;
   const state = {
@@ -208,7 +242,6 @@ export async function checkApplication(trackingId, { manual = false, staffId = n
     });
   }
 
-  const fresh = isFresh(result.since);
   if (applied && fresh && applied.item.notify !== false) {
     try {
       const { notifyAfterCommit } = await import("../routes/servicetracking.js");
@@ -233,7 +266,7 @@ export async function checkApplication(trackingId, { manual = false, staffId = n
     await staffTask(row, `closed:${result.stage}:${result.since || todayIST()}`, {
       title: `Closed on ${portal.label} without approval: ${row.customer_name || "customer"}`,
       description: `${portal.label} closed ${row.service_name} application ${number} (${result.label}). `
-        + "Check it on the portal and update the application in Sahayi.",
+        + (result.taskNote || "Check it on the portal and update the application in Sahayi."),
       priority: "high",
     });
   }

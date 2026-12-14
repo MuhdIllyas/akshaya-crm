@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "Sahayi Portal Helper",
+  "version": "1.0.0",
+  "description": "When you open an application on eDistrict from Sahayi, reads its status there and updates Sahayi.",
+  "permissions": ["storage"],
+  "host_permissions": [
+    "https://akshayasahayi.com/*",
+    "https://*.akshayasahayi.com/*",
+    "http://localhost:5000/*"
+  ],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://akshayasahayi.com/*",
+        "https://*.akshayasahayi.com/*",
+        "https://akshaya-crm-git-staging-muhdillyas-projects.vercel.app/*",
+        "http://localhost:5173/*"
+      ],
+      "js": ["sahayi.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://edistrict.kerala.gov.in/openSearch.do*"],
+      "js": ["edistrict.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

@@ -5,9 +5,44 @@ import express from "express";
 import jwt from "jsonwebtoken";
 import pool from "../db.js";
 import { scheduleForEachOrg } from "../tenancy/jobs.js";
-import { PORTALS, PORTAL_OPTIONS, isChecked, checkApplication, runDuePortalChecks } from "../utils/portalAgents.js";
+import { currentTenant } from "../tenancy/context.js";
+import { PORTALS, PORTAL_OPTIONS, isChecked, checkApplication, reportPortalStatus, runDuePortalChecks } from "../utils/portalAgents.js";
 
 const router = express.Router();
+
+// The Sahayi browser extension reports what a link-only portal (eDistrict) showed when staff
+// opened an application there. It carries a short-lived report token, made for that one
+// application when the card was shown. Signed with its own secret, so it can't be used as a
+// login anywhere else.
+const reportSecret = () => `${process.env.JWT_SECRET}:portal-report`;
+const REPORT_TOKEN_TTL = "12h";
+
+function reportToken(row, req) {
+  return jwt.sign(
+    { tid: row.id, num: String(row.application_number || "").trim(), sid: Number(req.user.id) || null, org: currentTenant()?.slug || null },
+    reportSecret(),
+    { expiresIn: REPORT_TOKEN_TTL }
+  );
+}
+
+router.post("/report", async (req, res) => {
+  let claim;
+  try {
+    claim = jwt.verify(String(req.body?.token || ""), reportSecret());
+  } catch {
+    return res.status(401).json({ error: "Open the application from Sahayi again: this link has expired." });
+  }
+  if ((claim.org || null) !== (currentTenant()?.slug || null)) return res.status(403).json({ error: "Wrong organization" });
+  const number = String(req.body?.applNo || "").trim();
+  if (number !== claim.num) return res.status(400).json({ error: `This page is for application ${number}, not ${claim.num}` });
+  try {
+    const r = await reportPortalStatus(claim.tid, { number, statusText: req.body?.status, staffId: claim.sid });
+    res.status(r.ok ? 200 : 400).json(r.ok ? r : { error: r.error });
+  } catch (err) {
+    console.error("portal-agents report:", err);
+    res.status(500).json({ error: "Could not update Sahayi" });
+  }
+});
 
 router.use((req, res, next) => {
   const token = req.headers.authorization?.split(" ")[1];
@@ -77,8 +112,12 @@ router.get("/tracking/:id", async (req, res) => {
     if (!row.portal || !PORTALS[row.portal]) return res.json({ portal: null });
     const p = PORTALS[row.portal];
     if (!isChecked(row.portal)) {
-      // Link-only portal: where "Open on <portal>" goes (staff set the status in Quick update)
+      // Link-only portal: where "Open on <portal>" goes, what the extension last read there,
+      // and the token it reports with
       return res.json({
+        state: row.portal_state,
+        checkedAt: row.portal_checked_at,
+        reportToken: p.parseStatus && p.numberOk(row.application_number) ? reportToken(row, req) : null,
         portal: row.portal,
         portalLabel: p.label,
         kind: "link",

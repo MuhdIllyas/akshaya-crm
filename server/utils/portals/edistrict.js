@@ -3,6 +3,8 @@
 // but the site sits behind a bot filter that turns away anything but a real browser, so Sahayi
 // can't read it from the server. Instead staff open the status in their own browser with one
 // click: the link carries the number and the certificate type, worked out from the sub-category.
+// With the Sahayi Portal Helper extension (extensions/sahayi-portal-helper), the status shown
+// there is read in their browser and reported back (parseStatus, POST /api/portal-agents/report).
 
 export const label = "eDistrict";
 export const kind = "link"; // no check(): staff open the status page and update Sahayi themselves
@@ -81,6 +83,27 @@ export function certificateFor(subcategoryName) {
   return hit ? CERTIFICATES.find((c) => c.code === hit[1]) || null : null;
 }
 
+/**
+ * The "Application Status" text from eDistrict's result page (read by the Sahayi browser
+ * extension when staff open it) → a portal result like an automatic check's.
+ * Seen so far: "Processing", "Approved", "Resubmitted with new application number".
+ */
+export function parseStatus(text) {
+  const status = String(text || "").replace(/\s+/g, " ").trim().slice(0, 120);
+  if (!status) return { ok: false, error: "unexpected", message: "No status on the eDistrict page" };
+  const s = status.toLowerCase();
+  const base = { ok: true, status, stage: null, label: status, holder: null, ref: null, since: null, steps: [] };
+  if (/new application number|new appl/.test(s)) {
+    return { ...base, outcome: "closed", closed: true,
+      taskNote: "It was resubmitted under a new application number: put the new number on this application in Sahayi." };
+  }
+  if (/reject/.test(s)) return { ...base, outcome: "closed", closed: true };
+  if (/cancel|withdraw|closed/.test(s)) return { ...base, outcome: "closed", closed: true };
+  if (/approv|issued|signed|generated/.test(s)) return { ...base, outcome: "approved", closed: true };
+  if (/return|resubmi|correction|defect|clarif|sent back/.test(s)) return { ...base, outcome: "returned", closed: false };
+  return { ...base, outcome: "running", closed: false, movesPending: true };
+}
+
 /** eDistrict application numbers are all digits (118047416). */
 export function numberOk(n) {
   return /^\d{6,15}$/.test(String(n || "").trim());
@@ -95,5 +118,5 @@ export function linkFor(number, subcategoryName) {
   const n = String(number || "").trim();
   if (!numberOk(n) || !cert) return { url: TRACK_PAGE, direct: false, certificate: cert?.name || null };
   const q = new URLSearchParams({ searchService: "publicSearch", applNo: n, serviceCode: String(cert.code), hiddenServiceType: "RC" });
-  return { url: `${RESULT_PAGE}?${q}`, direct: true, certificate: cert.name };
+  return { url: `${RESULT_PAGE}?${q}`, direct: true, certificate: cert.name, applNo: n };
 }

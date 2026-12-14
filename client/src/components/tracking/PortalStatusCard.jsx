@@ -1,9 +1,10 @@
 // The application's status on its government portal (K-SMART…), as Sahayi's agent last saw it,
 // with "Check now". Shows nothing for services that aren't checked on a portal.
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { toast } from 'react-toastify';
+import { getOrgSlug } from '@/tenancy/org';
 import { FiGlobe, FiRefreshCw, FiAlertTriangle, FiCheckCircle, FiCornerUpLeft, FiExternalLink } from 'react-icons/fi';
 
 const api = axios.create({ baseURL: `${import.meta.env.VITE_API_URL}/api/portal-agents` });
@@ -49,7 +50,7 @@ export default function PortalStatusCard({ trackingId, onChanged, variant = 'des
   useEffect(load, [load]);
 
   if (!data?.portal) return null;
-  if (data.kind === 'link') return <PortalLink data={data} phone={variant === 'phone'} />;
+  if (data.kind === 'link') return <PortalLink data={data} phone={variant === 'phone'} reload={load} onChanged={onChanged} />;
 
   const checkNow = async () => {
     setChecking(true);
@@ -133,12 +134,45 @@ export default function PortalStatusCard({ trackingId, onChanged, variant = 'des
   );
 }
 
+// The Sahayi Portal Helper extension marks Sahayi pages it runs on
+const helperInstalled = () => typeof document !== 'undefined' && !!document.documentElement.dataset.sahayiHelper;
+
 /**
- * Portals Sahayi can't read (eDistrict turns away servers): a button that opens the application's
- * status on the portal in a new tab, with the number and certificate type filled in.
+ * Portals Sahayi can't read itself (eDistrict turns away servers): a button that opens the
+ * application's status on the portal in a new tab, with the number and certificate type filled
+ * in. With the Sahayi Portal Helper extension installed, the status shown there is read and
+ * Sahayi updated by itself; this card then shows what it read.
  */
-function PortalLink({ data, phone }) {
+function PortalLink({ data, phone, reload, onChanged }) {
   const { link } = data;
+  const [helper, setHelper] = useState(helperInstalled());
+  const opened = useRef(false);
+
+  useEffect(() => {
+    // The extension's script may run a moment after the page draws
+    const t = setTimeout(() => setHelper(helperInstalled()), 1500);
+    const onFocus = () => {
+      if (!opened.current) return;
+      opened.current = false;
+      reload();
+      onChanged?.();
+    };
+    window.addEventListener('focus', onFocus);
+    return () => { clearTimeout(t); window.removeEventListener('focus', onFocus); };
+  }, [reload, onChanged]);
+
+  // Tell the extension which application is being opened, so it can report back what it reads
+  const handOff = () => {
+    opened.current = true;
+    if (!data.reportToken || !link.direct) return;
+    window.postMessage({
+      source: 'sahayi', type: 'portal-open', portal: data.portal,
+      applNo: link.applNo, token: data.reportToken,
+      api: import.meta.env.VITE_API_URL, org: getOrgSlug() || null,
+    }, window.location.origin);
+  };
+
+  const s = data.state;
   return (
     <div className={phone ? 'rounded-2xl bg-white p-4 shadow-sm' : 'rounded-xl border border-gray-200 p-4'}>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -149,17 +183,28 @@ function PortalLink({ data, phone }) {
           href={link.url}
           target="_blank"
           rel="noopener noreferrer"
+          onClick={handOff}
           className="inline-flex items-center gap-1.5 rounded-lg bg-navy-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-navy-700"
         >
           <FiExternalLink /> Open on {data.portalLabel}
         </a>
       </div>
+
+      {s && (
+        <div className={`mt-2 rounded-lg border px-3 py-2 ${(TONE[s.outcome] || TONE.running).cls}`}>
+          <p className="text-sm font-semibold">{s.label}</p>
+          {data.checkedAt && <p className="mt-0.5 text-xs opacity-80">Seen on {data.portalLabel} {when(data.checkedAt)}</p>}
+        </div>
+      )}
+
       <p className="mt-2 text-xs text-slate-500">
-        {link.direct
-          ? `Shows its status on ${data.portalLabel} (${link.certificate} certificate). Then change the status in Sahayi to match.`
-          : !data.numberOk
-            ? `Add the ${data.portalLabel} application number to open its status directly.`
-            : `Opens ${data.portalLabel}'s Track Application page: the certificate type couldn't be worked out from the sub-category, so pick it there.`}
+        {!data.numberOk
+          ? `Add the ${data.portalLabel} application number to open its status directly.`
+          : !link.direct
+            ? `Opens ${data.portalLabel}'s Track Application page: the certificate type couldn't be worked out from the sub-category, so pick it there.`
+            : helper
+              ? `Shows its status on ${data.portalLabel} (${link.certificate} certificate), and Sahayi updates the status from it.`
+              : `Shows its status on ${data.portalLabel} (${link.certificate} certificate). Then change the status in Sahayi to match, or install the Sahayi Portal Helper extension to have it updated for you.`}
       </p>
     </div>
   );
