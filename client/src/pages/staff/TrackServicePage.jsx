@@ -784,6 +784,23 @@ const TrackServicePage = () => {
     }
   };
 
+  // One application changed (a portal check moved its status): reload just that one, and update
+  // both its row in the list and the open side panel, which keeps its own copy
+  const refreshOneEntry = async (entryId) => {
+    try {
+      const [fresh] = await transformBackendData([await getTrackingEntryById(entryId)]);
+      if (!fresh) return;
+      // the single-entry reply has no staff names: keep the assignee the row already shows
+      const merge = (s) => (s && s.id === fresh.id ? { ...s, ...fresh, assignedTo: s.assignedTo, assignedToId: s.assignedToId } : s);
+      setServices((prev) => prev.map(merge));
+      setSelectedService(merge);
+      fetchActivityHistory(fresh.id);
+    } catch (error) {
+      console.error('Error refreshing tracking entry:', error);
+      await fetchAllTrackingEntries();
+    }
+  };
+
   const fetchAllTrackingEntries = async () => {
     try {
       const apiStatus = reverseStatusMap[statusFilter] || statusFilter;
@@ -1551,7 +1568,7 @@ const TrackServicePage = () => {
           />
         )}
 
-        <PortalStatusCard trackingId={service.id} onChanged={() => (id ? fetchSingleTrackingEntry(id) : fetchAllTrackingEntries())} />
+        <PortalStatusCard trackingId={service.id} onChanged={() => (id ? fetchSingleTrackingEntry(id) : refreshOneEntry(service.id))} />
 
         {/* Details */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
