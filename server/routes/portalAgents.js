@@ -6,7 +6,7 @@ import jwt from "jsonwebtoken";
 import pool from "../db.js";
 import { scheduleForEachOrg } from "../tenancy/jobs.js";
 import { currentTenant } from "../tenancy/context.js";
-import { PORTALS, PORTAL_OPTIONS, isChecked, checkApplication, reportPortalStatus, runDuePortalChecks } from "../utils/portalAgents.js";
+import { PORTALS, PORTAL_OPTIONS, portalNumber, isChecked, checkApplication, reportPortalStatus, runDuePortalChecks } from "../utils/portalAgents.js";
 
 const router = express.Router();
 
@@ -19,7 +19,7 @@ const REPORT_TOKEN_TTL = "12h";
 
 function reportToken(row, req) {
   return jwt.sign(
-    { tid: row.id, num: String(row.application_number || "").trim(), sid: Number(req.user.id) || null, org: currentTenant()?.slug || null },
+    { tid: row.id, num: portalNumber(PORTALS[row.portal], row.application_number), sid: Number(req.user.id) || null, org: currentTenant()?.slug || null },
     reportSecret(),
     { expiresIn: REPORT_TOKEN_TTL }
   );
@@ -33,10 +33,11 @@ router.post("/report", async (req, res) => {
     return res.status(401).json({ error: "Open the application from Sahayi again: this link has expired." });
   }
   if ((claim.org || null) !== (currentTenant()?.slug || null)) return res.status(403).json({ error: "Wrong organization" });
-  const number = String(req.body?.applNo || "").trim();
-  if (number !== claim.num) return res.status(400).json({ error: `This page is for application ${number}, not ${claim.num}` });
+  const number = String(req.body?.applNo || "").trim().toUpperCase().replace(/[\s/-]/g, "");
+  if (number !== String(claim.num || "").toUpperCase().replace(/[\s/-]/g, "")) return res.status(400).json({ error: `This page is for application ${number}, not ${claim.num}` });
   try {
-    const r = await reportPortalStatus(claim.tid, { number, statusText: req.body?.status, staffId: claim.sid });
+    const extra = { code: req.body?.code ? String(req.body.code) : undefined, date: req.body?.date ? String(req.body.date) : undefined };
+    const r = await reportPortalStatus(claim.tid, { number, statusText: req.body?.status, extra, staffId: claim.sid });
     res.status(r.ok ? 200 : 400).json(r.ok ? r : { error: r.error });
   } catch (err) {
     console.error("portal-agents report:", err);

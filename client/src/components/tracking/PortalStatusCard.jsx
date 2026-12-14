@@ -134,6 +134,29 @@ export default function PortalStatusCard({ trackingId, onChanged, variant = 'des
   );
 }
 
+const INSTALL = 'install the Sahayi Portal Helper extension to have it updated for you';
+
+/** The line under "Open on …": what the button does, for this portal and this application. */
+function portalHint(data, link, helper) {
+  const p = data.portalLabel;
+  if (data.portal === 'uidai') {
+    if (!data.numberOk) {
+      return `Add the ${p} number (SID, SRN, URN or enrolment number from the acknowledgement slip) to check it. `
+        + 'This one doesn\'t look like any of them.';
+    }
+    return helper
+      ? `Opens ${p} with the ${link.numberLabel} filled in: type the CAPTCHA and click Check status, and Sahayi updates the status from it.`
+      : `Opens ${p}: type the ${link.numberLabel} and the CAPTCHA there, then change the status in Sahayi to match, or ${INSTALL}.`;
+  }
+  if (!data.numberOk) return `Add the ${p} application number to open its status directly.`;
+  if (!link.direct) {
+    return `Opens ${p}'s Track Application page: the certificate type couldn't be worked out from the sub-category, so pick it there.`;
+  }
+  return helper
+    ? `Shows its status on ${p} (${link.certificate} certificate), and Sahayi updates the status from it.`
+    : `Shows its status on ${p} (${link.certificate} certificate). Then change the status in Sahayi to match, or ${INSTALL}.`;
+}
+
 // The Sahayi Portal Helper extension marks Sahayi pages it runs on
 const helperInstalled = () => typeof document !== 'undefined' && !!document.documentElement.dataset.sahayiHelper;
 
@@ -194,7 +217,7 @@ function PortalLink({ data, trackingId, phone, reload, onChanged }) {
     if (helperInstalled()) watch.current = { since: latest.current.checkedAt || null, until: Date.now() + 3 * 60_000 };
     window.postMessage({
       source: 'sahayi', type: 'portal-open', portal: data.portal,
-      applNo: link.applNo, token: data.reportToken,
+      applNo: link.applNo, numberKind: link.numberKind || null, token: data.reportToken,
       api: import.meta.env.VITE_API_URL, org: getOrgSlug() || null,
     }, window.location.origin);
   };
@@ -225,13 +248,7 @@ function PortalLink({ data, trackingId, phone, reload, onChanged }) {
       )}
 
       <p className="mt-2 text-xs text-slate-500">
-        {!data.numberOk
-          ? `Add the ${data.portalLabel} application number to open its status directly.`
-          : !link.direct
-            ? `Opens ${data.portalLabel}'s Track Application page: the certificate type couldn't be worked out from the sub-category, so pick it there.`
-            : helper
-              ? `Shows its status on ${data.portalLabel} (${link.certificate} certificate), and Sahayi updates the status from it.`
-              : `Shows its status on ${data.portalLabel} (${link.certificate} certificate). Then change the status in Sahayi to match, or install the Sahayi Portal Helper extension to have it updated for you.`}
+        {portalHint(data, link, helper)}
       </p>
     </div>
   );

@@ -13,15 +13,26 @@ const apiOrigin = (api) => {
     return null;
   }
 };
-const keyFor = (portal, applNo) => `open:${portal}:${applNo}`;
+const cleanNo = (n) => String(n || "").trim().toUpperCase().replace(/[\s/-]/g, "");
+const keyFor = (portal, applNo) => `open:${portal}:${cleanNo(applNo)}`;
+const LATEST_MS = 10 * 60 * 1000; // a portal page that needs the number filled in (UIDAI)
 
 async function remember(entry) {
   const origin = apiOrigin(entry.api);
   if (!origin) return;
-  await chrome.storage.session.set({ [keyFor(entry.portal, entry.applNo)]: { ...entry, api: origin, at: Date.now() } });
+  const saved = { ...entry, applNo: cleanNo(entry.applNo), api: origin, at: Date.now() };
+  await chrome.storage.session.set({ [keyFor(entry.portal, entry.applNo)]: saved, [`latest:${entry.portal}`]: saved });
 }
 
-async function report({ portal, applNo, status, service }) {
+/** The application staff opened last on this portal, for filling its number in. */
+async function latest(portal) {
+  const key = `latest:${portal}`;
+  const entry = (await chrome.storage.session.get(key))[key];
+  if (!entry || Date.now() - entry.at > LATEST_MS) return null;
+  return { applNo: entry.applNo, numberKind: entry.numberKind || null };
+}
+
+async function report({ portal, applNo, status, service, code, date }) {
   const key = keyFor(portal, applNo);
   const entry = (await chrome.storage.session.get(key))[key];
   if (!entry || Date.now() - entry.at > KEEP_MS) return { state: "none" };
@@ -30,7 +41,7 @@ async function report({ portal, applNo, status, service }) {
     const res = await fetch(`${entry.api}/api/portal-agents/report`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...(entry.org ? { "X-Org-Slug": entry.org } : {}) },
-      body: JSON.stringify({ token: entry.token, applNo, status, service }),
+      body: JSON.stringify({ token: entry.token, applNo, status, service, code, date }),
     });
     const r = await res.json().catch(() => ({}));
     if (!res.ok) return { state: "error", message: r.error || `Couldn't update (error ${res.status})` };
@@ -48,6 +59,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg?.type === "remember" && msg.entry) {
     remember(msg.entry);
     return false;
+  }
+  if (msg?.type === "latest") {
+    latest(msg.portal).then(sendResponse);
+    return true;
   }
   if (msg?.type === "report") {
     report(msg).then(sendResponse);

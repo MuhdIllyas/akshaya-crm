@@ -1,8 +1,8 @@
 # Sahayi Portal Helper (Chrome extension)
 
-eDistrict turns away servers, so Sahayi can't check it by itself. This extension reads an
-application's status on eDistrict **when a staff member opens it from Sahayi**, and updates
-Sahayi with it. It never opens eDistrict on its own.
+eDistrict turns away servers and UIDAI asks for a CAPTCHA, so Sahayi can't check them by
+itself. This extension reads an application's status there **when a staff member opens it from
+Sahayi**, and updates Sahayi with it. It never opens a portal on its own.
 
 ## How it works
 
@@ -16,6 +16,22 @@ Sahayi with it. It never opens eDistrict on its own.
    - Processing → moves a pending application to in progress
    - Rejected, or resubmitted with a new application number → no status change, a task for staff
 4. A note in the corner of the eDistrict page says what Sahayi did.
+
+### UIDAI (Aadhaar enrolment and updates)
+
+UIDAI asks for a CAPTCHA on every check, so a person always types it. The extension never
+fills in or solves the CAPTCHA.
+
+1. In Sahayi, staff click **Open on UIDAI**. UIDAI's "Check Enrolment / Update Status" page
+   opens and the extension fills the number into the right box: SID ("S" + 27 digits), SRN
+   ("S" + 13 digits), URN (8 digits) or the 14 / 28-digit enrolment number.
+2. Staff type the CAPTCHA and click **Check status**.
+3. The extension takes UIDAI's reply (its message code, its message and the date the request
+   finished; no name or Aadhaar number) and sends it to Sahayi:
+   - Aadhaar updated / generated → the service's completed status (customer gets the message)
+   - Rejected → the resubmit status, plus a task for staff
+   - Under process → moves a pending application to in progress
+4. A note in the corner of the UIDAI page says what Sahayi did.
 
 ## Install (each centre PC, once)
 
@@ -31,4 +47,5 @@ change it by hand.
 
 - Sahayi pages: akshayasahayi.com (and its subdomains), the staging site, localhost:5173
 - eDistrict: only the Track Application page (`openSearch.do`)
+- UIDAI: only the Check Enrolment / Update Status page (myaadhaar and myaadhaarbeta)
 - It only sends to Sahayi's own servers (`*.akshayasahayi.com`, localhost:5000).

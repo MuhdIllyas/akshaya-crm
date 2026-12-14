@@ -25,10 +25,13 @@ import {
 } from "./statusLists.js";
 import * as ksmart from "./portals/ksmart.js";
 import * as edistrict from "./portals/edistrict.js";
+import * as uidai from "./portals/uidai.js";
 
 // A portal with check() is checked automatically; one of kind "link" only gives staff a link that
 // opens the application on the portal (its site turns away anything but a real browser).
-export const PORTALS = { ksmart, edistrict };
+export const PORTALS = { ksmart, edistrict, uidai };
+/** An application number as a portal compares it (UIDAI: no spaces or slashes). */
+export const portalNumber = (portal, n) => (portal?.cleanNumber ? portal.cleanNumber(n) : String(n || "").trim());
 export const PORTAL_OPTIONS = Object.entries(PORTALS).map(([key, p]) => ({ key, label: p.label, kind: p.kind || "check" }));
 export const isChecked = (key) => typeof PORTALS[key]?.check === "function";
 const CHECKED_PORTALS = Object.keys(PORTALS).filter(isChecked);
@@ -141,20 +144,20 @@ export async function checkApplication(trackingId, { manual = false, staffId = n
  * A status read off a link-only portal's page by the Sahayi browser extension, when a staff
  * member opened the application there. Applied like an automatic check.
  */
-export async function reportPortalStatus(trackingId, { number, statusText, staffId = null }) {
+export async function reportPortalStatus(trackingId, { number, statusText, extra = {}, staffId = null }) {
   const row = await loadApplication(pool, trackingId);
   if (!row) return { ok: false, error: "Application not found" };
   const portal = PORTALS[row.portal];
   if (!portal?.parseStatus) return { ok: false, error: "This service isn't on a portal the extension reads" };
-  const own = String(row.application_number || "").trim();
-  if (!own || own !== String(number || "").trim()) {
+  const own = portalNumber(portal, row.application_number);
+  if (!own || own !== portalNumber(portal, number)) {
     return { ok: false, error: `That page is for application ${number}, but this application's number is ${own || "not set"}` };
   }
   if (row.portal_checked_at && Date.now() - new Date(row.portal_checked_at).getTime() < MANUAL_MIN_GAP_MS
       && row.portal_state?.status === String(statusText || "").trim()) {
     return { ok: true, skipped: "Already updated a moment ago", message: "Already updated a moment ago.", outcome: row.portal_state.outcome, label: row.portal_state.label };
   }
-  const result = portal.parseStatus(statusText);
+  const result = portal.parseStatus(statusText, extra);
   if (!result.ok) return { ok: false, error: result.message };
   // Staff are looking at it now, so the customer gets the message as if staff changed it
   return applyResult(row, portal, result, { manual: true, staffId, fresh: true });
