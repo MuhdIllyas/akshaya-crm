@@ -139,7 +139,47 @@ export async function checkPassportMail({ accountId = null } = {}) {
       );
     }
   }
+  // Emails still waiting may match now: their application was entered after the email arrived
+  try {
+    summary.matched += await retryWaiting({ accountId });
+  } catch (err) {
+    console.error("[passport mail] retrying waiting emails failed:", err.message);
+  }
   return summary;
+}
+
+const RETRY_DAYS = 60;
+const RETRY_MAX = 100;
+
+/**
+ * Tries the emails under "To match" again (received in the last 60 days), with the same rules
+ * as a new email: exact file number, or for the slip a clear name match. Their list of likely
+ * applications is refreshed too. Returns how many were matched.
+ */
+export async function retryWaiting({ accountId = null } = {}) {
+  const { rows } = await pool.query(
+    `SELECT pe.*, ma.centre_id AS account_centre_id
+       FROM passport_emails pe
+       JOIN mail_accounts ma ON ma.id = pe.account_id
+      WHERE pe.match_state = 'review'
+        AND COALESCE(pe.received_at, pe.created_at) > NOW() - make_interval(days => $2)
+        AND ($1::int IS NULL OR pe.account_id = $1)
+      ORDER BY pe.received_at NULLS FIRST, pe.id
+      LIMIT $3`,
+    [accountId, RETRY_DAYS, RETRY_MAX]
+  );
+  let matched = 0;
+  for (const email of rows) {
+    // An earlier match in this loop may already have matched it (same file number)
+    const still = await pool.query(`SELECT 1 FROM passport_emails WHERE id = $1 AND match_state = 'review'`, [email.id]);
+    if (!still.rows.length) { matched++; continue; }
+    try {
+      if ((await autoMatch(email, email.account_centre_id)) === "matched") matched++;
+    } catch (err) {
+      console.error(`[passport mail] retry of email ${email.id} failed:`, err.message);
+    }
+  }
+  return matched;
 }
 
 async function checkAccount(acc) {
@@ -199,6 +239,17 @@ async function checkAccount(acc) {
 
 // ── Matching ──────────────────────────────────────────────────────────────────
 
+/** A Date (DATE columns come back at local midnight) or a "YYYY-MM-DD…" string → "YYYY-MM-DD". */
+function ymd(v) {
+  if (!v) return null;
+  if (v instanceof Date) {
+    if (Number.isNaN(v.getTime())) return null;
+    return `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, "0")}-${String(v.getDate()).padStart(2, "0")}`;
+  }
+  const m = String(v).match(/^\d{4}-\d{2}-\d{2}/);
+  return m ? m[0] : null;
+}
+
 const CANDIDATE_SQL = `
   SELECT st.id, st.status, st.status_key, st.current_step, st.tracking_values, st.application_number,
          se.customer_name, se.phone, se.created_at::date::text AS entered_on,
@@ -226,19 +277,19 @@ async function byFileNumber(db, fileNumber, centreId) {
 
 /**
  * Likely applications for an email without a known file number: passport applications of the
- * account's centre with no file number yet, still open, entered up to 120 days before the visit
+ * account's centre with no file number yet, still open, entered from 120 days before the visit
+ * up to 14 days after it (sometimes the application is entered in Sahayi only after the visit)
  * (or the email), ranked by how alike the names are.
  */
 async function likelyApplications(db, details, centreId) {
-  const onDate = details.visit_date || (details.received_at ? new Date(details.received_at).toISOString().slice(0, 10) : null)
-    || new Date().toISOString().slice(0, 10);
+  const onDate = ymd(details.visit_date) || ymd(details.received_at) || ymd(new Date());
   const { rows } = await db.query(
     `${CANDIDATE_SQL}
       WHERE ${PASSPORT_SERVICE}
         AND COALESCE(st.tracking_values->>'file_number', '') = ''
         AND st.status NOT IN ('completed', 'paid')
         AND ($1::int IS NULL OR sf.centre_id = $1)
-        AND se.created_at::date BETWEEN $2::date - 120 AND $2::date + 1
+        AND se.created_at::date BETWEEN $2::date - 120 AND $2::date + 14
       ORDER BY se.created_at DESC
       LIMIT 400`,
     [centreId, onDate]
@@ -336,6 +387,12 @@ export async function applyEmail(emailId, trackingId, { matchBy = "staff", staff
     await db.query("BEGIN");
     email = (await db.query(`SELECT * FROM passport_emails WHERE id = $1 FOR UPDATE`, [emailId])).rows[0];
     if (!email) throw Object.assign(new Error("Email not found"), { status: 404 });
+    if (email.match_state === "matched") {
+      // Another check got here first
+      if (matchBy === "staff") throw Object.assign(new Error("This email is already matched"), { status: 409 });
+      await db.query("ROLLBACK");
+      return { changed: null };
+    }
 
     const t = (await db.query(
       `SELECT st.*, se.category_id, se.subcategory_id, se.customer_name, sf.centre_id,
