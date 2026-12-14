@@ -178,6 +178,7 @@ async function applyResult(row, portal, result, { manual, staffId, fresh }) {
   const db = await pool.connect();
   let applied = null;
   let keptLabel = null; // the Sahayi status when it stays as it is
+  let keptWhy = null; // and why, when that may look odd
   let updated = null;
   try {
     await db.query("BEGIN");
@@ -186,6 +187,10 @@ async function applyResult(row, portal, result, { manual, staffId, fresh }) {
     const decision = decide(list, cur, result);
     const fromItem = currentStatus(list, cur.status_key, cur.status, cur.current_step);
     keptLabel = fromItem.label;
+    // A late application the portal still shows as processing: staff marked it Delayed on purpose
+    if (!decision && result.outcome === "running" && /delay/i.test(`${fromItem.key || ""} ${fromItem.label || ""}`)) {
+      keptWhy = `${portal.label} is still processing it`;
+    }
 
     await db.query(
       `UPDATE service_tracking
@@ -286,7 +291,9 @@ async function applyResult(row, portal, result, { manual, staffId, fresh }) {
     // What happened, in words (the browser extension shows this on the portal page)
     message: applied
       ? `${portal.label} shows "${result.label}". Sahayi status changed to "${applied.to}".`
-      : `${portal.label} shows "${result.label}". Sahayi status stays "${keptLabel}".`,
+      : keptWhy
+        ? `${portal.label} shows "${result.label}". Sahayi keeps "${keptLabel}": ${keptWhy}.`
+        : `${portal.label} shows "${result.label}". Sahayi status stays "${keptLabel}".`,
     statusChanged: applied ? { from: applied.from, to: applied.to } : null,
   };
 }
