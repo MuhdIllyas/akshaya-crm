@@ -1648,7 +1648,7 @@ const ServiceEntry = () => {
       if (!isEditMode) {
         const firstMissing = formData.services.findIndex((svc) =>
           missingTrackingFields(trackingFieldsFor(svc), trackingValuesFor(svc), 'entry').length > 0);
-        if (firstMissing >= 0) handleCartChange(firstMissing, 'activeTab', 'service');
+        if (firstMissing >= 0) handleCartChange(firstMissing, 'activeTab', 'tracking');
       }
       errors.forEach(err => toast.error(err, { autoClose: 5000 }));
       return;
@@ -2230,11 +2230,16 @@ const ServiceEntry = () => {
                       svc.customerRemarks
                     ].filter(Boolean).length;
                     const statusIsActive = Boolean(svc.trackingStatusKey);
+                    // Tracking details this service asks for (date of birth, ARN…)
+                    const tFields = isEditMode ? [] : trackingFieldsFor(svc);
+                    const tValues = trackingValuesFor(svc);
+                    const entryDetailsMissing = missingTrackingFields(tFields, tValues, 'entry');
+                    const hasAppNoField = tFields.some((f) => f.key === APPLICATION_NUMBER);
 
                     // 🔥 UI UPDATE: Hide the specific tabs during Edit mode
                     const tabDefs = [
                       { id: 'service',  label: 'Service',  icon: FiCreditCard, badge: null },
-                      ...(!isEditMode ? [{ id: 'tracking', label: 'Tracking', icon: FiPackage, badge: trackingFilledCount || null, dot: statusIsActive }] : []),
+                      ...(!isEditMode ? [{ id: 'tracking', label: 'Tracking', icon: FiPackage, badge: trackingFilledCount || null, dot: statusIsActive, warn: entryDetailsMissing.length > 0 }] : []),
                       ...(!isEditMode ? [{ id: 'notes', label: 'Notes', icon: FiMessageCircle, badge: svc.initialNote ? 1 : null }] : []),
                       ...(!isEditMode ? [{ id: 'automations', label: 'Reminders', icon: FiZap, badge: svc.automations?.length || null }] : [])
                     ];
@@ -2296,8 +2301,11 @@ const ServiceEntry = () => {
                                     {tab.badge}
                                   </span>
                                 )}
-                                {tab.dot && !tab.badge && (
+                                {tab.dot && !tab.badge && !tab.warn && (
                                   <span className="w-1.5 h-1.5 rounded-full bg-navy-500 animate-pulse"></span>
+                                )}
+                                {tab.warn && (
+                                  <span className="w-2 h-2 rounded-full bg-amber-500" title="Details needed to save" aria-label="Details needed to save"></span>
                                 )}
                               </button>
                             );
@@ -2453,32 +2461,17 @@ const ServiceEntry = () => {
                                 );
                               })()}
 
-                              {/* Tracking details the service asks for (date of birth, file number…) */}
-                              {!isEditMode && (() => {
-                                const tFields = trackingFieldsFor(svc);
-                                if (!tFields.length) return null;
-                                const tValues = trackingValuesFor(svc);
-                                const missing = missingTrackingFields(tFields, tValues, 'entry').map((f) => f.key);
-                                return (
-                                  <div className="rounded-lg border border-navy-100 bg-navy-50/40 p-3">
-                                    <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-                                      <FiPackage className="h-3.5 w-3.5" /> Details for tracking
-                                      <span className="font-normal text-slate-500">· needed to follow it up on the portal</span>
-                                    </p>
-                                    <TrackingFieldsInputs
-                                      fields={tFields}
-                                      values={tValues}
-                                      requiredNow="entry"
-                                      idPrefix={`tf-${svc.id}`}
-                                      highlight={showTrackingFieldErrors ? missing : []}
-                                      onChange={(key, value) => {
-                                        if (key === APPLICATION_NUMBER) handleCartChange(index, 'applicationNumber', value);
-                                        else handleCartChange(index, 'trackingValues', { ...(svc.trackingValues || {}), [key]: value });
-                                      }}
-                                    />
-                                  </div>
-                                );
-                              })()}
+                              {/* Details for tracking that this service needs at entry are asked in the Tracking tab */}
+                              {!isEditMode && entryDetailsMissing.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleCartChange(index, 'activeTab', 'tracking')}
+                                  className="w-full flex items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-left text-xs font-medium text-amber-900 hover:bg-amber-100"
+                                >
+                                  <span>Add {entryDetailsMissing.map((f) => f.label).join(', ')} in the Tracking tab (needed to save)</span>
+                                  <span aria-hidden="true">→</span>
+                                </button>
+                              )}
 
                               {/* Tab hint when empty */}
                               {(!isEditMode && trackingFilledCount === 0) && (
@@ -2497,8 +2490,29 @@ const ServiceEntry = () => {
                           {/* ---------- TRACKING TAB ---------- */}
                           {activeTab === 'tracking' && !isEditMode && (
                             <div className="space-y-3">
+                              {tFields.length > 0 && (
+                                <div className="rounded-lg border border-navy-100 bg-navy-50/40 p-3">
+                                  <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                                    <FiPackage className="h-3.5 w-3.5" /> Details for tracking
+                                    <span className="font-normal text-slate-500">· needed to follow it up on the portal</span>
+                                  </p>
+                                  <TrackingFieldsInputs
+                                    fields={tFields}
+                                    values={tValues}
+                                    requiredNow="entry"
+                                    idPrefix={`tf-${svc.id}`}
+                                    highlight={showTrackingFieldErrors ? entryDetailsMissing.map((f) => f.key) : []}
+                                    onChange={(key, value) => {
+                                      if (key === APPLICATION_NUMBER) handleCartChange(index, 'applicationNumber', value);
+                                      else handleCartChange(index, 'trackingValues', { ...(svc.trackingValues || {}), [key]: value });
+                                    }}
+                                  />
+                                </div>
+                              )}
                               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                                {/* Application No (full width so long numbers stay readable) */}
+                                {/* Application No (full width so long numbers stay readable).
+                                    Hidden when the service has its own application-number field above. */}
+                                {!hasAppNoField && (
                                 <div className="md:col-span-3">
                                   <label className="block text-[11px] font-semibold text-slate-600 mb-1 uppercase tracking-wide">Application No.</label>
                                   <ApplicationNumberField
@@ -2508,6 +2522,7 @@ const ServiceEntry = () => {
                                     onChange={(v) => handleCartChange(index, 'applicationNumber', v)}
                                   />
                                 </div>
+                                )}
 
                                 {/* Aadhaar */}
                                 <div>

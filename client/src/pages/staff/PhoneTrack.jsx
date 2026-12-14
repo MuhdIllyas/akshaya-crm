@@ -400,7 +400,9 @@ export const PhoneTrackDetail = ({ id }) => {
 
       <SectionTitle>Details</SectionTitle>
       <dl className="divide-y divide-slate-200 rounded-2xl bg-white px-4 shadow-sm">
-        <Fact label="Application no.">{entry.application_number || "Not entered"}</Fact>
+        {!(entry.tracking_fields || []).some((f) => f.key === APPLICATION_NUMBER) && (
+          <Fact label="Application no.">{entry.application_number || "Not entered"}</Fact>
+        )}
         <Fact label="Tracking no.">TR-{entry.id}</Fact>
         <Fact label="Expected delivery">{day(entry.estimated_delivery) || "Not set"}</Fact>
         {entry.expiry_date && <Fact label="Expires">{day(entry.expiry_date)}</Fact>}

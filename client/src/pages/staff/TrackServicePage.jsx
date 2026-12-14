@@ -1311,7 +1311,8 @@ const TrackServicePage = () => {
           </div>
       </>
     );
-    const appNoBlock = (
+    const hasAppNoField = (service.trackingFields || []).some((f) => f.key === APPLICATION_NUMBER);
+    const appNoBlock = hasAppNoField ? null : (
       <>
           {/* App number */}
           <div>
@@ -1555,7 +1556,9 @@ const TrackServicePage = () => {
             <h3 className="text-sm font-bold text-gray-900 mb-2">Service details</h3>
             <dl className="divide-y divide-gray-100 text-sm">
               {[
-                ['Application no.', <AppNoDisplay value={service.applicationNumber} empty="Not added yet" />],
+                ...((service.trackingFields || []).some((f) => f.key === APPLICATION_NUMBER)
+                  ? [] // shown in Tracking details under the service's own name for it (e.g. ARN)
+                  : [['Application no.', <AppNoDisplay value={service.applicationNumber} empty="Not added yet" />]]),
                 ['Created', formatDate(service.createdAt)],
                 ['Last updated', formatDate(service.updatedAt)],
                 ['Estimated delivery', service.estimatedDelivery || 'Not set'],
