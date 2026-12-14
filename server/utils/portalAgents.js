@@ -81,9 +81,14 @@ function decide(list, row, result) {
   if (result.outcome === "running" && stage === "resubmit" && prevOutcome === "returned") {
     return { item: statusForStage(list, "in_progress"), why: "resubmitted" };
   }
-  // Portals that say only "Processing" (eDistrict): a pending application has moved on
-  if (result.outcome === "running" && stage === "pending" && result.movesPending) {
-    return { item: statusForStage(list, "in_progress"), why: "processing" };
+  // Portals that say only "Processing" (eDistrict): a pending application has moved on, and one
+  // marked rejected isn't (a "Delayed" one is still processing, only late, so it stays)
+  if (result.outcome === "running" && result.movesPending) {
+    const cur = currentStatus(list, row.status_key, row.status, row.current_step);
+    const delayed = /delay/i.test(`${cur?.key || ""} ${cur?.label || ""}`);
+    if (stage === "pending" || (stage === "rejected" && !delayed)) {
+      return { item: statusForStage(list, "in_progress"), why: "processing" };
+    }
   }
   return null;
 }
@@ -147,7 +152,7 @@ export async function reportPortalStatus(trackingId, { number, statusText, staff
   }
   if (row.portal_checked_at && Date.now() - new Date(row.portal_checked_at).getTime() < MANUAL_MIN_GAP_MS
       && row.portal_state?.status === String(statusText || "").trim()) {
-    return { ok: true, skipped: "Already updated a moment ago", outcome: row.portal_state.outcome, label: row.portal_state.label };
+    return { ok: true, skipped: "Already updated a moment ago", message: "Already updated a moment ago.", outcome: row.portal_state.outcome, label: row.portal_state.label };
   }
   const result = portal.parseStatus(statusText);
   if (!result.ok) return { ok: false, error: result.message };
@@ -169,6 +174,7 @@ async function applyResult(row, portal, result, { manual, staffId, fresh }) {
   // Apply: save the result and, when it calls for it, the Sahayi status — one transaction
   const db = await pool.connect();
   let applied = null;
+  let keptLabel = null; // the Sahayi status when it stays as it is
   let updated = null;
   try {
     await db.query("BEGIN");
@@ -176,6 +182,7 @@ async function applyResult(row, portal, result, { manual, staffId, fresh }) {
     const list = resolveStatusList(cur.service_list, cur.sub_list);
     const decision = decide(list, cur, result);
     const fromItem = currentStatus(list, cur.status_key, cur.status, cur.current_step);
+    keptLabel = fromItem.label;
 
     await db.query(
       `UPDATE service_tracking
@@ -273,6 +280,10 @@ async function applyResult(row, portal, result, { manual, staffId, fresh }) {
 
   return {
     ok: true, outcome: result.outcome, label: result.label, holder: result.holder,
+    // What happened, in words (the browser extension shows this on the portal page)
+    message: applied
+      ? `${portal.label} shows "${result.label}". Sahayi status changed to "${applied.to}".`
+      : `${portal.label} shows "${result.label}". Sahayi status stays "${keptLabel}".`,
     statusChanged: applied ? { from: applied.from, to: applied.to } : null,
   };
 }

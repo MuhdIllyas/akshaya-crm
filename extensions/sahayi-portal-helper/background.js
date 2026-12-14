@@ -34,9 +34,11 @@ async function report({ portal, applNo, status, service }) {
     });
     const r = await res.json().catch(() => ({}));
     if (!res.ok) return { state: "error", message: r.error || `Couldn't update (error ${res.status})` };
-    if (r.skipped) return { state: "ok", changed: false, message: r.skipped };
-    if (r.statusChanged) return { state: "ok", changed: true, message: `${status}. Status changed to ${r.statusChanged.to}` };
-    return { state: "ok", changed: false, message: `${status}. Saved; the status in Sahayi already fits.` };
+    // Sahayi says what it did (older servers don't, so fall back)
+    const changed = !!r.statusChanged;
+    const message = r.message || r.skipped
+      || (changed ? `${status}. Status changed to ${r.statusChanged.to}` : `${status}. Sahayi status not changed.`);
+    return { state: "ok", changed, message };
   } catch {
     return { state: "error", message: "Couldn't reach Sahayi. Check the internet connection." };
   }
