@@ -7,6 +7,7 @@ import {
   updateTrackingEntry,
 } from "/src/services/serviceService";
 import TrackingDetailsCard from "@/components/tracking/TrackingDetailsCard";
+import PortalStatusCard from "@/components/tracking/PortalStatusCard";
 import { rowValues, APPLICATION_NUMBER } from "@/utils/trackingFields";
 import { todayIST, addDays, monthStartIST } from "@/utils/dates";
 import { LoadError, SectionTitle } from "@/components/phone/PhoneParts";
@@ -422,6 +423,10 @@ export const PhoneTrackDetail = ({ id }) => {
           />
         </div>
       )}
+
+      <div className="mt-4">
+        <PortalStatusCard trackingId={id} variant="phone" onChanged={load} />
+      </div>
 
       {total > 0 && (
         <>

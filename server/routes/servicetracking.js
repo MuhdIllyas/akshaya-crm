@@ -2974,4 +2974,7 @@ router.get('/', authenticateToken, async (req, res) => {
   }
 });
 
+// Used by the portal agents (utils/portalAgents.js) to send the usual status message after a change
+export { notifyAfterCommit, syncWithCustomerServices };
+
 export default router;

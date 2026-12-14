@@ -294,7 +294,7 @@ router.get('/services', authenticateToken, async (req, res) => {
 
     let query = `
       SELECT 
-        s.id, s.name, s.description, s.website, s.status, s.requires_workflow, s.has_expiry, s.expiry_rule, s.status_list, s.tracking_fields,
+        s.id, s.name, s.description, s.website, s.status, s.requires_workflow, s.has_expiry, s.expiry_rule, s.status_list, s.tracking_fields, s.portal,
         s.requires_wallet AS master_requires_wallet, -- set by the superadmin
         sc.wallet_id,
         COALESCE(sc.department_charge, 0) AS department_charges,
@@ -1205,7 +1205,7 @@ router.get('/categories', authenticateToken, async (req, res) => {
     if (!Number.isInteger(targetCentreId)) {
       const { rows } = await client.query(`
         SELECT s.id, s.name, s.description, s.website, s.status,
-               s.wallet_id, s.requires_wallet, s.requires_workflow, s.has_expiry, s.expiry_rule, s.status_list, s.tracking_fields,
+               s.wallet_id, s.requires_wallet, s.requires_workflow, s.has_expiry, s.expiry_rule, s.status_list, s.tracking_fields, s.portal,
                COALESCE(s.department_charges, 0) AS department_charges,
                COALESCE(s.service_charges, 0) AS service_charges,
                (SELECT COALESCE(json_agg(json_build_object(
@@ -1235,7 +1235,7 @@ router.get('/categories', authenticateToken, async (req, res) => {
     const query = `
       SELECT 
         s.id, s.name, s.description, s.website, s.status,
-        s.requires_workflow, s.has_expiry, s.expiry_rule, s.status_list, s.tracking_fields,
+        s.requires_workflow, s.has_expiry, s.expiry_rule, s.status_list, s.tracking_fields, s.portal,
         sc.wallet_id, 
         COALESCE(sc.department_charge, 0) AS department_charges,
         COALESCE(sc.service_charge, 0) AS service_charges,
@@ -1288,6 +1288,7 @@ router.get('/categories', authenticateToken, async (req, res) => {
       expiry_rule: category.expiry_rule,
       status_list: category.status_list,
       tracking_fields: category.tracking_fields,
+      portal: category.portal || null,
       required_documents: category.required_documents || [],
       subcategories: (category.subcategories || []).map(sub => ({
         id: sub.id,

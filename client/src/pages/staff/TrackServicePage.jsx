@@ -39,6 +39,7 @@ import CustomerPhone from "@/components/contact/CustomerPhone";
 import { currentStatus, mainPath, stageStyle, daysSince, STAGE_LABELS } from '@/utils/statusLists';
 import YearSwitcher, { ArchiveBanner } from '/src/components/YearSwitcher';
 import TrackingDetailsCard from '@/components/tracking/TrackingDetailsCard';
+import PortalStatusCard from '@/components/tracking/PortalStatusCard';
 import { missingFields as missingTrackingFields, rowValues, APPLICATION_NUMBER } from '@/utils/trackingFields';
 import useArchiveYear from '/src/hooks/useArchiveYear';
 
@@ -1549,6 +1550,8 @@ const TrackServicePage = () => {
             onSave={(changed) => saveTrackingDetails(service, changed)}
           />
         )}
+
+        <PortalStatusCard trackingId={service.id} onChanged={() => (id ? fetchSingleTrackingEntry(id) : fetchAllTrackingEntries())} />
 
         {/* Details */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

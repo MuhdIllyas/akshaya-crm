@@ -22,6 +22,7 @@ import DocumentPicker, { toPickedDocuments, toDocumentPayload } from "@/componen
 import ExpiryRuleField from "@/components/ExpiryRuleField";
 import StatusListSection from "@/components/tracking/StatusListSection";
 import TrackingFieldsSection from "@/components/tracking/TrackingFieldsSection";
+import PortalSection from "@/components/tracking/PortalSection";
 import { serviceRule, describeRule } from "@/utils/expiryRules";
 import "react-toastify/dist/ReactToastify.css";
 
@@ -783,6 +784,12 @@ const ServiceManagementSuperAdmin = () => {
                           />
 
                           <TrackingFieldsSection
+                            service={service}
+                            canEdit={["admin", "superadmin"].includes(localStorage.getItem("role"))}
+                            onSaved={refetchServices}
+                          />
+
+                          <PortalSection
                             service={service}
                             canEdit={["admin", "superadmin"].includes(localStorage.getItem("role"))}
                             onSaved={refetchServices}
