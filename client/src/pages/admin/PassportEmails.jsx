@@ -202,12 +202,16 @@ function Facts({ e }) {
     e.passport_number && ["Passport no.", e.passport_number],
     e.speed_post_number && ["Speed Post", e.speed_post_number],
     e.resubmit && ["Documents", "to resubmit"],
+    e.next_appointment && ["Next appointment", when(e.next_appointment.replace(" ", "T"))],
   ].filter(Boolean);
   return (
     <dl className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
       {facts.map(([k, v]) => (
         <div key={k} className="flex gap-1"><dt className="text-slate-500">{k}</dt><dd className="font-medium text-slate-800">{v}</dd></div>
       ))}
+      {e.hold_remarks && (
+        <div className="flex basis-full gap-1"><dt className="text-slate-500">On hold</dt><dd className="font-medium text-amber-800">{e.hold_remarks}</dd></div>
+      )}
     </dl>
   );
 }
@@ -229,7 +233,10 @@ function ReviewCard({ e, onDone }) {
     setBusy(c.trackingId);
     try {
       const { data } = await api.post(`/emails/${e.id}/match`, { trackingId: c.trackingId });
-      toast.success(data.changed ? `Matched to ${c.name}: status now ${data.changed.to}` : `Matched to ${c.name}`);
+      toast.success(
+        (data.changed ? `Matched to ${c.name}: status now ${data.changed.to}` : `Matched to ${c.name}`) +
+        (data.reminders ? `. ${data.reminders} reminder${data.reminders === 1 ? "" : "s"} added for the next appointment` : "")
+      );
       onDone();
     } catch (err) {
       toast.error(errText(err, "Could not match"));

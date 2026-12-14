@@ -161,7 +161,8 @@ router.get("/emails", reviewers, async (req, res) => {
     const { rows } = await pool.query(
       `SELECT pe.id, pe.kind, pe.received_at, pe.file_number, pe.applicant_name, pe.service_type, pe.psk,
               pe.visit_date::text AS visit_date, pe.passport_number, pe.speed_post_number, pe.police_station,
-              pe.resubmit, pe.match_state, pe.match_by, pe.candidates, pe.status_applied, pe.note,
+              pe.resubmit, pe.hold_remarks, to_char(pe.next_appointment, 'YYYY-MM-DD HH24:MI') AS next_appointment,
+              pe.match_state, pe.match_by, pe.candidates, pe.status_applied, pe.note,
               pe.tracking_id, se.customer_name AS matched_name, ma.email AS account_email
          FROM passport_emails pe
          JOIN mail_accounts ma ON ma.id = pe.account_id
@@ -245,7 +246,7 @@ router.post("/emails/:id/match", reviewers, async (req, res) => {
       }
     }
     const r = await applyEmail(email.id, trackingId, { matchBy: "staff", staffId: Number(req.user.id) || null });
-    res.json({ ok: true, changed: r.changed });
+    res.json({ ok: true, changed: r.changed, reminders: r.reminders });
   } catch (err) {
     if (err.status) return res.status(err.status).json({ error: err.message });
     console.error("passport-mail match:", err);

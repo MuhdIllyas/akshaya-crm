@@ -14,6 +14,7 @@ import { unseal } from "./secretBox.js";
 import { logActivity } from "./activityLogger.js";
 import { closeFollowUps } from "./statusFollowUps.js";
 import { resolveStatusList, findStatus, currentStatus, progressFor } from "./statusLists.js";
+import { repeatAppointmentReminders, fmtIST } from "./passportReminders.js";
 import {
   PASSPORT_SENDERS, STATUS_FOR_KIND, KIND_LABELS,
   classifyPassportEmail, parseAckSlip, parseMailText, nameScore, serviceTypeFit,
@@ -320,13 +321,14 @@ export async function recordEmail(acc, d) {
   const ins = await pool.query(
     `INSERT INTO passport_emails
        (account_id, message_id, received_at, kind, subject, file_number, applicant_name, service_type, psk,
-        visit_date, passport_number, speed_post_number, police_station, resubmit)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+        visit_date, passport_number, speed_post_number, police_station, resubmit, hold_remarks, next_appointment)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
      ON CONFLICT (message_id) DO NOTHING
      RETURNING *`,
     [acc.id, d.message_id, d.received_at, d.kind, d.subject, d.file_number || null, d.applicant_name || null,
      d.service_type || null, d.psk || null, d.visit_date || null, d.passport_number || null,
-     d.speed_post_number || null, d.police_station || null, d.resubmit ?? null]
+     d.speed_post_number || null, d.police_station || null, d.resubmit ?? null,
+     d.hold_remarks || null, d.next_appointment || null]
   );
   if (!ins.rows.length) return null;
   return autoMatch(ins.rows[0], acc.centre_id);
@@ -385,7 +387,11 @@ export async function applyEmail(emailId, trackingId, { matchBy = "staff", staff
   let email;
   try {
     await db.query("BEGIN");
-    email = (await db.query(`SELECT * FROM passport_emails WHERE id = $1 FOR UPDATE`, [emailId])).rows[0];
+    email = (await db.query(
+      `SELECT *, to_char(next_appointment, 'YYYY-MM-DD"T"HH24:MI') AS next_appointment_text
+         FROM passport_emails WHERE id = $1 FOR UPDATE`,
+      [emailId]
+    )).rows[0];
     if (!email) throw Object.assign(new Error("Email not found"), { status: 404 });
     if (email.match_state === "matched") {
       // Another check got here first
@@ -467,9 +473,27 @@ export async function applyEmail(emailId, trackingId, { matchBy = "staff", staff
     db.release();
   }
 
+  // On hold with a next appointment: repeat the appointment reminders staff set for the first visit
+  let reminders = null;
+  if (email.kind === "ack" && email.next_appointment_text) {
+    try {
+      reminders = await repeatAppointmentReminders(trackingId, email.next_appointment_text);
+    } catch (err) {
+      console.error("[passport mail] could not schedule reminders for the next appointment:", err.message);
+    }
+  }
+  const reminderText = !reminders ? null
+    : reminders.created.length
+      ? `reminders for the next appointment: ${reminders.created.map((r) => `${r.label} at ${fmtIST(r.runAt)}`).join("; ")}`
+      : reminders.reason === "none_before" || reminders.reason === "no_reminders"
+        ? "no appointment reminder was set for the first visit, so none was added for the next one"
+        : reminders.reason === "past" ? null
+        : reminders.skipped.length ? `reminders not added: ${reminders.skipped.join("; ")}` : null;
+
   const what = [
     email.file_number ? `file number ${email.file_number}` : null,
     changed ? `status ${changed.from} → ${changed.to}` : null,
+    reminderText,
   ].filter(Boolean).join(", ");
   await logActivity({
     centre_id: centreId,
@@ -496,7 +520,7 @@ export async function applyEmail(emailId, trackingId, { matchBy = "staff", staff
       }
     }
   }
-  return { changed };
+  return { changed, reminders: reminders?.created?.length || 0 };
 }
 
 /** Forward only: the main path is the list up to its first "completed" status; the rest are side statuses. */
@@ -519,12 +543,25 @@ function showDate(v) {
   return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 }
 
+/** A TIMESTAMP (Date) or "YYYY-MM-DD HH:MM" → "3 Dec 2026, 9:15 am". */
+function showDateTime(v) {
+  const d = v instanceof Date ? v : new Date(String(v).replace(" ", "T"));
+  if (Number.isNaN(d.getTime())) return String(v);
+  const hasTime = d.getHours() || d.getMinutes();
+  return d.toLocaleString("en-IN", {
+    day: "numeric", month: "short", year: "numeric",
+    ...(hasTime ? { hour: "numeric", minute: "2-digit", hour12: true } : {}),
+  });
+}
+
 function emailNote(e) {
   const bits = [];
   if (e.kind === "ack") {
     if (e.psk) bits.push(`PSK: ${e.psk}`);
     if (e.visit_date) bits.push(`visited ${showDate(e.visit_date)}`);
     if (e.resubmit) bits.push("documents to resubmit");
+    if (e.hold_remarks) bits.push(`on hold: ${e.hold_remarks}`);
+    if (e.next_appointment) bits.push(`next appointment ${showDateTime(e.next_appointment)}`);
   }
   if (e.police_station) bits.push(`Police station: ${e.police_station}`);
   if (e.passport_number) bits.push(`Passport no. ${e.passport_number}`);

@@ -78,6 +78,26 @@ export function parseAckSlip(pdfText) {
   out.resubmit = r ? !/^no\b/i.test(r[1].trim()) : null;
 
   out.police_mode = clean(t.match(/Police\s+Verification\s+Mode\s*\**\s*\n\s*([^\n]+)/i)?.[1], 40);
+
+  // "On Hold Remarks By Granting Officer : HOLD FOR …" (may run over several lines)
+  const hold = t.match(/On\s+Hold\s+Remarks[^:\n]*:\s*([\s\S]*?)(?=\n\s*(?:Next\s+Appointment|Reporting|\*|\d{8,}\s*\n)|$)/i);
+  out.hold_remarks = clean(hold?.[1], 300);
+
+  // "Next Appointment Date and Time : 03/12/2026 , 09:15 AM Reporting Time : 09:00 AM"
+  const next = t.match(/Next\s+Appointment\s+Date(?:\s+and\s+Time)?\s*:\s*(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s*,?\s*(\d{1,2}):(\d{2})\s*([AP]M))?/i);
+  out.next_appointment = null;
+  if (next) {
+    const date = ymdFromDmy(next[1], next[2], next[3]);
+    if (date) {
+      let time = "";
+      if (next[4]) {
+        let h = Number(next[4]) % 12;
+        if (/pm/i.test(next[6])) h += 12;
+        time = ` ${String(h).padStart(2, "0")}:${next[5]}`;
+      }
+      out.next_appointment = `${date}${time}`; // "YYYY-MM-DD HH:MM", India time
+    }
+  }
   return out;
 }
 
