@@ -23,7 +23,9 @@ UIDAI asks for a CAPTCHA on every check, so a person always types it. The extens
 fills in or solves the CAPTCHA.
 
 1. In Sahayi, staff click **Open on UIDAI**. UIDAI's "Check Enrolment / Update Status" page
-   opens and the extension fills the number into the right box: SID ("S" + 27 digits), SRN
+   opens and the extension fills the number into the right box. The link carries a one-time code
+   after "#" (never the number), and the extension fills in only the application that code was
+   made for; a UIDAI page opened any other way is left alone: SID ("S" + 27 digits), SRN
    ("S" + 13 digits), URN (8 digits) or the 14 / 28-digit enrolment number.
 2. Staff type the CAPTCHA and click **Check status**.
 3. The extension takes UIDAI's reply (its message code, its message and the date the request

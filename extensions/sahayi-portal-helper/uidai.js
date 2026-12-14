@@ -82,10 +82,23 @@
     banner(`${KIND_LABEL[kind]} ${entry.applNo} filled in. Type the CAPTCHA and click Check status.`, "info");
   }
 
-  chrome.runtime.sendMessage({ type: "latest", portal: "uidai" }, (entry) => {
-    if (chrome.runtime.lastError || !entry) return;
-    fill(entry);
-  });
+  // The one-time code Sahayi put in the link ("#sahayi=…"), read before the page can change its
+  // address. Only the application it names is filled in; a page opened any other way (or for a
+  // number Sahayi couldn't recognise) is left for staff to fill.
+  const code = (/[#&]sahayi=([a-z0-9]{8,24})/.exec(location.hash) || [])[1] || null;
+  async function start() {
+    if (!code) return;
+    // Sahayi passes the application on as the link opens: wait a moment if it isn't here yet
+    for (let i = 0; i < 6; i++) {
+      const entry = await new Promise((resolve) => {
+        chrome.runtime.sendMessage({ type: "handoff", code }, (r) => resolve(chrome.runtime.lastError ? null : r));
+      });
+      if (entry) { fill(entry); return; }
+      await sleep(700);
+    }
+    banner("Couldn't tell which application this is. Type the number yourself.", "error");
+  }
+  start();
 
   const NUMBER = /S\d{27}|S\d{13}|\d{28}|\d{14}|\b\d{8}\b/;
   const asNumber = (s) => (String(s || "").toUpperCase().replace(/[\s/-]/g, "").match(NUMBER) || [])[0] || null;

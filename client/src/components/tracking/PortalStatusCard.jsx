@@ -42,12 +42,21 @@ const TONE = {
 export default function PortalStatusCard({ trackingId, onChanged, variant = 'desk' }) {
   const [data, setData] = useState(null);
   const [checking, setChecking] = useState(false);
+  // The application on show: a reply for one staff have already moved away from is dropped
+  const showing = useRef(trackingId);
+  showing.current = trackingId;
 
   const load = useCallback(() => {
     if (!trackingId) return;
-    api.get(`/tracking/${trackingId}`).then((r) => setData(r.data)).catch(() => setData(null));
+    api.get(`/tracking/${trackingId}`)
+      .then((r) => { if (showing.current === trackingId) setData(r.data); })
+      .catch(() => { if (showing.current === trackingId) setData(null); });
   }, [trackingId]);
-  useEffect(load, [load]);
+  useEffect(() => {
+    // Another application opened in the same panel: never show (or hand off) the previous one's
+    setData(null);
+    load();
+  }, [load]);
 
   if (!data?.portal) return null;
   if (data.kind === 'link') return <PortalLink data={data} trackingId={trackingId} phone={variant === 'phone'} reload={load} onChanged={onChanged} />;
@@ -212,12 +221,18 @@ function PortalLink({ data, trackingId, phone, reload, onChanged }) {
   }, [trackingId]);
 
   // Tell the extension which application is being opened, so it can report back what it reads
-  const handOff = () => {
+  // Portals where the extension fills the number in (UIDAI) get a one-time code after "#" in the
+  // link: the extension fills in only the application that code was made for, never an earlier
+  // one. The number itself is never put in the address.
+  const handOff = (e) => {
     if (!data.reportToken || !link.direct) return;
+    const fills = !!link.numberKind;
+    const handoff = fills ? `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}` : null;
+    if (fills) e.currentTarget.href = `${link.url}#sahayi=${handoff}`;
     if (helperInstalled()) watch.current = { since: latest.current.checkedAt || null, until: Date.now() + 3 * 60_000 };
     window.postMessage({
       source: 'sahayi', type: 'portal-open', portal: data.portal,
-      applNo: link.applNo, numberKind: link.numberKind || null, token: data.reportToken,
+      applNo: link.applNo, numberKind: link.numberKind || null, handoff, token: data.reportToken,
       api: import.meta.env.VITE_API_URL, org: getOrgSlug() || null,
     }, window.location.origin);
   };

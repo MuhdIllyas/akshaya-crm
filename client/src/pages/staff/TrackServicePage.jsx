@@ -748,6 +748,7 @@ const TrackServicePage = () => {
       const transformed = await transformBackendData([response]);
       
       if (transformed.length > 0) {
+        setStatusHistory({ id: String(transformed[0].id), rows: response?.status_history || [] });
         setServices(transformed);
         setSelectedService(transformed[0]);
         await fetchActivityHistory(transformed[0].id);
@@ -788,8 +789,11 @@ const TrackServicePage = () => {
   // both its row in the list and the open side panel, which keeps its own copy
   const refreshOneEntry = async (entryId) => {
     try {
-      const [fresh] = await transformBackendData([await getTrackingEntryById(entryId)]);
+      const full = await getTrackingEntryById(entryId);
+      const [fresh] = await transformBackendData([full]);
       if (!fresh) return;
+      // the step times come from the status history, so it has to be fresh too
+      setStatusHistory({ id: String(entryId), rows: full?.status_history || [] });
       // the single-entry reply has no staff names: keep the assignee the row already shows
       const merge = (s) => (s && s.id === fresh.id ? { ...s, ...fresh, assignedTo: s.assignedTo, assignedToId: s.assignedToId } : s);
       setServices((prev) => prev.map(merge));

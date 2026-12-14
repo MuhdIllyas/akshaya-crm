@@ -15,20 +15,25 @@ const apiOrigin = (api) => {
 };
 const cleanNo = (n) => String(n || "").trim().toUpperCase().replace(/[\s/-]/g, "");
 const keyFor = (portal, applNo) => `open:${portal}:${cleanNo(applNo)}`;
-const LATEST_MS = 10 * 60 * 1000; // a portal page that needs the number filled in (UIDAI)
+const HANDOFF_MS = 30 * 60 * 1000; // a portal tab that needs the number filled in (UIDAI)
+const HANDOFF = /^[a-z0-9]{8,24}$/;
 
 async function remember(entry) {
   const origin = apiOrigin(entry.api);
   if (!origin) return;
   const saved = { ...entry, applNo: cleanNo(entry.applNo), api: origin, at: Date.now() };
-  await chrome.storage.session.set({ [keyFor(entry.portal, entry.applNo)]: saved, [`latest:${entry.portal}`]: saved });
+  const items = { [keyFor(entry.portal, entry.applNo)]: saved };
+  // The one-time code in the portal link ("#sahayi=…") names this application, and only it
+  if (HANDOFF.test(entry.handoff || "")) items[`handoff:${entry.handoff}`] = saved;
+  await chrome.storage.session.set(items);
 }
 
-/** The application staff opened last on this portal, for filling its number in. */
-async function latest(portal) {
-  const key = `latest:${portal}`;
+/** The application a portal tab was opened for, by the code in its link; null if none. */
+async function handoff(code) {
+  if (!HANDOFF.test(code || "")) return null;
+  const key = `handoff:${code}`;
   const entry = (await chrome.storage.session.get(key))[key];
-  if (!entry || Date.now() - entry.at > LATEST_MS) return null;
+  if (!entry || Date.now() - entry.at > HANDOFF_MS) return null;
   return { applNo: entry.applNo, numberKind: entry.numberKind || null };
 }
 
@@ -60,8 +65,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     remember(msg.entry);
     return false;
   }
-  if (msg?.type === "latest") {
-    latest(msg.portal).then(sendResponse);
+  if (msg?.type === "handoff") {
+    handoff(msg.code).then(sendResponse);
     return true;
   }
   if (msg?.type === "report") {

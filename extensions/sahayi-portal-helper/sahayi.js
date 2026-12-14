@@ -13,6 +13,7 @@ window.addEventListener("message", (event) => {
     type: "remember",
     entry: {
       portal: d.portal, applNo: String(d.applNo), numberKind: d.numberKind || null,
+      handoff: typeof d.handoff === "string" ? d.handoff : null,
       token: d.token, api: String(d.api || ""), org: d.org || null,
     },
   });
