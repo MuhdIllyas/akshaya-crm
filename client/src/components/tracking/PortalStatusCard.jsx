@@ -4,7 +4,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import { toast } from 'react-toastify';
-import { updateTrackingStatus } from '@/services/serviceService';
 import { FiGlobe, FiRefreshCw, FiAlertTriangle, FiCheckCircle, FiCornerUpLeft, FiExternalLink } from 'react-icons/fi';
 
 const api = axios.create({ baseURL: `${import.meta.env.VITE_API_URL}/api/portal-agents` });
@@ -50,9 +49,7 @@ export default function PortalStatusCard({ trackingId, onChanged, variant = 'des
   useEffect(load, [load]);
 
   if (!data?.portal) return null;
-  if (data.kind === 'link') {
-    return <PortalLink data={data} phone={variant === 'phone'} trackingId={trackingId} reload={load} onChanged={onChanged} />;
-  }
+  if (data.kind === 'link') return <PortalLink data={data} phone={variant === 'phone'} />;
 
   const checkNow = async () => {
     setChecking(true);
@@ -136,35 +133,12 @@ export default function PortalStatusCard({ trackingId, onChanged, variant = 'des
   );
 }
 
-const QUICK_ACTIVE = {
-  in_progress: 'border-navy-200 bg-navy-50 text-navy-800',
-  resubmit: 'border-amber-200 bg-amber-50 text-amber-800',
-  completed: 'border-emerald-200 bg-emerald-50 text-emerald-800',
-};
-
 /**
  * Portals Sahayi can't read (eDistrict turns away servers): a button that opens the application's
  * status on the portal in a new tab, with the number and certificate type filled in.
  */
-function PortalLink({ data, phone, trackingId, reload, onChanged }) {
+function PortalLink({ data, phone }) {
   const { link } = data;
-  const [saving, setSaving] = useState(null);
-
-  // Quick buttons: set the status in Sahayi to what staff saw on the portal
-  const setStatus = async (q) => {
-    setSaving(q.key);
-    try {
-      await updateTrackingStatus(trackingId, null, { statusKey: q.key });
-      toast.success(`Status: ${q.label}`);
-      reload();
-      onChanged?.();
-    } catch (err) {
-      toast.error('Status not changed: ' + (err.response?.data?.error || err.message));
-    } finally {
-      setSaving(null);
-    }
-  };
-
   return (
     <div className={phone ? 'rounded-2xl bg-white p-4 shadow-sm' : 'rounded-xl border border-gray-200 p-4'}>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -187,29 +161,6 @@ function PortalLink({ data, phone, trackingId, reload, onChanged }) {
             ? `Add the ${data.portalLabel} application number to open its status directly.`
             : `Opens ${data.portalLabel}'s Track Application page: the certificate type couldn't be worked out from the sub-category, so pick it there.`}
       </p>
-      {data.quick?.length > 0 && (
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <span className="text-xs font-medium text-slate-500">Set status:</span>
-          {data.quick.map((q) => {
-            const active = data.currentStage === q.stage;
-            return (
-              <button
-                key={q.stage}
-                type="button"
-                onClick={() => !active && setStatus(q)}
-                disabled={active || !!saving}
-                title={active ? `Already ${q.label}` : `Change the status to "${q.label}"`}
-                className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-semibold ${
-                  active ? QUICK_ACTIVE[q.stage] : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50'
-                }`}
-              >
-                {active && <FiCheckCircle className="shrink-0" />}
-                {saving === q.key ? 'Saving…' : q.caption}
-              </button>
-            );
-          })}
-        </div>
-      )}
     </div>
   );
 }

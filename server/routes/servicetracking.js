@@ -136,7 +136,7 @@ router.get('/public/status/:identifier', async (req, res) => {
         st.estimated_delivery,
         st.notes,
         st.status_key,
-        st.status_changed_at,
+        (st.status_changed_at AT TIME ZONE current_setting('TimeZone')) AS status_changed_at,
         s.status_list AS service_status_list,
         sub.status_list AS sub_status_list,
         se.customer_name,
@@ -170,7 +170,7 @@ router.get('/public/status/:identifier', async (req, res) => {
     const statusList = resolveStatusList(tracking.service_status_list, tracking.sub_status_list);
     const cur = currentStatus(statusList, tracking.status_key, tracking.status);
     const historyRows = (await pool.query(
-      `SELECT to_key, changed_at FROM service_tracking_status_history
+      `SELECT to_key, (changed_at AT TIME ZONE current_setting('TimeZone')) AS changed_at FROM service_tracking_status_history
         WHERE service_tracking_id = $1 ORDER BY changed_at, id`,
       [tracking.tracking_id]
     )).rows;
@@ -1063,6 +1063,7 @@ router.get('/entries', authenticateToken, async (req, res) => {
     const dataQuery = `
       SELECT
         st.*,
+        (st.status_changed_at AT TIME ZONE current_setting('TimeZone')) AS status_changed_at,
         se.created_at,
         se.customer_name, se.phone, se.service_charges, se.department_charges, se.total_charges,
         se.expiry_date, se.category_id, se.subcategory_id, se.customer_service_id, se.work_source,
@@ -1355,7 +1356,7 @@ router.get('/:id', authenticateToken, async (req, res) => {
         st.priority,
         st.updated_at,
         st.status_key,
-        st.status_changed_at,
+        (st.status_changed_at AT TIME ZONE current_setting('TimeZone')) AS status_changed_at,
         st.tracking_values,
 
         -- Review Info (Only Submitted Reviews)
@@ -1476,7 +1477,7 @@ router.get('/:id', authenticateToken, async (req, res) => {
     });
     const historyResult = await client.query(
       `SELECT h.id, h.from_key, h.from_label, h.to_key, h.to_label, h.stage, h.source, h.note,
-              h.changed_at, h.changed_by, s.name AS changed_by_name
+              (h.changed_at AT TIME ZONE current_setting('TimeZone')) AS changed_at, h.changed_by, s.name AS changed_by_name
          FROM service_tracking_status_history h
          LEFT JOIN staff s ON s.id = h.changed_by
         WHERE h.service_tracking_id = $1
@@ -2696,7 +2697,7 @@ router.put('/entries/:id/update-status', authenticateToken, async (req, res) => 
            status_changed_at = CASE WHEN $6 THEN NOW() ELSE COALESCE(status_changed_at, NOW()) END,
            updated_at = CURRENT_TIMESTAMP
        WHERE id = $3
-       RETURNING *`,
+       RETURNING *, (status_changed_at AT TIME ZONE current_setting('TimeZone')) AS status_changed_tz`,
       [status, progress, parseInt(id), toItem.key, toItem.label.slice(0, 100), keyChanged]
     );
     const updatedEntry = result.rows[0];
@@ -2871,7 +2872,7 @@ router.put('/entries/:id/update-status', authenticateToken, async (req, res) => 
         status_key: toItem.key,
         status_label: toItem.label,
         status_days: toItem.days || null,
-        status_changed_at: updatedEntry.status_changed_at,
+        status_changed_at: updatedEntry.status_changed_tz,
         overdue: false,
         estimated_delivery: updatedEntry.estimated_delivery ? updatedEntry.estimated_delivery.toISOString() : null,
         average_time: updatedEntry.average_time,
