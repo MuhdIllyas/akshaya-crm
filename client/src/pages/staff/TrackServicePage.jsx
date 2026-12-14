@@ -38,6 +38,8 @@ import ApplicationNumberField, { AppNoDisplay, cleanAppNo } from '/src/component
 import CustomerPhone from "@/components/contact/CustomerPhone";
 import { currentStatus, mainPath, stageStyle, daysSince, STAGE_LABELS } from '@/utils/statusLists';
 import YearSwitcher, { ArchiveBanner } from '/src/components/YearSwitcher';
+import TrackingDetailsCard from '@/components/tracking/TrackingDetailsCard';
+import { missingFields as missingTrackingFields, rowValues, APPLICATION_NUMBER } from '@/utils/trackingFields';
 import useArchiveYear from '/src/hooks/useArchiveYear';
 
 // Numbers typed with spaces ("2003 7006 3049") should still match the stored number
@@ -557,6 +559,9 @@ const TrackServicePage = () => {
         statusDays: trackingEntry.status_days || null,
         statusChangedAt: trackingEntry.status_changed_at || null,
         overdueInStatus: !!trackingEntry.overdue,
+        trackingFields: trackingEntry.tracking_fields || [],
+        trackingValues: trackingEntry.tracking_values || {},
+        missingFields: trackingEntry.missing_fields || [],
         currentStep: trackingEntry.status_label || trackingEntry.current_step || 'Submitted',
         progress: calculatedProgress,
         priority: trackingEntry.priority || 'medium',
@@ -611,6 +616,28 @@ const TrackServicePage = () => {
       });
     setGlobalStats(data || {});
   };
+
+  // Tracking details (date of birth, file number…): `changed` holds only the edited fields
+  const saveTrackingDetails = async (service, changed) => {
+    const { [APPLICATION_NUMBER]: appNo, ...rest } = changed;
+    const payload = {};
+    if (Object.keys(rest).length) payload.trackingValues = rest;
+    if (appNo !== undefined) payload.applicationNumber = appNo || null;
+    await updateTrackingEntry(service.id, payload);
+    const patch = (s) => {
+      if (s.id !== service.id) return s;
+      const trackingValues = { ...(s.trackingValues || {}) };
+      Object.entries(rest).forEach(([k, v]) => { if (v) trackingValues[k] = v; else delete trackingValues[k]; });
+      const applicationNumber = appNo !== undefined ? (appNo || '') : s.applicationNumber;
+      const missing = missingTrackingFields(s.trackingFields, { ...trackingValues, [APPLICATION_NUMBER]: applicationNumber });
+      return { ...s, trackingValues, applicationNumber, missingFields: missing.map((f) => f.label) };
+    };
+    setServices((prev) => prev.map(patch));
+    setSelectedService((prev) => (prev ? patch(prev) : prev));
+    toast.success('Details saved');
+    fetchActivityHistory(service.id);
+  };
+  const detailsValues = (service) => rowValues({ tracking_values: service.trackingValues, application_number: service.applicationNumber });
 
   const fetchActivityHistory = async (trackingId) => {
     if (!trackingId) {
@@ -1238,6 +1265,17 @@ const TrackServicePage = () => {
 
     const statusBlock = (
       <>
+          {service.trackingFields?.length > 0 && (
+            <div className="mb-3">
+              <TrackingDetailsCard
+                mode="missing"
+                fields={service.trackingFields}
+                values={detailsValues(service)}
+                idPrefix={`qd-${service.id}`}
+                onSave={(changed) => saveTrackingDetails(service, changed)}
+              />
+            </div>
+          )}
           {/* Status: this service's own list */}
           <div>
             <div className="flex items-baseline justify-between gap-2 mb-2">
@@ -1501,6 +1539,15 @@ const TrackServicePage = () => {
             })}
           </ol>
         </div>
+
+        {service.trackingFields?.length > 0 && (
+          <TrackingDetailsCard
+            fields={service.trackingFields}
+            values={detailsValues(service)}
+            idPrefix={`od-${service.id}`}
+            onSave={(changed) => saveTrackingDetails(service, changed)}
+          />
+        )}
 
         {/* Details */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

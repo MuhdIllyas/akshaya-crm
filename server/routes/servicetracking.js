@@ -15,6 +15,7 @@ import { isStaffLike } from "../utils/roles.js";
 import { parseYear, yearBounds, currentYearIST } from "../utils/dates.js";
 import { describeStatus, resolveStatusList, currentStatus, findStatus, statusForStage, progressFor, normalizeStage, setInitialStatus } from "../utils/statusLists.js";
 import { closeFollowUps } from "../utils/statusFollowUps.js";
+import { describeFields, resolveFields, applyValues, missingFields, missingMessage, APPLICATION_NUMBER } from "../utils/trackingFields.js";
 
 const router = express.Router();
 
@@ -1069,6 +1070,7 @@ router.get('/entries', authenticateToken, async (req, res) => {
         st2.name AS assigned_to_name, se_staff.centre_id,
         sr.service_rating, sr.staff_rating, sr.review_text, sr.submitted_at,
         s.status_list AS service_status_list, sub.status_list AS sub_status_list,
+        s.tracking_fields AS service_tracking_fields, sub.tracking_fields AS sub_tracking_fields,
 
         -- live payments only: a corrected payment leaves a reversed row behind, which must not count twice
         COALESCE((
@@ -1106,9 +1108,10 @@ router.get('/entries', authenticateToken, async (req, res) => {
 
     const result = await client.query(dataQuery, [...values, limit, offset]);
 
-    const formattedData = result.rows.map(({ service_status_list, sub_status_list, ...row }) => ({
+    const formattedData = result.rows.map(({ service_status_list, sub_status_list, service_tracking_fields, sub_tracking_fields, ...row }) => ({
       ...row,
       ...describeStatus({ ...row, service_status_list, sub_status_list }),
+      ...describeFields({ ...row, service_tracking_fields, sub_tracking_fields }),
       estimated_delivery: formatYMD(row.estimated_delivery),
       expiry_date: formatYMD(row.expiry_date)
     }));
@@ -1353,7 +1356,8 @@ router.get('/:id', authenticateToken, async (req, res) => {
         st.updated_at,
         st.status_key,
         st.status_changed_at,
-        
+        st.tracking_values,
+
         -- Review Info (Only Submitted Reviews)
         sr.service_rating,
         sr.staff_rating,
@@ -1399,6 +1403,8 @@ router.get('/:id', authenticateToken, async (req, res) => {
         sc.name AS subcategory_name,
         s.status_list AS service_status_list,
         sc.status_list AS sub_status_list,
+        s.tracking_fields AS service_tracking_fields,
+        sc.tracking_fields AS sub_tracking_fields,
         staff.name AS staff_name,
         staff.centre_id,
         
@@ -1480,6 +1486,11 @@ router.get('/:id', authenticateToken, async (req, res) => {
 
     const response = {
       ...statusInfo,
+      ...describeFields({
+        ...tracking,
+        service_tracking_fields: serviceEntry.service_tracking_fields,
+        sub_tracking_fields: serviceEntry.sub_tracking_fields,
+      }),
       status_history: historyResult.rows,
       id: tracking.id,
       service_entry_id: tracking.service_entry_id,
@@ -2125,7 +2136,7 @@ router.put('/:id', authenticateToken, async (req, res) => {
   const { id } = req.params;
   // currentStep is no longer used: the status list (statusKey) gives the label. A `status`
   // (stage) still works and picks the first status of that stage.
-  const { status: requestedStatus, statusKey, assignedTo, estimatedDelivery, averageTime, notes, priority } = req.body;
+  const { status: requestedStatus, statusKey, assignedTo, estimatedDelivery, averageTime, notes, priority, trackingValues } = req.body;
   let status = requestedStatus;
   // Normalise what staff type or paste: spaces/dashes in Aadhaar and application numbers, stray spaces in email
   const aadhaar = typeof req.body.aadhaar === 'string' ? req.body.aadhaar.replace(/[\s-]/g, '') : req.body.aadhaar;
@@ -2190,7 +2201,8 @@ router.put('/:id', authenticateToken, async (req, res) => {
         progress,
         aadhaar,
         email,
-        priority
+        priority,
+        tracking_values
       FROM service_tracking
       WHERE id = $1
       `,
@@ -2282,6 +2294,40 @@ router.put('/:id', authenticateToken, async (req, res) => {
       else progress = progressFor(statusList, toItem.key, progress || 0);
     }
 
+    // Tracking details (date of birth, file number…): saved with this update, and the ones
+    // required for tracking must be filled before the status can change.
+    const fieldRow = (await client.query(
+      `SELECT (SELECT tracking_fields FROM services WHERE id = $1) AS sf,
+              (SELECT tracking_fields FROM subcategories WHERE id = $2) AS bf`,
+      [serviceEntry.rows[0].category_id, serviceEntry.rows[0].subcategory_id]
+    )).rows[0];
+    const trackingFields = resolveFields(fieldRow.sf, fieldRow.bf);
+    let newTrackingValues = null;
+    let changedDetails = [];
+    if (trackingValues && typeof trackingValues === 'object' && trackingFields.length) {
+      const submitted = { ...trackingValues };
+      delete submitted[APPLICATION_NUMBER]; // the application number comes in applicationNumber
+      try {
+        const applied = applyValues(trackingFields, existingEntry.tracking_values, submitted);
+        newTrackingValues = applied.values;
+        changedDetails = applied.changed;
+      } catch (e) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ error: e.message });
+      }
+    }
+    if (toItem) {
+      const after = {
+        tracking_values: newTrackingValues || existingEntry.tracking_values,
+        application_number: applicationNumber !== undefined ? (applicationNumber || '').trim() : existingEntry.application_number,
+      };
+      const missing = missingFields(trackingFields, after);
+      if (missing.length) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ error: missingMessage(missing.map((f) => f.label)), missingFields: missing.map((f) => f.key) });
+      }
+    }
+
     const updateFields = [];
     const updateValues = [];
     let paramIndex = 1;
@@ -2299,6 +2345,10 @@ router.put('/:id', authenticateToken, async (req, res) => {
       updateFields.push(`current_step = $${paramIndex++}`);
       updateValues.push(toItem.label.slice(0, 100));
       updateFields.push(`status_changed_at = NOW()`);
+    }
+    if (newTrackingValues) {
+      updateFields.push(`tracking_values = $${paramIndex++}::jsonb`);
+      updateValues.push(JSON.stringify(newTrackingValues));
     }
     if (assignedTo !== undefined && (assignedTo || req.user.role !== 'staff')) {
       // null / '' = Unassigned (admins only, so staff can't lock themselves out)
@@ -2419,6 +2469,19 @@ router.put('/:id', authenticateToken, async (req, res) => {
       });
     }
 
+
+    // 1b. TRACKING DETAILS (names only, never the values: they can be personal, e.g. date of birth)
+    if (changedDetails.length) {
+      await logActivity({
+        centre_id: centreId,
+        related_type: 'service_tracking',
+        related_id: parseInt(id),
+        action: 'Details updated',
+        description: `Updated ${changedDetails.join(', ')}`,
+        performed_by: req.user.id,
+        performed_by_role: req.user.role
+      });
+    }
 
     // 2. ASSIGNMENT CHANGE
     if (
@@ -2547,7 +2610,7 @@ router.put('/entries/:id/update-status', authenticateToken, async (req, res) => 
     await client.query('BEGIN');
 
     const entryResult = await client.query(
-      'SELECT application_number, service_entry_id, status, status_key, current_step, progress, notes, aadhaar, email, priority FROM service_tracking WHERE id = $1',
+      'SELECT application_number, service_entry_id, status, status_key, current_step, progress, notes, aadhaar, email, priority, tracking_values FROM service_tracking WHERE id = $1',
       [parseInt(id)]
     );
     if (entryResult.rows.length === 0) {
@@ -2611,6 +2674,20 @@ router.put('/entries/:id/update-status', authenticateToken, async (req, res) => 
     }
     status = toItem.stage;
     const keyChanged = toItem.key !== existingEntry.status_key;
+
+    // Details required for tracking (date of birth, ARN…) must be filled before the status changes
+    if (keyChanged) {
+      const fieldRow = (await client.query(
+        `SELECT (SELECT tracking_fields FROM services WHERE id = $1) AS sf,
+                (SELECT tracking_fields FROM subcategories WHERE id = $2) AS bf`,
+        [serviceEntry.rows[0].category_id, serviceEntry.rows[0].subcategory_id]
+      )).rows[0];
+      const missing = missingFields(resolveFields(fieldRow.sf, fieldRow.bf), existingEntry);
+      if (missing.length) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ error: missingMessage(missing.map((f) => f.label)), missingFields: missing.map((f) => f.key) });
+      }
+    }
     const progress = progressFor(statusList, toItem.key, existingEntry.progress || 0);
 
     const result = await client.query(

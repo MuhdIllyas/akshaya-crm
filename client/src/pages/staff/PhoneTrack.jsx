@@ -4,7 +4,10 @@ import { toast } from "react-toastify";
 import { FiSearch, FiChevronRight, FiSliders, FiX } from "react-icons/fi";
 import {
   getTrackingEntries, getTrackingEntryById, getTrackingActivity, updateTrackingStatus, getStaff, getCategories,
+  updateTrackingEntry,
 } from "/src/services/serviceService";
+import TrackingDetailsCard from "@/components/tracking/TrackingDetailsCard";
+import { rowValues, APPLICATION_NUMBER } from "@/utils/trackingFields";
 import { todayIST, addDays, monthStartIST } from "@/utils/dates";
 import { LoadError, SectionTitle } from "@/components/phone/PhoneParts";
 import { rupees, plural } from "@/utils/phoneDash";
@@ -361,6 +364,17 @@ export const PhoneTrackDetail = ({ id }) => {
     }
   };
 
+  // Tracking details (date of birth, file number…): `changed` holds only the edited fields
+  const saveDetails = async (changed) => {
+    const { [APPLICATION_NUMBER]: appNo, ...rest } = changed;
+    const payload = {};
+    if (Object.keys(rest).length) payload.trackingValues = rest;
+    if (appNo !== undefined) payload.applicationNumber = appNo || null;
+    await updateTrackingEntry(id, payload);
+    toast.success("Details saved");
+    load();
+  };
+
   if (failed) return <div className={root}><LoadError text={failed} onRetry={load} /></div>;
   if (!entry) return <div className={root}><p className="px-1 text-sm text-slate-700">Loading…</p></div>;
 
@@ -395,6 +409,18 @@ export const PhoneTrackDetail = ({ id }) => {
         <Fact label="Entered">{day(entry.created_at) || "Unknown"}</Fact>
       </dl>
 
+      {entry.tracking_fields?.length > 0 && (
+        <div className="mt-4 rounded-2xl bg-white p-4 shadow-sm">
+          <TrackingDetailsCard
+            fields={entry.tracking_fields}
+            values={rowValues(entry)}
+            variant="phone"
+            idPrefix={`pd-${entry.id}`}
+            onSave={saveDetails}
+          />
+        </div>
+      )}
+
       {total > 0 && (
         <>
           <SectionTitle>Money</SectionTitle>
@@ -407,6 +433,18 @@ export const PhoneTrackDetail = ({ id }) => {
       )}
 
       <SectionTitle>Change the status</SectionTitle>
+      {entry.tracking_fields?.length > 0 && (
+        <div className="mb-3">
+          <TrackingDetailsCard
+            mode="missing"
+            fields={entry.tracking_fields}
+            values={rowValues(entry)}
+            variant="phone"
+            idPrefix={`pm-${entry.id}`}
+            onSave={saveDetails}
+          />
+        </div>
+      )}
       <div className="rounded-2xl bg-white p-4 shadow-sm">
         <fieldset>
           <legend className="sr-only">New status</legend>

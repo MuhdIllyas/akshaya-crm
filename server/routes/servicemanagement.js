@@ -21,6 +21,7 @@ import {
 } from "../utils/expiryRules.js";
 import { addDays as addDaysYMD } from '../utils/dates.js';
 import { normalizeStatusList, DEFAULT_STATUS_LIST, setInitialStatus } from "../utils/statusLists.js";
+import { normalizeFieldList, saveEntryFields } from "../utils/trackingFields.js";
 
 // Save the expiry rule sent with a service / subcategory form (undefined = form didn't send one).
 // A service always has a rule; a subcategory's null means "same as the service".
@@ -293,7 +294,7 @@ router.get('/services', authenticateToken, async (req, res) => {
 
     let query = `
       SELECT 
-        s.id, s.name, s.description, s.website, s.status, s.requires_workflow, s.has_expiry, s.expiry_rule, s.status_list,
+        s.id, s.name, s.description, s.website, s.status, s.requires_workflow, s.has_expiry, s.expiry_rule, s.status_list, s.tracking_fields,
         s.requires_wallet AS master_requires_wallet, -- set by the superadmin
         sc.wallet_id,
         COALESCE(sc.department_charge, 0) AS department_charges,
@@ -303,7 +304,7 @@ router.get('/services', authenticateToken, async (req, res) => {
           SELECT COALESCE(json_agg(sub), '[]'::json)
           FROM (
             SELECT 
-              scat.id, scat.name, scat.service_id, scat.expiry_rule, scat.status_list,
+              scat.id, scat.name, scat.service_id, scat.expiry_rule, scat.status_list, scat.tracking_fields,
               subconf.wallet_id,
               COALESCE(subconf.department_charge, 0) AS department_charges,
               COALESCE(subconf.service_charge, 0) AS service_charges,
@@ -1122,6 +1123,57 @@ router.put('/services/:id/subcategories/:subId/status-list', authenticateToken, 
   }
 });
 
+/* ------------------------------------------------------------------
+   Tracking fields (details a service needs to follow the application up)
+   PUT /services/:id/tracking-fields                   { tracking_fields: [...] | null }
+   PUT /services/:id/subcategories/:subId/tracking-fields
+------------------------------------------------------------------- */
+async function saveFieldList(req, res, table, id, serviceId) {
+  if (!['admin', 'superadmin'].includes(req.user.role)) {
+    return res.status(403).json({ error: 'Only an admin can change the tracking details' });
+  }
+  let list;
+  try {
+    list = normalizeFieldList(req.body?.tracking_fields);
+  } catch (e) {
+    return res.status(400).json({ error: e.message });
+  }
+  if (list && !list.length) list = null;
+  const where = table === 'subcategories' ? 'id = $2 AND service_id = $3' : 'id = $2';
+  const params = [list ? JSON.stringify(list) : null, id];
+  if (table === 'subcategories') params.push(serviceId);
+  const { rows } = await pool.query(
+    `UPDATE ${table} SET tracking_fields = $1 WHERE ${where} RETURNING id, name, tracking_fields`,
+    params
+  );
+  if (!rows.length) return res.status(404).json({ error: 'Not found' });
+  await pool.query(
+    `INSERT INTO audit_logs (action, performed_by, details, centre_id, created_at) VALUES ($1, $2, $3, $4, NOW())`,
+    ['Tracking Fields Updated', req.user.username || String(req.user.id),
+     `${table === 'services' ? 'Service' : 'Subcategory'} "${rows[0].name}": ${list ? list.map((f) => f.label + (f.required ? ` (required ${f.required === 'entry' ? 'at entry' : 'before tracking'})` : '')).join(', ') : 'none'}`,
+     req.user.centre_id || null]
+  );
+  res.json(rows[0]);
+}
+
+router.put('/services/:id/tracking-fields', authenticateToken, async (req, res) => {
+  try {
+    await saveFieldList(req, res, 'services', parseInt(req.params.id, 10));
+  } catch (err) {
+    console.error('servicemanagement.js: save tracking fields failed:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/services/:id/subcategories/:subId/tracking-fields', authenticateToken, async (req, res) => {
+  try {
+    await saveFieldList(req, res, 'subcategories', parseInt(req.params.subId, 10), parseInt(req.params.id, 10));
+  } catch (err) {
+    console.error('servicemanagement.js: save subcategory tracking fields failed:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 router.get('/wallets', authenticateToken, async (req, res) => {
   const client = await pool.connect();
   try {
@@ -1153,11 +1205,11 @@ router.get('/categories', authenticateToken, async (req, res) => {
     if (!Number.isInteger(targetCentreId)) {
       const { rows } = await client.query(`
         SELECT s.id, s.name, s.description, s.website, s.status,
-               s.wallet_id, s.requires_wallet, s.requires_workflow, s.has_expiry, s.expiry_rule, s.status_list,
+               s.wallet_id, s.requires_wallet, s.requires_workflow, s.has_expiry, s.expiry_rule, s.status_list, s.tracking_fields,
                COALESCE(s.department_charges, 0) AS department_charges,
                COALESCE(s.service_charges, 0) AS service_charges,
                (SELECT COALESCE(json_agg(json_build_object(
-                         'id', sub.id, 'name', sub.name, 'service_id', sub.service_id, 'expiry_rule', sub.expiry_rule, 'status_list', sub.status_list,
+                         'id', sub.id, 'name', sub.name, 'service_id', sub.service_id, 'expiry_rule', sub.expiry_rule, 'status_list', sub.status_list, 'tracking_fields', sub.tracking_fields,
                          'department_charges', COALESCE(sub.department_charges, 0),
                          'service_charges', COALESCE(sub.service_charges, 0)) ORDER BY sub.name), '[]'::json)
                   FROM subcategories sub WHERE sub.service_id = s.id) AS subcategories
@@ -1183,7 +1235,7 @@ router.get('/categories', authenticateToken, async (req, res) => {
     const query = `
       SELECT 
         s.id, s.name, s.description, s.website, s.status,
-        s.requires_workflow, s.has_expiry, s.expiry_rule, s.status_list,
+        s.requires_workflow, s.has_expiry, s.expiry_rule, s.status_list, s.tracking_fields,
         sc.wallet_id, 
         COALESCE(sc.department_charge, 0) AS department_charges,
         COALESCE(sc.service_charge, 0) AS service_charges,
@@ -1196,7 +1248,7 @@ router.get('/categories', authenticateToken, async (req, res) => {
         (SELECT COALESCE(json_agg(sub), '[]'::json)
          FROM (
             SELECT 
-              sub.id, sub.name, sub.service_id, sub.expiry_rule, sub.status_list,
+              sub.id, sub.name, sub.service_id, sub.expiry_rule, sub.status_list, sub.tracking_fields,
               subconf.wallet_id,
               COALESCE(subconf.department_charge, 0) AS department_charges,
               COALESCE(subconf.service_charge, 0) AS service_charges,
@@ -1235,6 +1287,7 @@ router.get('/categories', authenticateToken, async (req, res) => {
       has_expiry: category.has_expiry,
       expiry_rule: category.expiry_rule,
       status_list: category.status_list,
+      tracking_fields: category.tracking_fields,
       required_documents: category.required_documents || [],
       subcategories: (category.subcategories || []).map(sub => ({
         id: sub.id,
@@ -1246,6 +1299,7 @@ router.get('/categories', authenticateToken, async (req, res) => {
         requires_wallet: sub.requires_wallet,
         expiry_rule: sub.expiry_rule,
         status_list: sub.status_list,
+        tracking_fields: sub.tracking_fields,
         required_documents: sub.required_documents || []
       }))
     }));
@@ -1922,7 +1976,9 @@ router.post('/entry', authenticateToken, async (req, res) => {
     payments,
     staffId,
     customerServiceId,
-    team_id
+    team_id,
+    trackingValues,
+    applicationNumber
   } = req.body;
 
   const isQuickEntry = customerName == null && phone == null && tokenId == null;
@@ -2106,6 +2162,11 @@ router.post('/entry', authenticateToken, async (req, res) => {
       );
       // first status from the service's status list
       await setInitialStatus(client, trackingIns.rows[0].id, { changedBy: req.user.id });
+      // tracking details (date of birth, file number…); refuses when one required at entry is empty
+      await saveEntryFields(client, trackingIns.rows[0].id, {
+        categoryId: finalCategoryId, subcategoryId: finalSubcategoryId,
+        values: trackingValues, applicationNumber, label: serviceName,
+      });
     }
 
     // Department fee: only this centre's own configured wallet (see deptWalletFor)
@@ -2383,6 +2444,13 @@ router.post('/entry/bulk', authenticateToken, async (req, res) => {
 
       // Fetch Service Name for Logging
       const serviceName = serviceNameById.get(Number(svc.categoryId)) || 'Service';
+
+      // Tracking details (date of birth, file number…); refuses when one required at entry is empty
+      await saveEntryFields(client, trackingIns.rows[0].id, {
+        categoryId: svc.categoryId, subcategoryId: svc.subcategoryId,
+        values: svc.trackingValues, applicationNumber: svc.applicationNumber,
+        label: services.length > 1 ? serviceName : null,
+      });
 
       // C. Process Department Charges (Deduction)
       if (deptWalletId && svcDept > 0) {

@@ -102,6 +102,14 @@ export const saveStatusList = async (serviceId, subcategoryId, list) => {
   return (await api.put(url, { status_list: list })).data;
 };
 
+// Tracking details a service asks for (date of birth, file number…); null removes them
+export const saveTrackingFields = async (serviceId, subcategoryId, list) => {
+  const url = subcategoryId
+    ? `/services/${serviceId}/subcategories/${subcategoryId}/tracking-fields`
+    : `/services/${serviceId}/tracking-fields`;
+  return (await api.put(url, { tracking_fields: list })).data;
+};
+
 // Get all workflow-required services (Operations Hub / Service Tracking only)
 export const getWorkflowServices = async (searchQuery = '') => {
   console.log('serviceService.js: Fetching workflow services with query:', searchQuery);

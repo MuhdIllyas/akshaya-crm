@@ -20,6 +20,7 @@ import { toast } from "react-toastify";
 import DocumentPicker, { toPickedDocuments, toDocumentPayload } from "@/components/DocumentPicker";
 import ExpiryRuleField from "@/components/ExpiryRuleField";
 import StatusListSection from "@/components/tracking/StatusListSection";
+import TrackingFieldsSection from "@/components/tracking/TrackingFieldsSection";
 import { serviceRule, describeRule } from "@/utils/expiryRules";
 import "react-toastify/dist/ReactToastify.css";
 
@@ -776,6 +777,12 @@ const ServiceManagementSuperAdmin = () => {
                             onSaved={refetchServices}
                           />
 
+                          <TrackingFieldsSection
+                            service={service}
+                            canEdit={["admin", "superadmin"].includes(localStorage.getItem("role"))}
+                            onSaved={refetchServices}
+                          />
+
                           {/* sub-categories */}
                           <section>
                             <div className="mb-2 flex items-center justify-between">
@@ -857,6 +864,13 @@ const ServiceManagementSuperAdmin = () => {
                                                 <p className="text-xs text-slate-500">No documents listed.</p>
                                               )}
                                               <StatusListSection
+                                                service={service}
+                                                subcategory={subCat}
+                                                compact
+                                                canEdit={["admin", "superadmin"].includes(localStorage.getItem("role"))}
+                                                onSaved={refetchServices}
+                                              />
+                                              <TrackingFieldsSection
                                                 service={service}
                                                 subcategory={subCat}
                                                 compact

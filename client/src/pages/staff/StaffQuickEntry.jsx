@@ -4,6 +4,8 @@ import { FiArrowLeft, FiCheckCircle, FiPlus, FiRefreshCw, FiTrash2 } from "react
 import { createServiceEntry, getCategories, getWallets } from "/src/services/serviceService";
 import { effectiveRule, isAuto, computeExpiry } from "@/utils/expiryRules";
 import { todayIST } from "@/utils/dates";
+import { resolveFields, missingFields, APPLICATION_NUMBER } from "@/utils/trackingFields";
+import TrackingFieldsInputs from "@/components/tracking/TrackingFieldsInputs";
 
 /* /dashboard/staff/new-entry — the entry form for a phone: one customer, one service,
    how they paid. It saves through the same POST /entry as the desk form, so wallets,
@@ -15,7 +17,7 @@ const field = "min-h-[48px] w-full rounded-lg border border-slate-400 bg-white p
 const label = "mb-1 block text-sm font-semibold text-slate-800";
 const Err = ({ children }) => (children ? <p className="mt-1 text-sm text-red-700">{children}</p> : null);
 
-const blank = { customerName: "", phone: "", category: "", subcategory: "", dept: "", sc: "", expiryDate: "" };
+const blank = { customerName: "", phone: "", category: "", subcategory: "", dept: "", sc: "", expiryDate: "", details: {} };
 const homePath = () => `/dashboard/${localStorage.getItem("role") === "supervisor" ? "supervisor" : "staff"}`;
 
 const StaffQuickEntry = () => {
@@ -48,6 +50,9 @@ const StaffQuickEntry = () => {
   const subs = category?.subcategories || [];
   const sub = subs.find((s) => String(s.id) === form.subcategory);
   const rule = category && sub ? effectiveRule(category, sub) : null;
+  // Tracking details the service asks for (date of birth, file number…)
+  const tFields = category && sub ? resolveFields(category.tracking_fields, sub.tracking_fields) : [];
+  const tMissing = missingFields(tFields, form.details, "entry");
 
   const total = Number(form.dept || 0) + Number(form.sc || 0);
   const paid = payments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
@@ -55,7 +60,7 @@ const StaffQuickEntry = () => {
 
   const set = (k) => (e) => { setForm((f) => ({ ...f, [k]: e.target.value })); setErrors((x) => ({ ...x, [k]: "", form: "" })); };
   const pickCategory = (e) => {
-    setForm((f) => ({ ...f, category: e.target.value, subcategory: "", dept: "", sc: "", expiryDate: "" }));
+    setForm((f) => ({ ...f, category: e.target.value, subcategory: "", dept: "", sc: "", expiryDate: "", details: {} }));
     setErrors((x) => ({ ...x, category: "", form: "" }));
   };
   const pickSub = (e) => {
@@ -86,6 +91,7 @@ const StaffQuickEntry = () => {
     if (form.dept === "" || !Number.isFinite(dept) || dept < 0) errs.dept = "Enter an amount.";
     if (form.sc === "" || !Number.isFinite(sc) || sc < 0) errs.sc = "Enter an amount.";
     if (rule?.type === "manual" && !form.expiryDate) errs.expiryDate = "Enter the expiry date.";
+    if (tMissing.length) errs.details = `Enter ${tMissing.map((f) => f.label).join(", ")}.`;
 
     const rows = payments.filter((p) => p.wallet || p.amount !== "");
     if (rows.some((p) => !p.wallet || !(Number(p.amount) > 0))) errs.payments = "Each payment needs a wallet and an amount.";
@@ -121,6 +127,8 @@ const StaffQuickEntry = () => {
         expiryDate: rule?.type === "manual" ? form.expiryDate : null,
         payments: list,
         staffId: Number(localStorage.getItem("id")),
+        trackingValues: Object.fromEntries(Object.entries(form.details).filter(([k]) => k !== APPLICATION_NUMBER)),
+        applicationNumber: form.details[APPLICATION_NUMBER]?.trim() || null,
       });
       setSaved({ customerName: form.customerName.trim(), total, balance });
       setForm(blank);
@@ -211,6 +219,25 @@ const StaffQuickEntry = () => {
               {subs.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
             <Err>{errors.subcategory}</Err>
+          </div>
+        )}
+
+        {tFields.length > 0 && (
+          <div className="rounded-xl border border-slate-300 bg-slate-50 p-3">
+            <p className="mb-3 text-sm font-semibold text-slate-800">Details for tracking</p>
+            <TrackingFieldsInputs
+              fields={tFields}
+              values={form.details}
+              requiredNow="entry"
+              variant="phone"
+              idPrefix="qe-tf"
+              highlight={errors.details ? tMissing.map((f) => f.key) : []}
+              onChange={(key, value) => {
+                setForm((f) => ({ ...f, details: { ...f.details, [key]: value } }));
+                setErrors((x) => ({ ...x, details: "", form: "" }));
+              }}
+            />
+            <Err>{errors.details}</Err>
           </div>
         )}
 

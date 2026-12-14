@@ -45,6 +45,8 @@ import StaffName from '@/components/staff/StaffName';
 import { linkToEntries, isUpiWallet } from '@/components/upi/upiApi';
 import CustomerPhone from "@/components/contact/CustomerPhone";
 import { resolveStatusList, stageStyle } from "@/utils/statusLists";
+import { resolveFields as resolveTrackingFields, missingFields as missingTrackingFields, APPLICATION_NUMBER } from "@/utils/trackingFields";
+import TrackingFieldsInputs from "@/components/tracking/TrackingFieldsInputs";
 
 // UPI payments picker: loaded only when a payment uses a wallet with UPI check on
 const UpiPaymentPicker = React.lazy(() => import('@/components/upi/UpiPaymentPicker'));
@@ -71,6 +73,7 @@ const createEmptyService = () => {
     currentStep: 'Submitted',
     trackingStatus: 'pending',
     trackingStatusKey: '', // a status from the service's list; '' = the list's first status
+    trackingValues: {},    // the service's tracking details (date of birth, file number…)
     aadhaar: '',
     email: '',
     customerRemarks: '',
@@ -1444,6 +1447,15 @@ const ServiceEntry = () => {
     return rule.type === 'manual' ? (svc.expiryDate || null) : null;
   };
 
+  // Tracking details the chosen service asks for (Service Management → Tracking details)
+  const [showTrackingFieldErrors, setShowTrackingFieldErrors] = useState(false);
+  const trackingFieldsFor = (svc) => {
+    const cat = categories.find(c => String(c.id) === String(svc.category));
+    const sub = cat?.subcategories?.find(x => String(x.id) === String(svc.subcategory));
+    return cat ? resolveTrackingFields(cat.tracking_fields, sub?.tracking_fields) : [];
+  };
+  const trackingValuesFor = (svc) => ({ ...(svc.trackingValues || {}), [APPLICATION_NUMBER]: svc.applicationNumber || '' });
+
   const handleCartChange = (index, field, value) => {
     if (field === 'aadhaar') {
       value = String(value).replace(/\D/g, '').slice(0, 12);
@@ -1606,6 +1618,10 @@ const ServiceEntry = () => {
       if (svc.createTask && !svc.initialNote?.trim()) errors.push(`${prefix}Write a note before converting it to a task`);
       if (svc.aadhaar && !/^\d{12}$/.test(svc.aadhaar)) errors.push(`${prefix}Aadhaar must be exactly 12 digits`);
       if (svc.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(svc.email)) errors.push(`${prefix}Please enter a valid email address`);
+      {
+        const missing = missingTrackingFields(trackingFieldsFor(svc), trackingValuesFor(svc), 'entry');
+        if (missing.length) errors.push(`${prefix}Add ${missing.map((f) => f.label).join(', ')}`);
+      }
       (svc.automations || []).forEach((draft) => {
         const preset = automationPresets.find(p => p.id === draft.presetId);
         if (!preset) return errors.push(`${prefix}Reminder type not found`);
@@ -1627,6 +1643,13 @@ const ServiceEntry = () => {
 
     if (errors.length > 0) {
       setShowAutomationErrors(true);
+      setShowTrackingFieldErrors(true);
+      // open the Service tab of the first service with a missing tracking detail
+      if (!isEditMode) {
+        const firstMissing = formData.services.findIndex((svc) =>
+          missingTrackingFields(trackingFieldsFor(svc), trackingValuesFor(svc), 'entry').length > 0);
+        if (firstMissing >= 0) handleCartChange(firstMissing, 'activeTab', 'service');
+      }
       errors.forEach(err => toast.error(err, { autoClose: 5000 }));
       return;
     }
@@ -1656,6 +1679,10 @@ const ServiceEntry = () => {
         taskTitle: svc.taskTitle,
         taskAssignee: svc.taskAssignee ? parseInt(svc.taskAssignee) : null,
         taskDueDate: svc.taskDueDate ? new Date(svc.taskDueDate).toLocaleDateString('en-CA') : null,
+        ...(!isEditMode ? {
+          trackingValues: svc.trackingValues || {},
+          applicationNumber: svc.applicationNumber?.trim() || null,
+        } : {}),
       })),
       payments: formData.payments.map(p => ({
         wallet: parseInt(p.wallet),
@@ -2422,6 +2449,33 @@ const ServiceEntry = () => {
                                         {daysLeft} days remaining
                                       </p>
                                     )}
+                                  </div>
+                                );
+                              })()}
+
+                              {/* Tracking details the service asks for (date of birth, file number…) */}
+                              {!isEditMode && (() => {
+                                const tFields = trackingFieldsFor(svc);
+                                if (!tFields.length) return null;
+                                const tValues = trackingValuesFor(svc);
+                                const missing = missingTrackingFields(tFields, tValues, 'entry').map((f) => f.key);
+                                return (
+                                  <div className="rounded-lg border border-navy-100 bg-navy-50/40 p-3">
+                                    <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                                      <FiPackage className="h-3.5 w-3.5" /> Details for tracking
+                                      <span className="font-normal text-slate-500">· needed to follow it up on the portal</span>
+                                    </p>
+                                    <TrackingFieldsInputs
+                                      fields={tFields}
+                                      values={tValues}
+                                      requiredNow="entry"
+                                      idPrefix={`tf-${svc.id}`}
+                                      highlight={showTrackingFieldErrors ? missing : []}
+                                      onChange={(key, value) => {
+                                        if (key === APPLICATION_NUMBER) handleCartChange(index, 'applicationNumber', value);
+                                        else handleCartChange(index, 'trackingValues', { ...(svc.trackingValues || {}), [key]: value });
+                                      }}
+                                    />
                                   </div>
                                 );
                               })()}
