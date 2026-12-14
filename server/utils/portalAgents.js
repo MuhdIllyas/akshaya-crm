@@ -17,7 +17,7 @@
 
 import pool from "../db.js";
 import { logActivity } from "./activityLogger.js";
-import { closeFollowUps } from "./statusFollowUps.js";
+import { closeFollowUps, PORTAL_TASK_SOURCE } from "./statusFollowUps.js";
 import { createTask, SYSTEM_ACTOR } from "../services/taskService.js";
 import { activeStaffSql } from "./staffStatus.js";
 import {
@@ -34,7 +34,7 @@ const RETRY_AFTER_ERROR_H = 3; // a failed check is tried again after this many 
 const BATCH = 40;              // applications per cron run
 const PAUSE_MS = 2_000;        // between two checks, to be gentle with the portal
 const MANUAL_MIN_GAP_MS = 60_000;
-const TASK_SOURCE = "portal_agent";
+const TASK_SOURCE = PORTAL_TASK_SOURCE;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const todayIST = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });

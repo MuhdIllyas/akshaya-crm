@@ -20,6 +20,10 @@ import { resolveStatusList, currentStatus } from "./statusLists.js";
 import { activeStaffSql } from "./staffStatus.js";
 
 export const FOLLOW_UP_SOURCE = "status_overdue";
+// Tasks the portal agents make (returned / closed on K-SMART…). Like follow-ups, they belong to
+// the status that made them, so they close when the application moves on.
+export const PORTAL_TASK_SOURCE = "portal_agent";
+const AUTO_SOURCES = [FOLLOW_UP_SOURCE, PORTAL_TASK_SOURCE];
 const LOOKBACK_DAYS = 60;
 const MAX_PER_STAFF = 10;
 
@@ -148,18 +152,19 @@ export async function runStatusFollowUps({ trackingIds = null } = {}) {
 }
 
 /**
- * Close the open follow-up tasks of an application. Call it whenever its status
- * changes (inside the caller's transaction when it has one).
+ * Close the open automatic tasks of an application (follow-ups and portal tasks; never tasks
+ * people made). Call it whenever its status changes (inside the caller's transaction when it
+ * has one).
  */
 export async function closeFollowUps(db, trackingId) {
   const { rows } = await db.query(
     `UPDATE tasks
         SET status = 'completed', completed_at = NOW(), updated_at = NOW()
       WHERE related_tracking_id = $1
-        AND source = $2
+        AND source = ANY($2::text[])
         AND status IN ('pending', 'in_progress')
       RETURNING id`,
-    [trackingId, FOLLOW_UP_SOURCE]
+    [trackingId, AUTO_SOURCES]
   );
   if (rows.length) {
     await db.query(`DELETE FROM calendar_events WHERE related_task_id = ANY($1::int[])`, [rows.map((r) => r.id)]);
