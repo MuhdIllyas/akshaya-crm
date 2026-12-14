@@ -72,6 +72,7 @@ const PHONE_TITLES = [
   [/\/staff-phones/, "Attendance phones"],
   [/\/tasks\/?$/, "Tasks"],
   [/\/expiry-review/, "Expiry review"],
+  [/\/passport-emails/, "Passport emails"],
   [/\/supervisor\/mywork/, "My work"],
 ];
 

@@ -6,6 +6,7 @@ import {
   FiPlus, FiSearch, FiX, FiEdit2, FiTrash2, FiChevronDown, FiExternalLink, FiFileText,
   FiClock, FiCreditCard, FiZap, FiGitBranch, FiLayers, FiCheckCircle, FiLoader, FiAlertCircle,
   FiBriefcase,
+  FiMail,
 } from "react-icons/fi";
 import {
   getServices,
@@ -538,6 +539,10 @@ const ServiceManagementSuperAdmin = () => {
           <Link to="/dashboard/admin/expiry-review" className={btnGhost}>
             <FiClock className="h-4 w-4" />
             Check expiry dates
+          </Link>
+          <Link to="/dashboard/admin/passport-emails" className={btnGhost}>
+            <FiMail className="h-4 w-4" />
+            Passport emails
           </Link>
           <button onClick={openAddModal} className={btnPrimary}>
             <FiPlus className="h-4 w-4" />

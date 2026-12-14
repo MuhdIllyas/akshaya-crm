@@ -77,6 +77,7 @@ import { staffRouter as scanLinkRoutes, publicRouter as customerUploadRoutes } f
 import attendancePhoneRoutes from "./routes/attendancePhones.js";
 import pushRoutes from "./routes/push.js";
 import yearRecapRoutes from "./routes/yearRecap.js";
+import passportMailRoutes from "./routes/passportMail.js";
 
 import eventsRoutes from "./routes/events.js";
 
@@ -549,6 +550,7 @@ app.use('/api/customer-upload', customerUploadRoutes); // customer upload (publi
 app.use('/api/attendance-phones', attendancePhoneRoutes);
 app.use('/api/push', pushRoutes);
 app.use('/api/yearrecap', yearRecapRoutes);
+app.use('/api/passport-mail', passportMailRoutes);
 app.use('/api/games/ludo', ludoRoutes);
 
 app.use("/api/reviews", reviewRoutes);

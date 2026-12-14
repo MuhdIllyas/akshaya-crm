@@ -1,0 +1,476 @@
+// Passport email reader.
+// Every 15 minutes each connected Gmail account is opened READ-ONLY and searched for emails
+// from the passport sender only. Each new email is read in memory, a few details are kept
+// (utils/passportEmailParse.js), and the email is matched to an application:
+//   - by file number when an application already has it (exact),
+//   - otherwise, for the acknowledgement slip, by applicant name + visit date + service type.
+// A sure match updates the application (file number, status); anything unsure waits for staff.
+// Emails are never changed: not deleted, not moved, not marked as read.
+
+import { ImapFlow } from "imapflow";
+import { simpleParser } from "mailparser";
+import pool from "../db.js";
+import { unseal } from "./secretBox.js";
+import { logActivity } from "./activityLogger.js";
+import { closeFollowUps } from "./statusFollowUps.js";
+import { resolveStatusList, findStatus, currentStatus, progressFor } from "./statusLists.js";
+import {
+  PASSPORT_SENDERS, STATUS_FOR_KIND, KIND_LABELS,
+  classifyPassportEmail, parseAckSlip, parseMailText, nameScore, serviceTypeFit,
+} from "./passportEmailParse.js";
+
+const IMAP_HOST = "imap.gmail.com";
+const FIRST_LOOK_BACK_DAYS = 45; // first check of a new account
+const MAX_NEW_PER_RUN = 100;
+const AUTO_MATCH_SCORE = 0.85;
+const AUTO_MATCH_LEAD = 0.25; // the best must beat the next by this much
+
+// ── Gmail ─────────────────────────────────────────────────────────────────────
+
+export function friendlyMailError(err) {
+  const m = `${err?.responseText || ""} ${err?.message || ""}`;
+  if (err?.authenticationFailed || /AUTHENTICATIONFAILED|Invalid credentials|Application-specific password/i.test(m)) {
+    return "Gmail refused the app password. Create a new app password and save the account again.";
+  }
+  if (/IMAP.*disabled|not enabled for IMAP/i.test(m)) return "IMAP is turned off in this Gmail's settings.";
+  if (/ENOTFOUND|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|timeout/i.test(m)) return "Could not reach Gmail. Will try again.";
+  return "Could not read this Gmail: " + (err?.message || "unknown error").slice(0, 160);
+}
+
+function imapClient(email, password) {
+  return new ImapFlow({
+    host: IMAP_HOST,
+    port: 993,
+    secure: true,
+    auth: { user: email, pass: password },
+    logger: false,
+    socketTimeout: 60_000,
+    greetingTimeout: 20_000,
+  });
+}
+
+/** Signs in and out again, to check an address + app password before saving them. */
+export async function testMailLogin(email, password) {
+  const client = imapClient(email, password);
+  try {
+    await client.connect();
+  } finally {
+    await client.logout().catch(() => {});
+  }
+}
+
+async function pdfText(buffer) {
+  const mod = await import("pdf-parse");
+  const PDFParse = mod.PDFParse || mod.default?.PDFParse;
+  const parser = new PDFParse({ data: buffer });
+  try {
+    return (await parser.getText()).text || "";
+  } finally {
+    await parser.destroy?.().catch?.(() => {});
+  }
+}
+
+/** What we keep from one email (nothing else of it is stored). */
+export async function readEmail(source, fallbackId) {
+  const mail = await simpleParser(source, { skipImageLinks: true, skipTextToHtml: true });
+  const subject = mail.subject || "";
+  const text = mail.text || "";
+  const kind = classifyPassportEmail(subject, text);
+  const details = parseMailText(subject, text);
+
+  if (kind === "ack") {
+    const pdf = (mail.attachments || []).find(
+      (a) => /pdf/i.test(a.contentType || "") || /\.pdf$/i.test(a.filename || "")
+    );
+    if (pdf?.content) {
+      try {
+        const slip = parseAckSlip(await pdfText(pdf.content));
+        for (const [k, v] of Object.entries(slip)) if (v !== null && v !== undefined) details[k] = v;
+      } catch (err) {
+        console.error("[passport mail] could not read the acknowledgement PDF:", err.message);
+      }
+    }
+  }
+  return {
+    message_id: (mail.messageId || fallbackId).slice(0, 300),
+    received_at: mail.date || null,
+    subject: subject.slice(0, 300),
+    kind,
+    ...details,
+  };
+}
+
+// ── Checking accounts ─────────────────────────────────────────────────────────
+
+/** Checks every active passport account of this organization (or one account). */
+export async function checkPassportMail({ accountId = null } = {}) {
+  const { rows: accounts } = await pool.query(
+    `SELECT * FROM mail_accounts
+      WHERE purpose = 'passport' AND is_active AND ($1::int IS NULL OR id = $1)
+      ORDER BY id`,
+    [accountId]
+  );
+  const summary = { accounts: 0, newEmails: 0, matched: 0, review: 0, errors: [] };
+  for (const acc of accounts) {
+    // Claim the account so two checks never run on it at once
+    const claim = await pool.query(
+      `UPDATE mail_accounts SET checking_until = NOW() + INTERVAL '10 minutes'
+        WHERE id = $1 AND (checking_until IS NULL OR checking_until < NOW()) RETURNING id`,
+      [acc.id]
+    );
+    if (!claim.rows.length) continue;
+    summary.accounts++;
+    try {
+      const r = await checkAccount(acc);
+      summary.newEmails += r.newEmails;
+      summary.matched += r.matched;
+      summary.review += r.review;
+      await pool.query(
+        `UPDATE mail_accounts SET last_checked_at = NOW(), last_ok_at = NOW(), last_error = NULL, checking_until = NULL WHERE id = $1`,
+        [acc.id]
+      );
+    } catch (err) {
+      const msg = friendlyMailError(err);
+      summary.errors.push({ email: acc.email, error: msg });
+      console.error(`[passport mail] ${acc.email}:`, err.message);
+      await pool.query(
+        `UPDATE mail_accounts SET last_checked_at = NOW(), last_error = $2, checking_until = NULL WHERE id = $1`,
+        [acc.id, msg]
+      );
+    }
+  }
+  return summary;
+}
+
+async function checkAccount(acc) {
+  const result = { newEmails: 0, matched: 0, review: 0 };
+  const client = imapClient(acc.email, unseal(acc.app_password_enc));
+  await client.connect();
+  try {
+    // "All Mail" finds passport emails even when a Gmail filter archived or labelled them
+    const boxes = await client.list();
+    const box = boxes.find((b) => b.specialUse === "\\All")?.path || "INBOX";
+    const lock = await client.getMailboxLock(box, { readOnly: true }); // read-only: nothing is marked read
+    try {
+      const since = acc.last_ok_at
+        ? new Date(new Date(acc.last_ok_at).getTime() - 3 * 86400_000)
+        : new Date(Date.now() - FIRST_LOOK_BACK_DAYS * 86400_000);
+
+      const uids = new Set();
+      for (const from of PASSPORT_SENDERS) {
+        const found = await client.search({ from, since }, { uid: true });
+        (found || []).forEach((u) => uids.add(u));
+      }
+      if (!uids.size) return result;
+
+      // Which of these were read before (by Message-ID)
+      const envelopes = [];
+      for await (const msg of client.fetch([...uids].sort((a, b) => a - b), { envelope: true, uid: true }, { uid: true })) {
+        const from = (msg.envelope?.from || []).map((f) => String(f.address || "").toLowerCase());
+        if (!from.some((f) => PASSPORT_SENDERS.includes(f))) continue; // only the passport sender, exactly
+        envelopes.push({ uid: msg.uid, messageId: msg.envelope?.messageId || `${acc.id}:${msg.uid}` });
+      }
+      if (!envelopes.length) return result;
+      const { rows: seen } = await pool.query(
+        `SELECT message_id FROM passport_emails WHERE message_id = ANY($1::text[])`,
+        [envelopes.map((e) => e.messageId.slice(0, 300))]
+      );
+      const seenIds = new Set(seen.map((r) => r.message_id));
+      const fresh = envelopes.filter((e) => !seenIds.has(e.messageId.slice(0, 300))).slice(0, MAX_NEW_PER_RUN);
+
+      for (const env of fresh) {
+        const msg = await client.fetchOne(String(env.uid), { source: true }, { uid: true });
+        if (!msg?.source) continue;
+        const details = await readEmail(msg.source, env.messageId);
+        const outcome = await recordEmail(acc, details);
+        if (!outcome) continue;
+        result.newEmails++;
+        if (outcome === "matched") result.matched++;
+        else if (outcome === "review") result.review++;
+      }
+    } finally {
+      lock.release();
+    }
+  } finally {
+    await client.logout().catch(() => {});
+  }
+  return result;
+}
+
+// ── Matching ──────────────────────────────────────────────────────────────────
+
+const CANDIDATE_SQL = `
+  SELECT st.id, st.status, st.status_key, st.current_step, st.tracking_values, st.application_number,
+         se.customer_name, se.phone, se.created_at::date::text AS entered_on,
+         s.name AS service_name, sub.name AS sub_name
+    FROM service_tracking st
+    JOIN service_entries se ON se.id = st.service_entry_id
+    JOIN services s ON s.id = se.category_id
+    LEFT JOIN subcategories sub ON sub.id = se.subcategory_id
+    LEFT JOIN staff sf ON sf.id = se.staff_id`;
+
+const PASSPORT_SERVICE = `s.name ILIKE '%passport%'`;
+
+/** Applications that already carry this file number. */
+async function byFileNumber(db, fileNumber, centreId) {
+  if (!fileNumber) return [];
+  const { rows } = await db.query(
+    `${CANDIDATE_SQL}
+      WHERE UPPER(COALESCE(st.tracking_values->>'file_number', '')) = $1
+        AND ($2::int IS NULL OR sf.centre_id = $2)
+      ORDER BY st.id DESC LIMIT 3`,
+    [fileNumber.toUpperCase(), centreId]
+  );
+  return rows;
+}
+
+/**
+ * Likely applications for an email without a known file number: passport applications of the
+ * account's centre with no file number yet, still open, entered up to 120 days before the visit
+ * (or the email), ranked by how alike the names are.
+ */
+async function likelyApplications(db, details, centreId) {
+  const onDate = details.visit_date || (details.received_at ? new Date(details.received_at).toISOString().slice(0, 10) : null)
+    || new Date().toISOString().slice(0, 10);
+  const { rows } = await db.query(
+    `${CANDIDATE_SQL}
+      WHERE ${PASSPORT_SERVICE}
+        AND COALESCE(st.tracking_values->>'file_number', '') = ''
+        AND st.status NOT IN ('completed', 'paid')
+        AND ($1::int IS NULL OR sf.centre_id = $1)
+        AND se.created_at::date BETWEEN $2::date - 120 AND $2::date + 1
+      ORDER BY se.created_at DESC
+      LIMIT 400`,
+    [centreId, onDate]
+  );
+  return rows
+    .map((r) => {
+      let score = details.applicant_name ? nameScore(details.applicant_name, r.customer_name) : 0;
+      const fit = serviceTypeFit(details.service_type, r.sub_name);
+      if (fit < 0) score -= 0.3;
+      return { row: r, score: Math.max(0, Math.round(score * 100) / 100), fit };
+    })
+    .filter((c) => c.score >= 0.4)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 5);
+}
+
+const candidateView = (c) => ({
+  trackingId: c.row.id,
+  name: c.row.customer_name,
+  service: [c.row.service_name, c.row.sub_name].filter(Boolean).join(" · "),
+  enteredOn: c.row.entered_on,
+  status: c.row.current_step || c.row.status,
+  score: c.score,
+});
+
+/** Saves the email's details, then matches it. Returns "matched" | "review" | "ignored" | null (already read). */
+export async function recordEmail(acc, d) {
+  const ins = await pool.query(
+    `INSERT INTO passport_emails
+       (account_id, message_id, received_at, kind, subject, file_number, applicant_name, service_type, psk,
+        visit_date, passport_number, speed_post_number, police_station, resubmit)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+     ON CONFLICT (message_id) DO NOTHING
+     RETURNING *`,
+    [acc.id, d.message_id, d.received_at, d.kind, d.subject, d.file_number || null, d.applicant_name || null,
+     d.service_type || null, d.psk || null, d.visit_date || null, d.passport_number || null,
+     d.speed_post_number || null, d.police_station || null, d.resubmit ?? null]
+  );
+  if (!ins.rows.length) return null;
+  return autoMatch(ins.rows[0], acc.centre_id);
+}
+
+async function autoMatch(email, centreId) {
+  if (!email.file_number && !email.applicant_name) {
+    await setState(email.id, "review", null, "Couldn't find a file number or name in this email.");
+    return "review";
+  }
+
+  // 1. The file number is already on an application
+  const exact = await byFileNumber(pool, email.file_number, centreId);
+  if (exact.length === 1) {
+    await applyEmail(email.id, exact[0].id, { matchBy: "file_number" });
+    return "matched";
+  }
+  if (exact.length > 1) {
+    await setState(email.id, "review", exact.map((r) => candidateView({ row: r, score: 1 })),
+      "More than one application has this file number.");
+    return "review";
+  }
+
+  // 2. Only the acknowledgement slip may be matched by name: it is the email that brings the file number
+  const ranked = await likelyApplications(pool, email, centreId);
+  const [best, next] = ranked;
+  if (email.kind === "ack" && best && best.score >= AUTO_MATCH_SCORE && best.fit >= 0
+      && (!next || best.score - next.score >= AUTO_MATCH_LEAD)) {
+    await applyEmail(email.id, best.row.id, { matchBy: "name" });
+    return "matched";
+  }
+  const note = ranked.length
+    ? "Not sure which application this is."
+    : email.kind !== "ack" && email.file_number
+      ? `No application has file number ${email.file_number} yet. It is matched by itself once its acknowledgement slip is.`
+      : "No open passport application matches this name.";
+  await setState(email.id, "review", ranked.map(candidateView), note);
+  return "review";
+}
+
+async function setState(id, state, candidates, note) {
+  await pool.query(
+    `UPDATE passport_emails SET match_state = $2, candidates = $3::jsonb, note = $4 WHERE id = $1`,
+    [id, state, candidates ? JSON.stringify(candidates) : null, note]
+  );
+}
+
+/**
+ * Links an email to an application and updates it: saves the file number, and moves the status
+ * forward (never back) to the one the email stands for. A staff member may be the one deciding.
+ */
+export async function applyEmail(emailId, trackingId, { matchBy = "staff", staffId = null } = {}) {
+  const db = await pool.connect();
+  let centreId = null;
+  let changed = null;
+  let email;
+  try {
+    await db.query("BEGIN");
+    email = (await db.query(`SELECT * FROM passport_emails WHERE id = $1 FOR UPDATE`, [emailId])).rows[0];
+    if (!email) throw Object.assign(new Error("Email not found"), { status: 404 });
+
+    const t = (await db.query(
+      `SELECT st.*, se.category_id, se.subcategory_id, se.customer_name, sf.centre_id,
+              s.status_list AS service_list, sub.status_list AS sub_list
+         FROM service_tracking st
+         JOIN service_entries se ON se.id = st.service_entry_id
+         JOIN services s ON s.id = se.category_id
+         LEFT JOIN subcategories sub ON sub.id = se.subcategory_id
+         LEFT JOIN staff sf ON sf.id = se.staff_id
+        WHERE st.id = $1 FOR UPDATE OF st`,
+      [trackingId]
+    )).rows[0];
+    if (!t) throw Object.assign(new Error("Application not found"), { status: 404 });
+    centreId = t.centre_id;
+
+    const values = t.tracking_values || {};
+    const fileNo = email.file_number?.toUpperCase() || null;
+    const current = String(values.file_number || "").toUpperCase();
+    if (fileNo && current && current !== fileNo) {
+      throw Object.assign(new Error(`That application already has file number ${current}`), { status: 400 });
+    }
+    if (fileNo && !current) {
+      const other = (await db.query(
+        `SELECT id FROM service_tracking WHERE UPPER(tracking_values->>'file_number') = $1 AND id <> $2 LIMIT 1`,
+        [fileNo, trackingId]
+      )).rows[0];
+      if (other) throw Object.assign(new Error(`File number ${fileNo} is already on another application`), { status: 400 });
+      await db.query(
+        `UPDATE service_tracking SET tracking_values = COALESCE(tracking_values, '{}'::jsonb) || jsonb_build_object('file_number', $2::text),
+                updated_at = CURRENT_TIMESTAMP WHERE id = $1`,
+        [trackingId, fileNo]
+      );
+    }
+
+    // The status this email stands for, if the service's list has it, and only forward
+    const list = resolveStatusList(t.service_list, t.sub_list);
+    const targetKey = email.kind === "ack" && email.resubmit ? "resubmit" : STATUS_FOR_KIND[email.kind];
+    const toItem = targetKey ? findStatus(list, targetKey) : null;
+    const fromItem = currentStatus(list, t.status_key, t.status, t.current_step);
+    if (toItem && shouldMove(list, fromItem, toItem)) {
+      const note = emailNote(email);
+      await db.query(
+        `UPDATE service_tracking
+            SET status = $2, status_key = $3, current_step = $4, progress = $5,
+                status_changed_at = NOW(), updated_at = CURRENT_TIMESTAMP
+          WHERE id = $1`,
+        [trackingId, toItem.stage, toItem.key, toItem.label.slice(0, 100), progressFor(list, toItem.key, t.progress || 0)]
+      );
+      await db.query(
+        `INSERT INTO service_tracking_status_history
+           (service_tracking_id, from_key, from_label, to_key, to_label, stage, source, note, changed_by)
+         VALUES ($1, $2, $3, $4, $5, $6, 'email', $7, $8)`,
+        [trackingId, t.status_key ? fromItem.key : null, t.current_step || fromItem.label,
+         toItem.key, toItem.label, toItem.stage, note, staffId]
+      );
+      await closeFollowUps(db, trackingId);
+      changed = { from: t.current_step || fromItem.label, to: toItem.label };
+    }
+
+    await db.query(
+      `UPDATE passport_emails
+          SET tracking_id = $2, match_state = 'matched', match_by = $3, status_applied = $4,
+              resolved_by = $5, note = NULL
+        WHERE id = $1`,
+      [emailId, trackingId, matchBy, changed?.to || null, staffId]
+    );
+    await db.query("COMMIT");
+  } catch (err) {
+    await db.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    db.release();
+  }
+
+  const what = [
+    email.file_number ? `file number ${email.file_number}` : null,
+    changed ? `status ${changed.from} → ${changed.to}` : null,
+  ].filter(Boolean).join(", ");
+  await logActivity({
+    centre_id: centreId,
+    related_type: "service_tracking",
+    related_id: trackingId,
+    action: "Passport email",
+    description: `${KIND_LABELS[email.kind] || "Passport email"}${what ? `: ${what}` : ""}${matchBy === "staff" ? " (matched by staff)" : ""}`,
+    performed_by: staffId,
+    performed_by_role: staffId ? "staff" : "system",
+  });
+
+  // Later emails for the same file that were waiting can now be matched exactly
+  if (email.file_number) {
+    const { rows: waiting } = await pool.query(
+      `SELECT id FROM passport_emails WHERE match_state = 'review' AND UPPER(file_number) = $1 AND id <> $2
+        ORDER BY received_at NULLS FIRST, id`,
+      [email.file_number.toUpperCase(), emailId]
+    );
+    for (const w of waiting) {
+      try {
+        await applyEmail(w.id, trackingId, { matchBy: "file_number" });
+      } catch (err) {
+        console.error("[passport mail] follow-on match failed:", err.message);
+      }
+    }
+  }
+  return { changed };
+}
+
+/** Forward only: the main path is the list up to its first "completed" status; the rest are side statuses. */
+export function shouldMove(list, fromItem, toItem) {
+  if (!toItem || fromItem?.key === toItem.key) return false;
+  if (fromItem?.stage === "completed") return false;
+  const doneAt = list.findIndex((s) => s.stage === "completed");
+  const main = doneAt >= 0 ? list.slice(0, doneAt + 1) : list;
+  const fromIdx = main.findIndex((s) => s.key === fromItem?.key);
+  const toIdx = main.findIndex((s) => s.key === toItem.key);
+  if (toIdx < 0) return true; // a side status, e.g. documents to resubmit
+  if (fromIdx < 0) return true; // coming back from a side status
+  return toIdx > fromIdx;
+}
+
+/** A DATE column (a Date at local midnight) or "YYYY-MM-DD" → "4 Dec 2026". */
+function showDate(v) {
+  const d = v instanceof Date ? v : new Date(`${String(v).slice(0, 10)}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return String(v);
+  return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+}
+
+function emailNote(e) {
+  const bits = [];
+  if (e.kind === "ack") {
+    if (e.psk) bits.push(`PSK: ${e.psk}`);
+    if (e.visit_date) bits.push(`visited ${showDate(e.visit_date)}`);
+    if (e.resubmit) bits.push("documents to resubmit");
+  }
+  if (e.police_station) bits.push(`Police station: ${e.police_station}`);
+  if (e.passport_number) bits.push(`Passport no. ${e.passport_number}`);
+  if (e.speed_post_number) bits.push(`Speed Post ${e.speed_post_number}`);
+  return `From the passport email${bits.length ? ": " + bits.join(", ") : ""}`.slice(0, 500);
+}
