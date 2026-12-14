@@ -168,8 +168,8 @@ export async function setInitialStatus(db, trackingId, { changedBy = null, sourc
   const item = statusForStage(list, rows[0].status) || list[0];
   await db.query(
     `UPDATE service_tracking
-        SET status = $2, status_key = $3, current_step = $4, status_changed_at = NOW(),
-            progress = CASE WHEN $2 = 'completed' THEN 100 ELSE progress END
+        SET status = $2::text, status_key = $3, current_step = $4, status_changed_at = NOW(),
+            progress = CASE WHEN $2::text = 'completed' THEN 100 ELSE progress END
       WHERE id = $1`,
     [trackingId, item.stage, item.key, item.label.slice(0, 100)]
   );
