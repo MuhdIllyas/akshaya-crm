@@ -50,7 +50,7 @@ export default function PortalStatusCard({ trackingId, onChanged, variant = 'des
   useEffect(load, [load]);
 
   if (!data?.portal) return null;
-  if (data.kind === 'link') return <PortalLink data={data} phone={variant === 'phone'} reload={load} onChanged={onChanged} />;
+  if (data.kind === 'link') return <PortalLink data={data} trackingId={trackingId} phone={variant === 'phone'} reload={load} onChanged={onChanged} />;
 
   const checkNow = async () => {
     setChecking(true);
@@ -143,28 +143,55 @@ const helperInstalled = () => typeof document !== 'undefined' && !!document.docu
  * in. With the Sahayi Portal Helper extension installed, the status shown there is read and
  * Sahayi updated by itself; this card then shows what it read.
  */
-function PortalLink({ data, phone, reload, onChanged }) {
+function PortalLink({ data, trackingId, phone, reload, onChanged }) {
   const { link } = data;
   const [helper, setHelper] = useState(helperInstalled());
-  const opened = useRef(false);
+  // After "Open on …": watch for the extension's report, then refresh this card and the page
+  // (Quick update, progress). The report lands a few seconds after the portal page loads,
+  // often after staff are already back here, so keep looking for a while instead of once.
+  const watch = useRef(null); // { since: checkedAt when opened, until: ms }
+  const latest = useRef({ reload, onChanged, checkedAt: data.checkedAt });
+  latest.current = { reload, onChanged, checkedAt: data.checkedAt };
 
   useEffect(() => {
     // The extension's script may run a moment after the page draws
     const t = setTimeout(() => setHelper(helperInstalled()), 1500);
-    const onFocus = () => {
-      if (!opened.current) return;
-      opened.current = false;
-      reload();
-      onChanged?.();
+    return () => clearTimeout(t);
+  }, []);
+
+  useEffect(() => {
+    let busy = false;
+    const look = async () => {
+      const w = watch.current;
+      if (!w || busy) return;
+      if (Date.now() > w.until) { watch.current = null; return; }
+      busy = true;
+      try {
+        const { data: fresh } = await api.get(`/tracking/${trackingId}`);
+        if (fresh?.checkedAt && fresh.checkedAt !== w.since) {
+          watch.current = null;
+          latest.current.reload();
+          latest.current.onChanged?.();
+        }
+      } catch { /* try again next time */ } finally {
+        busy = false;
+      }
     };
-    window.addEventListener('focus', onFocus);
-    return () => { clearTimeout(t); window.removeEventListener('focus', onFocus); };
-  }, [reload, onChanged]);
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') look(); }, 3000);
+    const onBack = () => { if (document.visibilityState === 'visible') look(); };
+    window.addEventListener('focus', onBack);
+    document.addEventListener('visibilitychange', onBack);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', onBack);
+      document.removeEventListener('visibilitychange', onBack);
+    };
+  }, [trackingId]);
 
   // Tell the extension which application is being opened, so it can report back what it reads
   const handOff = () => {
-    opened.current = true;
     if (!data.reportToken || !link.direct) return;
+    if (helperInstalled()) watch.current = { since: latest.current.checkedAt || null, until: Date.now() + 3 * 60_000 };
     window.postMessage({
       source: 'sahayi', type: 'portal-open', portal: data.portal,
       applNo: link.applNo, token: data.reportToken,
