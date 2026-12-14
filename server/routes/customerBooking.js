@@ -5,6 +5,7 @@ import { bookingInCentreSql, linkCustomerToCentre } from "../utils/customerCentr
 import { todayIST, addDays } from "../utils/dates.js";
 import { getSetting } from "../utils/orgSettings.js";
 import { notifyNewBooking } from "../utils/bookingNotifications.js";
+import { closeFollowUps } from "../utils/statusFollowUps.js";
 
 const router = express.Router();
 
@@ -1495,11 +1496,13 @@ router.post("/:id/documents", customerAuth, async (req, res) => {
         await client.query(
           `
           UPDATE service_tracking
-          SET status = 'under_review', current_step = 'Documents Submitted', progress = 60, updated_at = NOW()
+          SET status = 'under_review', current_step = 'Documents Submitted', progress = 60,
+              status_changed_at = LOCALTIMESTAMP, updated_at = NOW()
           WHERE application_number = $1
           `,
           [service.application_number]
         );
+        for (const { id: trId } of trackingExists.rows) await closeFollowUps(client, trId);
       }
     }
 
@@ -1654,6 +1657,32 @@ router.get("/:id/timeline", customerAuth, async (req, res) => {
         step_order: step.step_order,
         completed: step.completed
       }));
+
+      // Status changes (per-service status lists). Older applications keep the step rows above.
+      const historyResult = await pool.query(
+        `SELECT h.id, h.from_label, h.to_label, h.stage, h.changed_at, s.name AS changed_by_name
+           FROM service_tracking_status_history h
+           LEFT JOIN staff s ON s.id = h.changed_by
+          WHERE h.service_tracking_id = $1
+          ORDER BY h.changed_at, h.id`,
+        [trackingId]
+      );
+      historyResult.rows.forEach((h, i) => {
+        const done = h.stage === 'completed' || h.stage === 'paid';
+        trackingSteps.push({
+          id: `status_${h.id}`,
+          action: done ? 'Step Completed' : 'Step Started',
+          details: h.to_label,
+          performed_by: h.changed_by_name ? `staff:${h.changed_by_name}` : 'staff',
+          actor_type: 'staff',
+          event_type: done ? 'completed' : 'progress',
+          created_at: h.changed_at,
+          icon: done ? 'check' : 'clock',
+          step_name: h.to_label,
+          step_order: 1000 + i,
+          completed: done
+        });
+      });
     }
 
     // Create timeline entries for tracking status changes
@@ -1856,11 +1885,13 @@ router.delete("/:id", customerAuth, async (req, res) => {
       await client.query(
         `
         UPDATE service_tracking
-        SET status = 'cancelled', current_step = 'Cancelled', progress = 100, updated_at = NOW()
+        SET status = 'cancelled', current_step = 'Cancelled', progress = 100,
+            status_changed_at = LOCALTIMESTAMP, updated_at = NOW()
         WHERE application_number = $1
         `,
         [service.application_number]
       );
+      for (const { id: trId } of trackingExists.rows) await closeFollowUps(client, trId);
     }
 
     // Create audit log

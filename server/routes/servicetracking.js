@@ -13,6 +13,8 @@ import { staffCustomerCentre, isCustomerAtCentre, bookingInCentreSql } from '../
 import { triggerNotification } from '../utils/communication/notificationEngine.js';
 import { isStaffLike } from "../utils/roles.js";
 import { parseYear, yearBounds, currentYearIST } from "../utils/dates.js";
+import { describeStatus, resolveStatusList, currentStatus, findStatus, statusForStage, progressFor, normalizeStage, setInitialStatus } from "../utils/statusLists.js";
+import { closeFollowUps } from "../utils/statusFollowUps.js";
 
 const router = express.Router();
 
@@ -132,6 +134,10 @@ router.get('/public/status/:identifier', async (req, res) => {
         st.progress,
         st.estimated_delivery,
         st.notes,
+        st.status_key,
+        st.status_changed_at,
+        s.status_list AS service_status_list,
+        sub.status_list AS sub_status_list,
         se.customer_name,
         se.created_at,
         s.name AS service_name,
@@ -157,13 +163,33 @@ router.get('/public/status/:identifier', async (req, res) => {
 
     const tracking = result.rows[0];
 
-    const stepsResult = await pool.query(
-      `SELECT name, completed, date, step_order 
-       FROM service_tracking_steps 
-       WHERE service_tracking_id = $1
-       ORDER BY step_order ASC`,
+    // Steps for the customer = the service's status list (main path), with the dates
+    // each status was reached. A side status (e.g. "Documents to resubmit") shows as the
+    // current step after the last one reached.
+    const statusList = resolveStatusList(tracking.service_status_list, tracking.sub_status_list);
+    const cur = currentStatus(statusList, tracking.status_key, tracking.status);
+    const historyRows = (await pool.query(
+      `SELECT to_key, changed_at FROM service_tracking_status_history
+        WHERE service_tracking_id = $1 ORDER BY changed_at, id`,
       [tracking.tracking_id]
-    );
+    )).rows;
+    const reached = new Map(historyRows.map((h) => [h.to_key, h.changed_at]));
+    const path = statusList.filter((x) => x.stage === 'pending' || x.stage === 'in_progress' || x.stage === 'completed');
+    const curIdx = path.findIndex((x) => x.key === cur.key);
+    const lastReached = curIdx >= 0 ? curIdx : Math.max(-1, ...path.map((x, i) => (reached.has(x.key) ? i : -1)));
+    const pathSteps = path.map((x, i) => ({
+      name: x.label,
+      completed: i < lastReached || (cur.stage === 'completed' && i <= lastReached) || (curIdx < 0 && i <= lastReached),
+      date: reached.get(x.key) || null,
+      step_order: i + 1,
+    }));
+    if (curIdx < 0) {
+      pathSteps.splice(lastReached + 1, 0, {
+        name: cur.label, completed: false, date: tracking.status_changed_at || null, step_order: lastReached + 2,
+      });
+      pathSteps.forEach((x, i) => { x.step_order = i + 1; });
+    }
+    const stepsResult = { rows: pathSteps };
 
     const updatesResult = await pool.query(
       `SELECT action, description, created_at
@@ -250,7 +276,7 @@ router.get('/public/status/:identifier/documents/:docId/download', async (req, r
 // ==========================================
 // applicationNumberFromCaller: callers that run inside an open transaction pass the number they just
 // saved, because this function reads on a separate connection and can't see uncommitted changes.
-const sendStatusNotification = async (serviceEntryId, status, currentStep, notes, publicTokenFromCaller = null, applicationNumberFromCaller = null) => {
+const sendStatusNotification = async (serviceEntryId, status, currentStep, notes, publicTokenFromCaller = null, applicationNumberFromCaller = null, statusLabel = null) => {
   const client = await pool.connect();
   try {
     // 1. Fetch service entry details AND the centre_id (crucial for routing)
@@ -316,7 +342,9 @@ const sendStatusNotification = async (serviceEntryId, status, currentStep, notes
 
     // Format status for display
     let displayStatus = 'Submitted';
-    if (status) {
+    if (statusLabel) {
+      displayStatus = statusLabel; // the service's own wording, e.g. "Police verification"
+    } else if (status) {
       if (status === 'pending') displayStatus = 'Pending';
       else if (status === 'in_progress') displayStatus = 'In Progress';
       else if (status === 'completed') displayStatus = 'Completed';
@@ -929,7 +957,9 @@ function buildTrackingFilters(query, user) {
     add(`se_staff.centre_id = ?`, parseInt(centre_id, 10));
   }
 
-  if (status && status !== 'all') add(`st.status = ?`, status);
+  // 'completed' includes old 'paid' rows (paid is now a completed status in the list)
+  if (status === 'completed' || status === 'paid') conditions.push(`st.status IN ('completed', 'paid')`);
+  else if (status && status !== 'all') add(`st.status = ?`, status);
   if (priority && priority !== 'all') add(`st.priority = ?`, priority);
   // Date range = the day the service was ENTERED, so changing a status later
   // does not move an old service into "Today" on Service Logs.
@@ -1038,6 +1068,7 @@ router.get('/entries', authenticateToken, async (req, res) => {
         s.name AS service_name, sub.name AS subcategory_name,
         st2.name AS assigned_to_name, se_staff.centre_id,
         sr.service_rating, sr.staff_rating, sr.review_text, sr.submitted_at,
+        s.status_list AS service_status_list, sub.status_list AS sub_status_list,
 
         -- live payments only: a corrected payment leaves a reversed row behind, which must not count twice
         COALESCE((
@@ -1075,8 +1106,9 @@ router.get('/entries', authenticateToken, async (req, res) => {
 
     const result = await client.query(dataQuery, [...values, limit, offset]);
 
-    const formattedData = result.rows.map(row => ({
+    const formattedData = result.rows.map(({ service_status_list, sub_status_list, ...row }) => ({
       ...row,
+      ...describeStatus({ ...row, service_status_list, sub_status_list }),
       estimated_delivery: formatYMD(row.estimated_delivery),
       expiry_date: formatYMD(row.expiry_date)
     }));
@@ -1319,6 +1351,8 @@ router.get('/:id', authenticateToken, async (req, res) => {
         st.email,
         st.priority,
         st.updated_at,
+        st.status_key,
+        st.status_changed_at,
         
         -- Review Info (Only Submitted Reviews)
         sr.service_rating,
@@ -1363,6 +1397,8 @@ router.get('/:id', authenticateToken, async (req, res) => {
         se.work_source,
         s.name AS service_name,
         sc.name AS subcategory_name,
+        s.status_list AS service_status_list,
+        sc.status_list AS sub_status_list,
         staff.name AS staff_name,
         staff.centre_id,
         
@@ -1427,7 +1463,24 @@ router.get('/:id', authenticateToken, async (req, res) => {
       estimated_days: step.estimated_days
     }));
     
+    const statusInfo = describeStatus({
+      ...tracking,
+      service_status_list: serviceEntry.service_status_list,
+      sub_status_list: serviceEntry.sub_status_list,
+    });
+    const historyResult = await client.query(
+      `SELECT h.id, h.from_key, h.from_label, h.to_key, h.to_label, h.stage, h.source, h.note,
+              h.changed_at, h.changed_by, s.name AS changed_by_name
+         FROM service_tracking_status_history h
+         LEFT JOIN staff s ON s.id = h.changed_by
+        WHERE h.service_tracking_id = $1
+        ORDER BY h.changed_at, h.id`,
+      [tracking.id]
+    );
+
     const response = {
+      ...statusInfo,
+      status_history: historyResult.rows,
       id: tracking.id,
       service_entry_id: tracking.service_entry_id,
       customer_service_id: serviceEntry.customer_service_id,
@@ -1621,9 +1674,6 @@ router.post('/', authenticateToken, async (req, res) => {
     if (!status || !['pending', 'in_progress', 'completed', 'rejected', 'resubmit', 'paid'].includes(status)) {
       errors.push('status is required and must be one of: pending, in_progress, completed, rejected, resubmit, paid');
     }
-    if (currentStep && !['Submitted', 'Initial Review', 'Document Verification', 'Final Approval'].includes(currentStep)) {
-      errors.push('currentStep must be one of: Submitted, Initial Review, Document Verification, Final Approval');
-    }
     if (estimatedDelivery && isNaN(Date.parse(estimatedDelivery))) {
       errors.push('estimatedDelivery must be a valid date');
     }
@@ -1745,6 +1795,12 @@ router.post('/', authenticateToken, async (req, res) => {
       ]
     );
     const newEntry = result.rows[0];
+    const firstStatus = await setInitialStatus(client, newEntry.id, { changedBy: req.user.id });
+    if (firstStatus) {
+      newEntry.status = firstStatus.stage;
+      newEntry.current_step = firstStatus.label;
+      newEntry.status_key = firstStatus.key;
+    }
     // the customer with this Aadhaar sees this entry in their portal
     if (newEntry.aadhaar_hash) await linkEntryToCustomerByAadhaar(client, newEntry.service_entry_id, newEntry.aadhaar_hash);
 
@@ -1817,7 +1873,7 @@ router.post('/', authenticateToken, async (req, res) => {
     await client.query('COMMIT');
 
     // Send notification with status (not currentStep) — only after the data is saved
-    await notifyAfterCommit(serviceEntryId, status, currentStep || 'Submitted', notes, newEntry.public_token, newEntry.application_number);
+    await notifyAfterCommit(serviceEntryId, newEntry.status, newEntry.current_step, notes, newEntry.public_token, newEntry.application_number, newEntry.current_step);
 
     res.status(201).json({
       message: 'Service tracking entry created successfully',
@@ -2067,7 +2123,10 @@ const syncWithCustomerServices = async (client, trackingEntry, customerServiceId
  */
 router.put('/:id', authenticateToken, async (req, res) => {
   const { id } = req.params;
-  const { status, assignedTo, currentStep, estimatedDelivery, averageTime, notes, priority } = req.body;
+  // currentStep is no longer used: the status list (statusKey) gives the label. A `status`
+  // (stage) still works and picks the first status of that stage.
+  const { status: requestedStatus, statusKey, assignedTo, estimatedDelivery, averageTime, notes, priority } = req.body;
+  let status = requestedStatus;
   // Normalise what staff type or paste: spaces/dashes in Aadhaar and application numbers, stray spaces in email
   const aadhaar = typeof req.body.aadhaar === 'string' ? req.body.aadhaar.replace(/[\s-]/g, '') : req.body.aadhaar;
   const email = typeof req.body.email === 'string' ? req.body.email.trim() : req.body.email;
@@ -2082,7 +2141,7 @@ router.put('/:id', authenticateToken, async (req, res) => {
     return res.status(400).json({ error: 'Invalid tracking ID provided.' });
   }
   
-  console.log('servicetracking.js: Received update payload:', JSON.stringify({ id, applicationNumber, status, assignedTo, currentStep, estimatedDelivery, averageTime, notes, aadhaar, email, priority }, null, 2));
+  console.log('servicetracking.js: Received update payload:', JSON.stringify({ id, applicationNumber, status, statusKey, assignedTo, estimatedDelivery, averageTime, notes, aadhaar, email, priority }, null, 2));
 
   const client = await pool.connect();
   try {
@@ -2095,9 +2154,6 @@ router.put('/:id', authenticateToken, async (req, res) => {
     }
     if (assignedTo && isNaN(parseInt(assignedTo))) {
       errors.push('assignedTo must be a valid integer');
-    }
-    if (currentStep && !['Submitted', 'Initial Review', 'Document Verification', 'Final Approval'].includes(currentStep)) {
-      errors.push('currentStep must be one of: Submitted, Initial Review, Document Verification, Final Approval');
     }
     if (estimatedDelivery && isNaN(Date.parse(estimatedDelivery))) {
       errors.push('estimatedDelivery must be a valid date');
@@ -2128,6 +2184,7 @@ router.put('/:id', authenticateToken, async (req, res) => {
         application_number,
         service_entry_id,
         status,
+        status_key,
         current_step,
         assigned_to,
         progress,
@@ -2201,24 +2258,28 @@ router.put('/:id', authenticateToken, async (req, res) => {
       }
     }
 
-    // Calculate progress based on current_step if provided, otherwise keep existing
-    const stepProgressMap = {
-      'Submitted': 25,
-      'Initial Review': 50,
-      'Document Verification': 75,
-      'Final Approval': 100
-    };
-    
+    // Status from the service's list (see utils/statusLists.js)
     let progress = existingEntry.progress;
-    
-    // If current_step is being updated, base progress on that
-    if (currentStep !== undefined) {
-      progress = stepProgressMap[currentStep] || 25;
-    }
-    
-    // Override for completed/paid status
-    if (status === 'completed' || status === 'paid') {
-      progress = 100;
+    let toItem = null;
+    let fromItem = null;
+    if (statusKey || status) {
+      const listRow = (await client.query(
+        `SELECT (SELECT status_list FROM services WHERE id = $1) AS service_list,
+                (SELECT status_list FROM subcategories WHERE id = $2) AS sub_list`,
+        [serviceEntry.rows[0].category_id, serviceEntry.rows[0].subcategory_id]
+      )).rows[0];
+      const statusList = resolveStatusList(listRow.service_list, listRow.sub_list);
+      fromItem = currentStatus(statusList, existingEntry.status_key, existingEntry.status);
+      toItem = statusKey
+        ? findStatus(statusList, statusKey)
+        : (fromItem.stage === normalizeStage(status) ? fromItem : statusForStage(statusList, status));
+      if (!toItem) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ error: statusKey ? 'That status is not in this service\'s list' : 'This service has no status in that stage' });
+      }
+      status = toItem.stage;
+      if (toItem.key === existingEntry.status_key) toItem = null; // nothing changes
+      else progress = progressFor(statusList, toItem.key, progress || 0);
     }
 
     const updateFields = [];
@@ -2230,18 +2291,19 @@ router.put('/:id', authenticateToken, async (req, res) => {
       // Empty means "not added yet". (Never invent APP<id> / T<token> numbers: they look real.)
       updateValues.push(applicationNumber || null);
     }
-    if (status) {
+    if (toItem) {
       updateFields.push(`status = $${paramIndex++}`);
-      updateValues.push(status);
+      updateValues.push(toItem.stage);
+      updateFields.push(`status_key = $${paramIndex++}`);
+      updateValues.push(toItem.key);
+      updateFields.push(`current_step = $${paramIndex++}`);
+      updateValues.push(toItem.label.slice(0, 100));
+      updateFields.push(`status_changed_at = NOW()`);
     }
     if (assignedTo !== undefined && (assignedTo || req.user.role !== 'staff')) {
       // null / '' = Unassigned (admins only, so staff can't lock themselves out)
       updateFields.push(`assigned_to = $${paramIndex++}`);
       updateValues.push(assignedTo ? parseInt(assignedTo) : null);
-    }
-    if (currentStep !== undefined) {
-      updateFields.push(`current_step = $${paramIndex++}`);
-      updateValues.push(currentStep || null);
     }
     if (estimatedDelivery !== undefined) {
       updateFields.push(`estimated_delivery = $${paramIndex++}`);
@@ -2297,70 +2359,15 @@ router.put('/:id', authenticateToken, async (req, res) => {
       await linkEntryToCustomerByAadhaar(client, updatedEntry.service_entry_id, updatedEntry.aadhaar_hash);
     }
 
-    // Update steps for currentStep
-    if (currentStep) {
-      const stepOrderMap = { 'Submitted': 1, 'Initial Review': 2, 'Document Verification': 3, 'Final Approval': 4 };
-      const estimatedDaysMap = { 'Submitted': 1, 'Initial Review': 3, 'Document Verification': 5, 'Final Approval': 2 };
-      const currentStepOrder = stepOrderMap[currentStep] || 1;
-
-      // Update current step to true AND record exactly when it changed
+    if (toItem) {
       await client.query(
-        `INSERT INTO service_tracking_steps (service_tracking_id, name, completed, date, created_at, step_order, estimated_days) 
-         VALUES ($1, $2, $3, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, $4, $5)
-         ON CONFLICT (service_tracking_id, name)
-         DO UPDATE SET
-           completed = EXCLUDED.completed,
-           date = CASE 
-             WHEN service_tracking_steps.completed = false AND EXCLUDED.completed = true THEN CURRENT_TIMESTAMP 
-             ELSE service_tracking_steps.date 
-           END,
-           step_order = EXCLUDED.step_order, estimated_days = EXCLUDED.estimated_days`,
-        [parseInt(id), currentStep, true, currentStepOrder, estimatedDaysMap[currentStep]]
+        `INSERT INTO service_tracking_status_history
+           (service_tracking_id, from_key, from_label, to_key, to_label, stage, source, changed_by)
+         VALUES ($1, $2, $3, $4, $5, $6, 'staff', $7)`,
+        [updatedEntry.id, existingEntry.status_key ? fromItem.key : null, existingEntry.current_step || fromItem.label,
+         toItem.key, toItem.label, toItem.stage, parseInt(req.user.id, 10) || null]
       );
-
-      // Past steps set to true (only gives them a timestamp if they were previously false)
-      const previousSteps = Object.entries(stepOrderMap).filter(([_, order]) => order < currentStepOrder).map(([name]) => name);
-      for (const stepName of previousSteps) {
-        await client.query(
-          `INSERT INTO service_tracking_steps (service_tracking_id, name, completed, date, created_at, step_order, estimated_days) 
-           VALUES ($1, $2, $3, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, $4, $5)
-           ON CONFLICT (service_tracking_id, name)
-           DO UPDATE SET
-             completed = EXCLUDED.completed,
-             date = CASE 
-               WHEN service_tracking_steps.completed = false AND EXCLUDED.completed = true THEN CURRENT_TIMESTAMP 
-               ELSE service_tracking_steps.date 
-             END,
-             step_order = EXCLUDED.step_order, estimated_days = EXCLUDED.estimated_days`,
-          [parseInt(id), stepName, true, stepOrderMap[stepName], estimatedDaysMap[stepName]]
-        );
-      }
-
-      // Future steps set to false (keeps date NULL)
-      const futureSteps = Object.entries(stepOrderMap).filter(([_, order]) => order > currentStepOrder).map(([name]) => name);
-      for (const stepName of futureSteps) {
-        await client.query(
-          `INSERT INTO service_tracking_steps (service_tracking_id, name, completed, date, created_at, step_order, estimated_days) 
-           VALUES ($1, $2, $3, NULL, CURRENT_TIMESTAMP, $4, $5)
-           ON CONFLICT (service_tracking_id, name)
-           DO UPDATE SET
-             completed = EXCLUDED.completed,
-             date = NULL,
-             step_order = EXCLUDED.step_order, estimated_days = EXCLUDED.estimated_days`,
-          [parseInt(id), stepName, false, stepOrderMap[stepName], estimatedDaysMap[stepName]]
-        );
-      }
-    }
-
-    // Update steps for completed status
-    if (status === 'completed') {
-      await client.query(
-        `UPDATE service_tracking_steps
-         SET completed = true,
-             date = CASE WHEN completed = false THEN CURRENT_TIMESTAMP ELSE date END
-         WHERE service_tracking_id = $1`,
-        [parseInt(id)]
-      );
+      await closeFollowUps(client, updatedEntry.id);
     }
 
     // Fetch updated steps
@@ -2381,7 +2388,6 @@ router.put('/:id', authenticateToken, async (req, res) => {
       estimated_days: step.estimated_days
     }));
 
-    console.log('servicetracking.js: Updated steps for service tracking ID:', id, JSON.stringify(stepsData, null, 2));
 
     const serviceName = (await client.query('SELECT name FROM services WHERE id = $1', [serviceEntry.rows[0].category_id])).rows[0].name;
     const subcategoryName = (await client.query('SELECT name FROM subcategories WHERE id = $1', [serviceEntry.rows[0].subcategory_id])).rows[0].name;
@@ -2400,17 +2406,14 @@ router.put('/:id', authenticateToken, async (req, res) => {
     // ========== ACTIVITY LOGGING ==========
 
     // 1. STATUS CHANGE
-    if (
-      status !== undefined &&
-      existingEntry.status !== status
-    ) {
+    if (toItem) {
       await logActivity({
         centre_id: centreId,
         related_type: 'service_tracking',
         related_id: parseInt(id),
         action: 'Status changed',
         description:
-          `Changed from ${formatStatusLabel(existingEntry.status)} to ${formatStatusLabel(status)}`,
+          `Changed from ${existingEntry.current_step || fromItem.label} to ${toItem.label}`,
         performed_by: req.user.id,
         performed_by_role: req.user.role
       });
@@ -2444,23 +2447,6 @@ router.put('/:id', authenticateToken, async (req, res) => {
     }
 
 
-    // 3. CURRENT STEP CHANGE
-    if (
-      currentStep !== undefined &&
-      currentStep !== existingEntry.current_step
-    ) {
-      await logActivity({
-        centre_id: centreId,
-        related_type: 'service_tracking',
-        related_id: parseInt(id),
-        action: 'Step changed',
-        description:
-          `Changed from ${existingEntry.current_step || 'Submitted'} to ${currentStep || 'Submitted'}`,
-        performed_by: req.user.id,
-        performed_by_role: req.user.role
-      });
-    }
-
     // ======================================
 
     io.to(`centre_${centreId}`).emit('serviceTrackingUpdate', {
@@ -2481,14 +2467,15 @@ router.put('/:id', authenticateToken, async (req, res) => {
     await client.query('COMMIT');
 
     // Send notification with the appropriate status — only after the data is saved
-    if (status !== undefined && existingEntry.status !== status) {
+    if (toItem && toItem.notify !== false) {
       await notifyAfterCommit(
         updatedEntry.service_entry_id,
-        status,
-        currentStep || updatedEntry.current_step,
+        updatedEntry.status,
+        toItem.label,
         notes || updatedEntry.notes,
         updatedEntry.public_token,
-        updatedEntry.application_number
+        updatedEntry.application_number,
+        toItem.label
       );
     }
 
@@ -2539,26 +2526,28 @@ router.put('/:id', authenticateToken, async (req, res) => {
 /**
  * PUT /api/servicetracking/entries/:id/update-status - Update only status
  */
+// Body: { statusKey } (a status from the service's list) or { status } (a stage, e.g. a
+// kanban drop: the application moves to the first status of that stage). Optional note.
 router.put('/entries/:id/update-status', authenticateToken, async (req, res) => {
   const { id } = req.params;
-  const { status } = req.body;
+  const { statusKey } = req.body || {};
+  const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 500) || null : null;
+  let status = req.body?.status;
 
   if (isNaN(parseInt(id, 10))) {
     return res.status(400).json({ error: 'Invalid tracking ID provided.' });
   }
 
-  console.log('servicetracking.js: Received status update payload:', JSON.stringify({ id, status }, null, 2));
-
   const client = await pool.connect();
   try {
-    if (!status || !['pending', 'in_progress', 'completed', 'rejected', 'resubmit', 'paid'].includes(status)) {
-      return res.status(400).json({ error: 'status is required and must be one of: pending, in_progress, completed, rejected, resubmit, paid' });
+    if (!statusKey && (!status || !['pending', 'in_progress', 'completed', 'rejected', 'resubmit', 'paid'].includes(status))) {
+      return res.status(400).json({ error: 'Choose a status' });
     }
 
     await client.query('BEGIN');
 
     const entryResult = await client.query(
-      'SELECT application_number, service_entry_id, status, current_step, progress, notes, aadhaar, email, priority FROM service_tracking WHERE id = $1',
+      'SELECT application_number, service_entry_id, status, status_key, current_step, progress, notes, aadhaar, email, priority FROM service_tracking WHERE id = $1',
       [parseInt(id)]
     );
     if (entryResult.rows.length === 0) {
@@ -2598,31 +2587,53 @@ router.put('/entries/:id/update-status', authenticateToken, async (req, res) => 
       return res.status(403).json({ error: 'Unauthorized: You can only update entries in your centre' });
     }
 
-    // Calculate progress based on current_step, not status
-    const stepProgressMap = {
-      'Submitted': 25,
-      'Initial Review': 50,
-      'Document Verification': 75,
-      'Final Approval': 100
-    };
-    
-    // Always base progress on current_step
-    let progress = stepProgressMap[existingEntry.current_step] || 25;
-    
-    // Only override for completed/paid status
-    if (status === 'completed' || status === 'paid') {
-      progress = 100;
+    // Which status of the service's list: the one asked for, or the first of the stage asked for
+    const listRow = (await client.query(
+      `SELECT (SELECT status_list FROM services WHERE id = $1) AS service_list,
+              (SELECT status_list FROM subcategories WHERE id = $2) AS sub_list`,
+      [serviceEntry.rows[0].category_id, serviceEntry.rows[0].subcategory_id]
+    )).rows[0];
+    const statusList = resolveStatusList(listRow.service_list, listRow.sub_list);
+    const fromItem = currentStatus(statusList, existingEntry.status_key, existingEntry.status);
+    let toItem;
+    if (statusKey) {
+      toItem = findStatus(statusList, statusKey);
+      if (!toItem) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ error: 'That status is not in this service\'s list any more. Reload the page.' });
+      }
+    } else {
+      toItem = fromItem.stage === normalizeStage(status) ? fromItem : statusForStage(statusList, status);
+      if (!toItem) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ error: 'This service has no status in that column' });
+      }
     }
+    status = toItem.stage;
+    const keyChanged = toItem.key !== existingEntry.status_key;
+    const progress = progressFor(statusList, toItem.key, existingEntry.progress || 0);
 
-    // IMPORTANT: Keep current_step unchanged - don't automatically update it based on status
     const result = await client.query(
       `UPDATE service_tracking
-       SET status = $1, progress = $2, updated_at = CURRENT_TIMESTAMP
+       SET status = $1, progress = $2, status_key = $4, current_step = $5,
+           status_changed_at = CASE WHEN $6 THEN NOW() ELSE COALESCE(status_changed_at, NOW()) END,
+           updated_at = CURRENT_TIMESTAMP
        WHERE id = $3
        RETURNING *`,
-      [status, progress, parseInt(id)]
+      [status, progress, parseInt(id), toItem.key, toItem.label.slice(0, 100), keyChanged]
     );
     const updatedEntry = result.rows[0];
+
+    if (keyChanged) {
+      await client.query(
+        `INSERT INTO service_tracking_status_history
+           (service_tracking_id, from_key, from_label, to_key, to_label, stage, source, note, changed_by)
+         VALUES ($1, $2, $3, $4, $5, $6, 'staff', $7, $8)`,
+        [updatedEntry.id, existingEntry.status_key ? fromItem.key : null, existingEntry.current_step || fromItem.label,
+         toItem.key, toItem.label, toItem.stage, note, parseInt(req.user.id, 10) || null]
+      );
+      await closeFollowUps(client, updatedEntry.id);
+    }
 
     // 🔹 DEBUG: Check if status is 'completed'
     console.log("🔥 STATUS COMPLETED CHECK - Status value:", status);
@@ -2635,7 +2646,7 @@ router.put('/entries/:id/update-status', authenticateToken, async (req, res) => 
     // ======================================
     // Scheduled only after the status message has gone out (after COMMIT), so it still arrives second.
     let scheduleReview = null;
-    if (status === 'completed') {
+    if (status === 'completed' && normalizeStage(existingEntry.status) !== 'completed') {
       const entryData = serviceEntry.rows[0];
       
       if (!entryData.customer_service_id) {
@@ -2706,7 +2717,7 @@ router.put('/entries/:id/update-status', authenticateToken, async (req, res) => 
       [
         'Service Tracking Status Updated',
         req.user.username,
-        `Updated service tracking entry ${updatedEntry.application_number || 'N/A'} status to ${status} by ${req.user.role} (current_step unchanged: ${existingEntry.current_step})`,
+        `Updated service tracking entry ${updatedEntry.application_number || 'N/A'} status to ${toItem.label} (${status}) by ${req.user.role}`,
         centreId
       ]
     );
@@ -2714,14 +2725,14 @@ router.put('/entries/:id/update-status', authenticateToken, async (req, res) => 
     // ========== ACTIVITY LOGGING ==========
 
     // Log every actual status change
-    if (existingEntry.status !== status) {
+    if (keyChanged) {
       await logActivity({
         centre_id: centreId,
         related_type: 'service_tracking',
         related_id: parseInt(id),
         action: 'Status changed',
         description:
-          `Changed from ${formatStatusLabel(existingEntry.status)} to ${formatStatusLabel(status)}`,
+          `Changed from ${existingEntry.current_step || fromItem.label} to ${toItem.label}${note ? ` — ${note}` : ''}`,
         performed_by: req.user.id,
         performed_by_role: req.user.role
       });
@@ -2745,15 +2756,18 @@ router.put('/entries/:id/update-status', authenticateToken, async (req, res) => 
 
     await client.query('COMMIT');
 
-    // Send notification with the status (not current_step) — only after the data is saved
-    await notifyAfterCommit(
-      updatedEntry.service_entry_id,
-      status, // Pass the actual status, not current_step
-      existingEntry.current_step, // Keep current_step for reference but not used in notification
-      updatedEntry.notes,
-      updatedEntry.public_token,
-      updatedEntry.application_number
-    );
+    // Tell the customer (after the data is saved), unless this status is marked "don't notify"
+    if (keyChanged && toItem.notify !== false) {
+      await notifyAfterCommit(
+        updatedEntry.service_entry_id,
+        status,
+        toItem.label,
+        updatedEntry.notes,
+        updatedEntry.public_token,
+        updatedEntry.application_number,
+        toItem.label
+      );
+    }
     if (scheduleReview) scheduleReview();
 
     res.json({
@@ -2775,7 +2789,13 @@ router.put('/entries/:id/update-status', authenticateToken, async (req, res) => 
         assigned_to: updatedEntry.assigned_to,
         assigned_to_name: (await client.query('SELECT name FROM staff WHERE id = $1', [updatedEntry.assigned_to])).rows[0]?.name,
         status: updatedEntry.status,
-        current_step: existingEntry.current_step, // Return the original current_step, not changed
+        current_step: updatedEntry.current_step,
+        status_list: statusList,
+        status_key: toItem.key,
+        status_label: toItem.label,
+        status_days: toItem.days || null,
+        status_changed_at: updatedEntry.status_changed_at,
+        overdue: false,
         estimated_delivery: updatedEntry.estimated_delivery ? updatedEntry.estimated_delivery.toISOString() : null,
         average_time: updatedEntry.average_time,
         notes: updatedEntry.notes,

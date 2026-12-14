@@ -36,6 +36,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import NotesPanel from '/src/components/notes/NotesPanel';
 import ApplicationNumberField, { AppNoDisplay, cleanAppNo } from '/src/components/tracking/ApplicationNumberField';
 import CustomerPhone from "@/components/contact/CustomerPhone";
+import { currentStatus, mainPath, stageStyle, daysSince, STAGE_LABELS } from '@/utils/statusLists';
 import YearSwitcher, { ArchiveBanner } from '/src/components/YearSwitcher';
 import useArchiveYear from '/src/hooks/useArchiveYear';
 
@@ -371,7 +372,7 @@ const TrackServicePage = () => {
     'completed': 'Completed',
     'rejected': 'Delayed',
     'resubmit': 'Resubmit',
-    'paid': 'Paid'
+    'paid': 'Completed'
   };
 
   const reverseStatusMap = {
@@ -379,8 +380,7 @@ const TrackServicePage = () => {
     'In Progress': 'in_progress',
     'Completed': 'completed',
     'Delayed': 'rejected',
-    'Resubmit': 'resubmit',
-    'Paid': 'paid'
+    'Resubmit': 'resubmit'
   };
 
   const statusConfig = {
@@ -418,13 +418,6 @@ const TrackServicePage = () => {
       border: 'border-orange-300',
       dot: 'bg-orange-600',
       button: 'bg-orange-600 hover:bg-orange-700 text-white'
-    },
-    'Paid': { 
-      color: 'text-green-700', 
-      bg: 'bg-green-100', 
-      border: 'border-green-300',
-      dot: 'bg-green-600',
-      button: 'bg-green-600 hover:bg-green-700 text-white'
     }
   };
 
@@ -557,7 +550,14 @@ const TrackServicePage = () => {
         totalCharge: totalCharge,
         cost: totalCharge,
         status: statusMap[trackingEntry.status] || 'Pending',
-        currentStep: trackingEntry.current_step || 'Submitted',
+        stage: trackingEntry.status === 'paid' ? 'completed' : (trackingEntry.status || 'pending'),
+        statusList: trackingEntry.status_list || null,
+        statusKey: trackingEntry.status_key || null,
+        statusLabel: trackingEntry.status_label || trackingEntry.current_step || statusMap[trackingEntry.status] || 'Pending',
+        statusDays: trackingEntry.status_days || null,
+        statusChangedAt: trackingEntry.status_changed_at || null,
+        overdueInStatus: !!trackingEntry.overdue,
+        currentStep: trackingEntry.status_label || trackingEntry.current_step || 'Submitted',
         progress: calculatedProgress,
         priority: trackingEntry.priority || 'medium',
         date: dateStr, // Safely bound to creation date now
@@ -870,33 +870,49 @@ const TrackServicePage = () => {
     apiYear
   ]);
 
+  // newStatus = a stage name ("In Progress", from a kanban drop) or { statusKey } from the service's list
   const handleUpdateStatus = async (serviceId, newStatus) => {
     try {
-      const apiStatus = reverseStatusMap[newStatus] || newStatus;
       const service = services.find(s => s.id === serviceId);
-      
-      const newProgress = calculateProgress(newStatus, service.currentStep);
-      
-      if (service) {
-          service.status = newStatus;
-          service.progress = newProgress;
-      }
-
-      setServices(prevServices => prevServices.map(s =>
-        s.id === serviceId ? { ...s, status: newStatus, progress: newProgress } : s
-      ));
-      
+      const byKey = newStatus && typeof newStatus === 'object';
+      const res = byKey
+        ? await updateTrackingStatus(serviceId, null, { statusKey: newStatus.statusKey })
+        : await updateTrackingStatus(serviceId, reverseStatusMap[newStatus] || newStatus);
+      const e = res?.entry || {};
+      const patch = {
+        status: statusMap[e.status] || service?.status,
+        stage: e.status === 'paid' ? 'completed' : e.status,
+        statusKey: e.status_key,
+        statusLabel: e.status_label,
+        statusList: e.status_list || service?.statusList,
+        statusDays: e.status_days || null,
+        statusChangedAt: e.status_changed_at,
+        overdueInStatus: false,
+        currentStep: e.status_label,
+        progress: e.progress ?? service?.progress,
+        updatedAt: e.updated_at || new Date().toISOString(),
+      };
+      setServices(prev => prev.map(s => (s.id === serviceId ? { ...s, ...patch } : s)));
       if (selectedService?.id === serviceId) {
-        setSelectedService(prev => ({ ...prev, status: newStatus, progress: newProgress }));
+        setSelectedService(prev => ({ ...prev, ...patch }));
+        loadStatusHistory(serviceId);
       }
-
-      await updateTrackingStatus(serviceId, apiStatus);
       await fetchActivityHistory(serviceId);
-      toast.success(`Status updated to ${newStatus}`);
-      
+      toast.success(`Status: ${patch.statusLabel}`);
     } catch (error) {
       console.error('TrackServicePage: Error updating status:', error);
-      toast.error('Failed to update status: ' + (error.response?.data?.error || error.message));
+      toast.error('Status not changed: ' + (error.response?.data?.error || error.message));
+    }
+  };
+
+  // Status history of the open application (from the server; newest change last)
+  const [statusHistory, setStatusHistory] = useState({ id: null, rows: [] });
+  const loadStatusHistory = async (trackingId) => {
+    try {
+      const full = await getTrackingEntryById(trackingId);
+      setStatusHistory({ id: String(trackingId), rows: full?.status_history || [] });
+    } catch {
+      setStatusHistory({ id: String(trackingId), rows: [] });
     }
   };
 
@@ -914,38 +930,13 @@ const TrackServicePage = () => {
       // (e.g. an Aadhaar saved with spaces) blocked every quick update with a 400.
       const payload = {};
       if (updates.applicationNumber !== undefined) payload.applicationNumber = updates.applicationNumber;
-      if (updates.currentStep !== undefined) payload.currentStep = updates.currentStep;
       if (updates.estimatedDelivery !== undefined) payload.estimatedDelivery = updates.estimatedDelivery || null;
       if (updates.assignedTo !== undefined) payload.assignedTo = updates.assignedTo ? parseInt(updates.assignedTo) : null;
       if (updates.priority !== undefined) payload.priority = updates.priority;
-      payload.progress = updates.currentStep ? calculateProgress(service.status, updates.currentStep) : service.progress;
-
-      // Handle Optimistic UI injection for Timeline
-      const stepOrderMap = { 'Submitted': 1, 'Initial Review': 2, 'Document Verification': 3, 'Final Approval': 4 };
-      if (updates.currentStep !== undefined && service.currentStep !== updates.currentStep) {
-          const targetOrder = stepOrderMap[updates.currentStep] || 1;
-          const nowIso = new Date().toISOString();
-          
-          if (service.steps && service.steps.length > 0) {
-              updates.steps = service.steps.map(step => {
-                  const currentOrder = stepOrderMap[step.name] || step.step_order || 1;
-                  if (currentOrder <= targetOrder) {
-                      return { 
-                          ...step, 
-                          completed: true, 
-                          // Only assign the brand new time if it's the specific step we just clicked
-                          date: (currentOrder === targetOrder) ? nowIso : (step.date || service.createdAt)
-                      };
-                  }
-                  return { ...step, completed: false };
-              });
-          }
-          updates.updatedAt = nowIso;
-      }
+      payload.progress = service.progress;
 
       Object.assign(service, updates);
       if (updates.applicationNumber !== undefined) service.applicationNumber = updates.applicationNumber;
-      if (updates.currentStep !== undefined) service.currentStep = updates.currentStep;
 
       // One merge used for both the list and the open detail, so they never disagree
       const applyUpdates = (s) => ({
@@ -1020,11 +1011,10 @@ const TrackServicePage = () => {
         throw new Error('Please enter a valid email address');
       }
 
-      const newProgress = calculateProgress(selectedService.status, trackingFormData.currentStep);
-      
+      const newProgress = selectedService.progress;
+
       const payload = {
         applicationNumber: cleanAppNo(trackingFormData.applicationNumber) || null,
-        currentStep: trackingFormData.currentStep || null,
         estimatedDelivery: trackingFormData.estimatedDelivery || null,
         averageTime: trackingFormData.averageTime || '7 days',
         notes: trackingFormData.notes || null,
@@ -1035,25 +1025,8 @@ const TrackServicePage = () => {
         progress: newProgress
       };
       
-      // Optimitic Timeline injection
-      const stepOrderMap = { 'Submitted': 1, 'Initial Review': 2, 'Document Verification': 3, 'Final Approval': 4 };
-      const targetOrder = stepOrderMap[trackingFormData.currentStep] || 1;
       const nowIso = new Date().toISOString();
-      
-      let updatedSteps = selectedService.steps;
-      if (updatedSteps && updatedSteps.length > 0 && selectedService.currentStep !== trackingFormData.currentStep) {
-          updatedSteps = updatedSteps.map(step => {
-              const currentOrder = stepOrderMap[step.name] || step.step_order || 1;
-              if (currentOrder <= targetOrder) {
-                  return { 
-                      ...step, 
-                      completed: true, 
-                      date: (currentOrder === targetOrder) ? nowIso : (step.date || selectedService.createdAt)
-                  };
-              }
-              return { ...step, completed: false };
-          });
-      }
+      const updatedSteps = selectedService.steps;
 
       const response = await updateTrackingEntry(selectedService.id, payload);
       await fetchActivityHistory(selectedService.id);
@@ -1065,7 +1038,6 @@ const TrackServicePage = () => {
         service.id === selectedService.id ? {
           ...service,
           applicationNumber: trackingFormData.applicationNumber || '',
-          currentStep: trackingFormData.currentStep || 'Submitted',
           estimatedDelivery: formatDate(trackingFormData.estimatedDelivery),
           averageTime: trackingFormData.averageTime || '7 days',
           notes: trackingFormData.notes || '',
@@ -1077,7 +1049,7 @@ const TrackServicePage = () => {
           progress: newProgress,
           rawEstimatedDelivery: trackingFormData.estimatedDelivery,
           steps: updatedSteps,
-          updatedAt: (selectedService.currentStep !== trackingFormData.currentStep) ? nowIso : service.updatedAt
+          updatedAt: nowIso
         } : service
       );
       
@@ -1085,7 +1057,6 @@ const TrackServicePage = () => {
       setSelectedService({
         ...selectedService,
         applicationNumber: trackingFormData.applicationNumber || '',
-        currentStep: trackingFormData.currentStep || 'Submitted',
         estimatedDelivery: formatDate(trackingFormData.estimatedDelivery),
         averageTime: trackingFormData.averageTime || '7 days',
         notes: trackingFormData.notes || '',
@@ -1097,7 +1068,7 @@ const TrackServicePage = () => {
         progress: newProgress,
         rawEstimatedDelivery: trackingFormData.estimatedDelivery,
         steps: updatedSteps,
-        updatedAt: (selectedService.currentStep !== trackingFormData.currentStep) ? nowIso : selectedService.updatedAt
+        updatedAt: nowIso
       });
       
       setActiveTab('overview');
@@ -1109,6 +1080,7 @@ const TrackServicePage = () => {
 
   const handleServiceSelect = async (service, preventNav = false) => {
     setSelectedService(service);
+    loadStatusHistory(service.id);
     await fetchActivityHistory(service.id);
     await fetchDocuments(service.id);
 
@@ -1159,14 +1131,14 @@ const TrackServicePage = () => {
     ];
   };
 
-  const StatusPill = ({ status, size = 'sm' }) => {
+  const StatusPill = ({ status, label, size = 'sm' }) => {
     const cfg = statusConfig[status] || statusConfig['Pending'];
     return (
       <span className={`inline-flex items-center gap-1.5 rounded-full font-semibold border ${cfg.bg} ${cfg.color} ${cfg.border} ${
         size === 'lg' ? 'px-3 py-1 text-xs' : 'px-2 py-0.5 text-[11px]'
-      }`}>
+      }`} title={label && label !== status ? status : undefined}>
         <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
-        {status}
+        {label || status}
       </span>
     );
   };
@@ -1194,7 +1166,12 @@ const TrackServicePage = () => {
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-xl font-bold text-gray-900 truncate">{service.customerName || 'Unknown'}</h2>
-              <StatusPill status={service.status} size="lg" />
+              <StatusPill status={service.status} label={service.statusLabel} size="lg" />
+              {service.overdueInStatus && (
+                <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full border bg-rose-50 text-rose-700 border-rose-200" title={`Usually ${service.statusDays} days in this status`}>
+                  Overdue
+                </span>
+              )}
               <span className={`px-2 py-0.5 text-[11px] font-semibold rounded-full border ${
                 service.workSource === 'online'
                   ? 'bg-green-50 text-green-700 border-green-200'
@@ -1255,61 +1232,40 @@ const TrackServicePage = () => {
   // layout = 'side' (narrow column next to the tabs) or 'top' (wide strip above the tabs,
   // used when the detail area is too narrow for a side column, e.g. the drawer or a laptop screen).
   const renderQuickUpdate = (service, { layout = 'side', cols = 1 } = {}) => {
-    const steps = stepOptions.map(s => s.value);
-    const currentOrder = STEP_ORDER[service.currentStep] || 1;
+    const list = service.statusList || [];
+    const cur = currentStatus(list, service.statusKey, service.stage, service.currentStep);
+    const since = daysSince(service.statusChangedAt);
 
     const statusBlock = (
       <>
-          {/* Status */}
+          {/* Status: this service's own list */}
           <div>
-            <p className={`${sectionLabel} mb-2`}>Status</p>
-            <div className="grid grid-cols-2 gap-1.5">
-              {Object.keys(statusConfig).map(statusKey => {
-                const cfg = statusConfig[statusKey];
-                const active = service.status === statusKey;
-                return (
-                  <button
-                    key={statusKey}
-                    onClick={() => !active && handleUpdateStatus(service.id, statusKey)}
-                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition ${
-                      active
-                        ? `${cfg.bg} ${cfg.color} ${cfg.border} ring-2 ring-offset-1 ring-current cursor-default`
-                        : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
-                    }`}
-                  >
-                    <span className={`w-2 h-2 rounded-full ${cfg.dot}`} />
-                    {statusKey}
-                  </button>
-                );
-              })}
+            <div className="flex items-baseline justify-between gap-2 mb-2">
+              <p className={sectionLabel}>Status</p>
+              {since && (
+                <span className={`text-[11px] ${service.overdueInStatus ? 'text-rose-600 font-semibold' : 'text-gray-400'}`}>
+                  {since === 'today' ? 'since today' : `for ${since}`}{service.overdueInStatus ? ` · usually ${service.statusDays}` : ''}
+                </span>
+              )}
             </div>
-          </div>
-      </>
-    );
-    const stepBlock = (
-      <>
-          {/* Step */}
-          <div>
-            <p className={`${sectionLabel} mb-2`}>Current step</p>
             <div className="space-y-1">
-              {steps.map((step, i) => {
-                const order = i + 1;
-                const done = order < currentOrder;
-                const current = order === currentOrder;
+              {list.map((item) => {
+                const st = stageStyle(item.stage);
+                const active = item.key === cur?.key;
                 return (
                   <button
-                    key={step}
-                    onClick={() => !current && handleInlineTrackingUpdate(service, { currentStep: step })}
-                    className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs text-left transition ${
-                      current ? 'bg-blue-50 text-navy-800 font-bold' : 'hover:bg-gray-50 text-gray-600'
+                    key={item.key}
+                    onClick={() => !active && handleUpdateStatus(service.id, { statusKey: item.key })}
+                    title={STAGE_LABELS[item.stage]}
+                    className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-left border transition ${
+                      active
+                        ? `${st.bg} ${st.color} ${st.border} font-bold cursor-default`
+                        : 'bg-white text-gray-700 border-transparent hover:bg-gray-50 hover:border-gray-200'
                     }`}
                   >
-                    <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold flex-shrink-0 ${
-                      done ? 'bg-emerald-500 text-white' : current ? 'bg-navy-700 text-white' : 'bg-gray-200 text-gray-500'
-                    }`}>
-                      {done ? <FiCheckCircle className="h-3 w-3" /> : order}
-                    </span>
-                    {step}
+                    <span className={`w-2 h-2 rounded-full flex-shrink-0 ${st.dot}`} />
+                    <span className="flex-1 truncate">{item.label}</span>
+                    {active && <FiCheckCircle className="h-3.5 w-3.5 flex-shrink-0" />}
                   </button>
                 );
               })}
@@ -1428,14 +1384,14 @@ const TrackServicePage = () => {
           >
             {title}
             <span className="flex items-center gap-2 text-xs text-gray-500">
-              {!quickUpdateOpen && <StatusPill status={service.status} />}
+              {!quickUpdateOpen && <StatusPill status={service.status} label={service.statusLabel} />}
               <FiChevronDown className={`h-4 w-4 transition-transform ${quickUpdateOpen ? 'rotate-180' : ''}`} />
             </span>
           </button>
           {quickUpdateOpen && (
             <div className={`grid ${gridCls} gap-x-5 gap-y-4 px-4 pb-4 border-t border-gray-100 pt-4`}>
-              <div className="space-y-4 min-w-0">{statusBlock}{priorityBlock}</div>
-              <div className="min-w-0">{stepBlock}</div>
+              <div className="min-w-0">{statusBlock}</div>
+              <div className="space-y-4 min-w-0">{priorityBlock}</div>
               {cols === 2 ? (
                 <div className="col-span-2 grid grid-cols-2 gap-x-5 gap-y-4">
                   <div className="col-span-2">{appNoBlock}</div>
@@ -1460,7 +1416,6 @@ const TrackServicePage = () => {
         <div className="bg-white rounded-xl border border-gray-200 p-4 shadow-sm space-y-4">
           {title}
           {statusBlock}
-          {stepBlock}
           {appNoBlock}
           {assignedBlock}
           {deliveryBlock}
@@ -1490,7 +1445,23 @@ const TrackServicePage = () => {
 
   // Overview tab: progress, timeline, details, review
   const renderOverview = (service) => {
-    const displaySteps = getDisplaySteps(service);
+    const list = service.statusList || [];
+    const cur = currentStatus(list, service.statusKey, service.stage, service.currentStep);
+    const path = mainPath(list);
+    const curIdx = path.findIndex(s => s.key === cur?.key);
+    const history = statusHistory.id === String(service.id) ? statusHistory.rows : [];
+    const reachedAt = (key) => {
+      for (let i = history.length - 1; i >= 0; i--) if (history[i].to_key === key) return history[i].changed_at;
+      return null;
+    };
+    const offPath = cur && curIdx < 0; // e.g. "Documents to resubmit", "Delayed"
+    const displaySteps = path.map((item, i) => ({
+      id: item.key,
+      name: item.label,
+      completed: curIdx >= 0 && i < curIdx || (cur?.stage === 'completed' && i <= curIdx),
+      current: i === curIdx && cur?.stage !== 'completed',
+      date: reachedAt(item.key),
+    }));
     return (
       <div className="space-y-6">
         {/* Progress stepper */}
@@ -1502,9 +1473,14 @@ const TrackServicePage = () => {
           <div className="w-full bg-gray-100 rounded-full h-2 mb-4">
             <div className="bg-navy-700 h-2 rounded-full transition-all duration-500" style={{ width: `${service.progress}%` }} />
           </div>
-          <ol className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+          {offPath && (
+            <div className={`mb-3 rounded-lg border px-3 py-2 text-xs font-semibold ${stageStyle(cur.stage).bg} ${stageStyle(cur.stage).color} ${stageStyle(cur.stage).border}`}>
+              {cur.label} · {STAGE_LABELS[cur.stage]}
+            </div>
+          )}
+          <ol className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {displaySteps.map((step, i) => {
-              const current = step.name === service.currentStep;
+              const current = step.current;
               return (
                 <li key={step.id || i} className={`rounded-lg border p-3 ${
                   current ? 'border-blue-300 bg-blue-50' : step.completed ? 'border-emerald-200 bg-emerald-50/50' : 'border-gray-200 bg-gray-50'
@@ -1518,7 +1494,7 @@ const TrackServicePage = () => {
                     <span className={`text-xs font-semibold ${step.completed || current ? 'text-gray-900' : 'text-gray-500'}`}>{step.name}</span>
                   </div>
                   <p className="text-[11px] text-gray-500 mt-1.5 pl-7">
-                    {step.completed ? (step.date ? formatTimelineDate(step.date) : 'Done') : current ? 'In this step' : 'Not started'}
+                    {step.completed ? (step.date ? formatTimelineDate(step.date) : 'Done') : current ? (step.date ? `Since ${formatTimelineDate(step.date)}` : 'Now') : 'Not yet'}
                   </p>
                 </li>
               );
@@ -1738,8 +1714,8 @@ const TrackServicePage = () => {
         'Email': s.email || 'N/A',
         'Service Type': s.serviceType || 'Unknown',
         'Subcategory': s.subcategoryName || 'N/A',
-        'Status': s.status || 'Pending',
-        'Current Step': s.currentStep || 'Submitted',
+        'Status': s.statusLabel || s.status || 'Pending',
+        'Stage': s.status || 'Pending',
         'Priority': s.priority || 'Medium',
         'Assigned To': s.assignedTo || 'Unassigned',
         'Created Date': s.date || 'N/A',
@@ -1781,7 +1757,7 @@ const TrackServicePage = () => {
       doc.setTextColor(100);
       doc.text(`Generated on: ${new Date().toLocaleDateString()} | Total Records: ${fullDataset.length}`, 14, 22);
 
-      const tableColumn = ["App No", "Customer Name", "Phone", "Service", "Status", "Step", "Assigned To", "Total"];
+      const tableColumn = ["App No", "Customer Name", "Phone", "Service", "Status", "Stage", "Assigned To", "Total"];
       const tableRows = [];
 
       fullDataset.forEach(s => {
@@ -1790,8 +1766,8 @@ const TrackServicePage = () => {
           s.customerName || 'Unknown',
           s.phone || 'N/A',
           s.serviceType || 'Unknown',
+          s.statusLabel || s.status || 'Pending',
           s.status || 'Pending',
-          s.currentStep || 'Submitted',
           s.assignedTo || 'Unassigned',
           `Rs ${s.totalCharge || 0}`
         ];
@@ -1827,7 +1803,7 @@ const TrackServicePage = () => {
     pending: services.filter(s => s.status === 'Pending').length
   };
 
-  const kanbanColumns = ['Pending', 'In Progress', 'Resubmit', 'Delayed', 'Completed', 'Paid'];
+  const kanbanColumns = ['Pending', 'In Progress', 'Resubmit', 'Delayed', 'Completed'];
 
   const servicesByStatus = useMemo(() => {
     const groups = {};
@@ -1948,8 +1924,7 @@ const TrackServicePage = () => {
     { key: 'In Progress', label: 'In Progress', count: globalStats.in_progress },
     { key: 'Resubmit', label: 'Resubmit', count: globalStats.resubmit },
     { key: 'Delayed', label: 'Delayed', count: globalStats.delayed },
-    { key: 'Completed', label: 'Completed', count: globalStats.completed },
-    { key: 'Paid', label: 'Paid', count: globalStats.paid },
+    { key: 'Completed', label: 'Completed', count: (Number(globalStats.completed) || 0) + (Number(globalStats.paid) || 0) },
   ];
 
   // Rolling periods, matching the backend (based on last activity)
@@ -2099,7 +2074,7 @@ const TrackServicePage = () => {
               <th className="px-4 py-2.5 font-semibold">Service</th>
               <th className="px-4 py-2.5 font-semibold w-40">Application no.</th>
               <th className="px-4 py-2.5 font-semibold w-36">Status</th>
-              <th className="px-4 py-2.5 font-semibold w-52">Step</th>
+              <th className="px-4 py-2.5 font-semibold w-40">In status</th>
               <th className="px-4 py-2.5 font-semibold w-40">Assigned</th>
               <th className="px-4 py-2.5 font-semibold w-36">Delivery</th>
               <th className="px-4 py-2.5 font-semibold text-right w-24"></th>
@@ -2146,21 +2121,18 @@ const TrackServicePage = () => {
                       </td>
                       <td className="px-4 py-2.5">
                         <select
-                          value={service.status}
-                          onChange={(e) => handleUpdateStatus(service.id, e.target.value)}
+                          value={currentStatus(service.statusList, service.statusKey, service.stage, service.currentStep)?.key || ''}
+                          onChange={(e) => handleUpdateStatus(service.id, { statusKey: e.target.value })}
                           className={`w-full text-[11px] font-bold rounded-full px-2.5 py-1 border outline-none cursor-pointer ${cfg.bg} ${cfg.color} ${cfg.border}`}
                         >
-                          {Object.keys(statusConfig).map(k => <option key={k} value={k}>{k}</option>)}
+                          {(service.statusList || []).map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
                         </select>
                       </td>
                       <td className="px-4 py-2.5">
-                        <select
-                          value={service.currentStep || 'Submitted'}
-                          onChange={(e) => handleInlineTrackingUpdate(service, { currentStep: e.target.value })}
-                          className={cellSelect}
-                        >
-                          {stepOptions.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
-                        </select>
+                        <span className={`text-xs ${service.overdueInStatus ? 'text-rose-600 font-semibold' : 'text-gray-500'}`}>
+                          {daysSince(service.statusChangedAt) ? (daysSince(service.statusChangedAt) === 'today' ? 'Today' : daysSince(service.statusChangedAt)) : '—'}
+                          {service.overdueInStatus ? ' · overdue' : ''}
+                        </span>
                       </td>
                       <td className="px-4 py-2.5">
                         <select
@@ -2335,8 +2307,7 @@ const TrackServicePage = () => {
     { key: 'In Progress', count: statNum(gs.in_progress, gs.inProgress), bar: 'bg-blue-600' },
     { key: 'Resubmit', count: statNum(gs.resubmit), bar: 'bg-orange-500' },
     { key: 'Delayed', count: statNum(gs.delayed, gs.rejected), bar: 'bg-rose-600' },
-    { key: 'Completed', count: statNum(gs.completed), bar: 'bg-emerald-600' },
-    { key: 'Paid', count: statNum(gs.paid), bar: 'bg-green-500' },
+    { key: 'Completed', count: statNum(gs.completed) === null ? null : statNum(gs.completed) + (statNum(gs.paid) || 0), bar: 'bg-emerald-600' },
   ].filter(s => s.count !== null);
 
   const renderMetrics = () => {
@@ -2417,7 +2388,7 @@ const TrackServicePage = () => {
   const todayKey = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
   const isOverdue = (s) =>
     s.rawEstimatedDelivery &&
-    !['Completed', 'Paid'].includes(s.status) &&
+    s.status !== 'Completed' &&
     formatDateForInput(s.rawEstimatedDelivery) < todayKey;
 
   const initials = (name) =>
@@ -2440,7 +2411,7 @@ const TrackServicePage = () => {
               {service.customerName}
             </p>
             <span className={`flex-shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold ${cfg.bg} ${cfg.color}`}>
-              <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} /> {service.status}
+              <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} /> {service.statusLabel || service.status}
             </span>
           </div>
           <p className="text-xs text-gray-600 truncate mt-0.5">
@@ -2827,14 +2798,6 @@ const TrackingView = ({ service, formData, onFormChange, staffList, stepOptions,
             onChange={(v) => onFormChange({ target: { name: 'applicationNumber', value: v } })}
           />
         </div>
-        <FormSelect
-          label="Current Step"
-          name="currentStep"
-          value={formData.currentStep}
-          onChange={onFormChange}
-          options={stepOptions}
-          placeholder="Select current step"
-        />
         <FormField 
           label="Estimated Delivery"
           name="estimatedDelivery"

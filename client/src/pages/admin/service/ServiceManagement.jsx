@@ -19,6 +19,7 @@ import {
 import { toast } from "react-toastify";
 import DocumentPicker, { toPickedDocuments, toDocumentPayload } from "@/components/DocumentPicker";
 import ExpiryRuleField from "@/components/ExpiryRuleField";
+import StatusListSection from "@/components/tracking/StatusListSection";
 import { serviceRule, describeRule } from "@/utils/expiryRules";
 
 /* ---------------- shared styles ---------------- */
@@ -818,6 +819,12 @@ const ServiceManagement = () => {
                             )}
                           </section>
 
+                          <StatusListSection
+                            service={service}
+                            canEdit={["admin", "superadmin"].includes(localStorage.getItem("role"))}
+                            onSaved={refetchServices}
+                          />
+
                           {/* sub-categories */}
                           <section>
                             <div className="mb-2 flex items-center justify-between">
@@ -898,6 +905,13 @@ const ServiceManagement = () => {
                                               ) : (
                                                 <p className="text-xs text-slate-500">No documents listed.</p>
                                               )}
+                                              <StatusListSection
+                                                service={service}
+                                                subcategory={subCat}
+                                                compact
+                                                canEdit={["admin", "superadmin"].includes(localStorage.getItem("role"))}
+                                                onSaved={refetchServices}
+                                              />
                                               <div className="flex justify-end gap-2">
                                                 <button
                                                   onClick={() => openEditSubcategoryModal(service.id, subCat)}
