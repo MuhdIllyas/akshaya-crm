@@ -5,7 +5,6 @@ import express from "express";
 import jwt from "jsonwebtoken";
 import pool from "../db.js";
 import { scheduleForEachOrg } from "../tenancy/jobs.js";
-import { resolveStatusList, currentStatus, statusForStage } from "../utils/statusLists.js";
 import { PORTALS, PORTAL_OPTIONS, isChecked, checkApplication, runDuePortalChecks } from "../utils/portalAgents.js";
 
 const router = express.Router();
@@ -28,10 +27,11 @@ async function applicationFor(req) {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) return null;
   const { rows } = await pool.query(
-    `SELECT st.id, st.application_number, st.portal_state, st.portal_checked_at, st.portal_ok_at,
-            st.portal_changed_at, st.portal_next_check_at, st.portal_error, s.portal, sf.centre_id,
-            sub.name AS subcategory_name, st.status, st.status_key,
-            s.status_list AS service_list, sub.status_list AS sub_list
+    `SELECT st.id, st.application_number, st.portal_state,
+            (st.portal_checked_at AT TIME ZONE current_setting('TimeZone')) AS portal_checked_at, (st.portal_ok_at AT TIME ZONE current_setting('TimeZone')) AS portal_ok_at,
+            (st.portal_changed_at AT TIME ZONE current_setting('TimeZone')) AS portal_changed_at, (st.portal_next_check_at AT TIME ZONE current_setting('TimeZone')) AS portal_next_check_at,
+            st.portal_error, s.portal, sf.centre_id,
+            sub.name AS subcategory_name
        FROM service_tracking st
        JOIN service_entries se ON se.id = st.service_entry_id
        JOIN services s ON s.id = se.category_id
@@ -77,20 +77,8 @@ router.get("/tracking/:id", async (req, res) => {
     if (!row.portal || !PORTALS[row.portal]) return res.json({ portal: null });
     const p = PORTALS[row.portal];
     if (!isChecked(row.portal)) {
-      // Link-only portal: where "Open on <portal>" goes, and the quick status buttons staff use
-      // once they have seen it there (Processing / Resubmit / Approved → this service's statuses)
-      const list = resolveStatusList(row.service_list, row.sub_list);
-      const cur = currentStatus(list, row.status_key, row.status);
-      const quick = [["in_progress", "Processing"], ["resubmit", "Resubmit"], ["completed", "Approved"]]
-        .map(([stage, caption]) => {
-          const item = cur?.stage === stage ? cur : statusForStage(list, stage);
-          return item?.key ? { stage, caption, key: item.key, label: item.label } : null;
-        })
-        .filter(Boolean);
+      // Link-only portal: where "Open on <portal>" goes (staff set the status in Quick update)
       return res.json({
-        quick,
-        currentKey: cur?.key || null,
-        currentStage: cur?.stage || null,
         portal: row.portal,
         portalLabel: p.label,
         kind: "link",
@@ -99,7 +87,7 @@ router.get("/tracking/:id", async (req, res) => {
       });
     }
     const { rows: checks } = await pool.query(
-      `SELECT id, ok, outcome, summary, error, changed, status_applied, manual, created_at
+      `SELECT id, ok, outcome, summary, error, changed, status_applied, manual, (created_at AT TIME ZONE current_setting('TimeZone')) AS created_at
          FROM portal_checks WHERE service_tracking_id = $1 ORDER BY created_at DESC LIMIT 10`,
       [row.id]
     );

@@ -156,7 +156,7 @@ function PortalLink({ data, phone }) {
       </div>
       <p className="mt-2 text-xs text-slate-500">
         {link.direct
-          ? `Shows its status on ${data.portalLabel} (${link.certificate} certificate). Update the status here to match.`
+          ? `Shows its status on ${data.portalLabel} (${link.certificate} certificate). Then change the status in Sahayi to match.`
           : !data.numberOk
             ? `Add the ${data.portalLabel} application number to open its status directly.`
             : `Opens ${data.portalLabel}'s Track Application page: the certificate type couldn't be worked out from the sub-category, so pick it there.`}
