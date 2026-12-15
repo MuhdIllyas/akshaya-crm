@@ -8,6 +8,8 @@ import {
 } from "/src/services/serviceService";
 import TrackingDetailsCard from "@/components/tracking/TrackingDetailsCard";
 import PortalStatusCard from "@/components/tracking/PortalStatusCard";
+import PassportEmailSuggestion from "@/components/tracking/PassportEmailSuggestion";
+import TrackingTabs from "@/components/tracking/TrackingTabs";
 import { rowValues, APPLICATION_NUMBER } from "@/utils/trackingFields";
 import { todayIST, addDays, monthStartIST } from "@/utils/dates";
 import { LoadError, SectionTitle } from "@/components/phone/PhoneParts";
@@ -242,6 +244,7 @@ export const PhoneTrackList = () => {
 
   return (
     <div className={root}>
+      <TrackingTabs active="applications" className="mb-3" />
       <label htmlFor="tr-search" className="sr-only">Search by name, phone or application number</label>
       <div className="mb-2 flex gap-2">
         <div className="relative min-w-0 flex-1">
@@ -397,6 +400,10 @@ export const PhoneTrackDetail = ({ id }) => {
           <StatusPill status={entry.status} label={entry.status_label} />
           {since && <span className={`ml-2 text-sm ${entry.overdue ? "font-semibold text-red-800" : ""}`}>{since === "today" ? "since today" : `for ${since}`}{entry.overdue ? " · overdue" : ""}</span>}
         </p>
+      </div>
+
+      <div className="mt-4 empty:hidden">
+        <PassportEmailSuggestion trackingId={Number(id)} serviceName={entry.service_name} fileNumber={entry.tracking_values?.file_number} onLinked={load} variant="phone" />
       </div>
 
       <SectionTitle>Details</SectionTitle>

@@ -59,6 +59,7 @@ const PHONE_OWN_HEADER = /\/(new-entry|close-day|wallet-count|scan|messenger)\/?
 const PHONE_TITLES = [
   [/\/service_entry|\/token\/[^/]+\/service|\/online-service\//, "Service entry"],
   [/\/all-entries/, "Entries"],
+  [/\/passport-emails/, "Passport emails"],
   [/\/track_service\/[^/]+/, "Application"],
   [/\/customers\/[^/]+/, "Customer"],
   [/\/pending_payments/, "Pending payments"],
@@ -72,7 +73,6 @@ const PHONE_TITLES = [
   [/\/staff-phones/, "Attendance phones"],
   [/\/tasks\/?$/, "Tasks"],
   [/\/expiry-review/, "Expiry review"],
-  [/\/passport-emails/, "Passport emails"],
   [/\/supervisor\/mywork/, "My work"],
 ];
 

@@ -40,6 +40,8 @@ import { currentStatus, mainPath, stageStyle, daysSince, STAGE_LABELS } from '@/
 import YearSwitcher, { ArchiveBanner } from '/src/components/YearSwitcher';
 import TrackingDetailsCard from '@/components/tracking/TrackingDetailsCard';
 import PortalStatusCard from '@/components/tracking/PortalStatusCard';
+import PassportEmailSuggestion from '@/components/tracking/PassportEmailSuggestion';
+import TrackingTabs from '@/components/tracking/TrackingTabs';
 import { missingFields as missingTrackingFields, rowValues, APPLICATION_NUMBER } from '@/utils/trackingFields';
 import useArchiveYear from '/src/hooks/useArchiveYear';
 
@@ -1603,6 +1605,13 @@ const TrackServicePage = () => {
           </ol>
         </div>
 
+        <PassportEmailSuggestion
+          trackingId={service.id}
+          serviceName={service.serviceType}
+          fileNumber={service.trackingValues?.file_number}
+          onLinked={() => (id ? fetchSingleTrackingEntry(id) : refreshOneEntry(service.id))}
+        />
+
         {service.trackingFields?.length > 0 && (
           <TrackingDetailsCard
             fields={service.trackingFields}
@@ -2722,6 +2731,7 @@ const TrackServicePage = () => {
     <ErrorBoundary>
       <div className="min-h-screen bg-gradient-to-br from-gray-50 to-indigo-50 p-4 sm:p-6">
         <div className="w-full space-y-4">
+          <TrackingTabs active="applications" />
           {/* Header */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>

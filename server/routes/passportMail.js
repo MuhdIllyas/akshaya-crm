@@ -1,12 +1,15 @@
 // /api/passport-mail: Gmail accounts the passport reader checks, and the passport emails it read.
-// Accounts: admins (their centre) and superadmins. Emails to match: admins, supervisors, superadmins.
+// Accounts: admins (their centre) and superadmins. Linking emails to applications: everyone who
+// works at the centre, in Service Tracking (utils/passportMailLinks.js).
 
 import express from "express";
 import jwt from "jsonwebtoken";
 import pool from "../db.js";
 import { scheduleForEachOrg } from "../tenancy/jobs.js";
 import { seal } from "../utils/secretBox.js";
-import { KIND_LABELS } from "../utils/passportEmailParse.js";
+import {
+  passportPeople, passportPerson, otherEmails, suggestionFor, setNotOurs, LIST_DAYS,
+} from "../utils/passportMailLinks.js";
 import {
   checkPassportMail, testMailLogin, friendlyMailError, applyEmail,
 } from "../utils/passportMail.js";
@@ -30,10 +33,10 @@ const myCentre = (req) => (req.user?.centre_id ? Number(req.user.centre_id) : nu
 
 const onlyAdmins = (req, res, next) =>
   ["admin", "superadmin"].includes(role(req)) ? next() : res.status(403).json({ error: "Only an admin can do this" });
-const reviewers = (req, res, next) =>
-  ["admin", "supervisor", "superadmin"].includes(role(req))
+const staffOnly = (req, res, next) =>
+  ["staff", "supervisor", "admin", "superadmin"].includes(role(req))
     ? next()
-    : res.status(403).json({ error: "Only an admin or supervisor can do this" });
+    : res.status(403).json({ error: "Only staff can do this" });
 
 const audit = (req, action, details, centreId) =>
   pool.query(
@@ -52,7 +55,8 @@ router.get("/accounts", onlyAdmins, async (req, res) => {
     const scope = accountScope(req);
     const { rows } = await pool.query(
       `SELECT ma.id, ma.email, ma.centre_id, c.name AS centre_name, ma.is_active,
-              ma.last_checked_at, ma.last_ok_at, ma.last_error, ma.created_at,
+              (ma.last_checked_at AT TIME ZONE current_setting('TimeZone')) AS last_checked_at,
+              (ma.last_ok_at AT TIME ZONE current_setting('TimeZone')) AS last_ok_at, ma.last_error, ma.created_at,
               (SELECT COUNT(*)::int FROM passport_emails pe WHERE pe.account_id = ma.id) AS emails_read
          FROM mail_accounts ma
          LEFT JOIN centres c ON c.id = ma.centre_id
@@ -145,61 +149,154 @@ router.post("/check", onlyAdmins, async (req, res) => {
   }
 });
 
-// ── Emails read ───────────────────────────────────────────────────────────────
+// ── Emails to link ────────────────────────────────────────────────────────────
 
-/** Emails of accounts this user may see. */
-const emailScope = (req) =>
-  isSuper(req)
-    ? { sql: "TRUE", params: [] }
-    : { sql: "(ma.centre_id = $1 OR ma.centre_id IS NULL)", params: [myCentre(req)] };
+/**
+ * Whose emails this user sees: their centre's, or all for a superadmin. A Gmail that isn't any
+ * centre's holds every centre's customers: its list is for admins and supervisors, while staff
+ * only meet those emails on the application they fit.
+ */
+const emailScope = (req, { list = false } = {}) => {
+  if (isSuper(req)) return { sql: "TRUE", params: [] };
+  const shared = list && role(req) === "staff" ? "" : " OR ma.centre_id IS NULL";
+  return { sql: `(ma.centre_id = $1${shared})`, params: [myCentre(req)] };
+};
 
-router.get("/emails", reviewers, async (req, res) => {
-  const state = ["review", "matched", "ignored"].includes(req.query.state) ? req.query.state : "review";
-  const limit = Math.min(Number(req.query.limit) || 100, 300);
+const fail = (res, err, what) => {
+  if (err.status) return res.status(err.status).json({ error: err.message });
+  console.error(`passport-mail ${what}:`, err);
+  res.status(500).json({ error: "Something went wrong. Try again." });
+};
+
+/** For the tab in Service Tracking: is a Gmail read for this user's centre, and how many wait. */
+router.get("/summary", staffOnly, async (req, res) => {
   try {
-    const scope = emailScope(req);
+    const scope = emailScope(req, { list: true });
     const { rows } = await pool.query(
-      `SELECT pe.id, pe.kind, pe.received_at, pe.file_number, pe.applicant_name, pe.service_type, pe.psk,
-              pe.visit_date::text AS visit_date, pe.passport_number, pe.speed_post_number, pe.police_station,
-              pe.resubmit, pe.hold_remarks, to_char(pe.next_appointment, 'YYYY-MM-DD HH24:MI') AS next_appointment,
-              pe.match_state, pe.match_by, pe.candidates, pe.status_applied, pe.note,
-              pe.tracking_id, se.customer_name AS matched_name, ma.email AS account_email
-         FROM passport_emails pe
-         JOIN mail_accounts ma ON ma.id = pe.account_id
-         LEFT JOIN service_tracking st ON st.id = pe.tracking_id
-         LEFT JOIN service_entries se ON se.id = st.service_entry_id
-        WHERE pe.match_state = $${scope.params.length + 1} AND ${scope.sql}
-        ORDER BY pe.received_at DESC NULLS LAST, pe.id DESC
-        LIMIT ${limit}`,
-      [...scope.params, state]
-    );
-    const counts = (await pool.query(
-      `SELECT pe.match_state, COUNT(*)::int AS n
-         FROM passport_emails pe JOIN mail_accounts ma ON ma.id = pe.account_id
-        WHERE ${scope.sql} GROUP BY pe.match_state`,
+      `SELECT EXISTS (SELECT 1 FROM mail_accounts ma WHERE ma.purpose = 'passport' AND ${scope.sql}) AS connected,
+              (SELECT COUNT(DISTINCT COALESCE(UPPER(pe.file_number), 'email:' || pe.id))::int
+                 FROM passport_emails pe JOIN mail_accounts ma ON ma.id = pe.account_id
+                WHERE pe.match_state = 'review' AND (pe.file_number IS NOT NULL OR pe.applicant_name IS NOT NULL)
+                  AND COALESCE(pe.received_at, pe.created_at) > NOW() - make_interval(days => ${LIST_DAYS})
+                  AND ${scope.sql}) AS "toLink"`,
       scope.params
-    )).rows.reduce((o, r) => ({ ...o, [r.match_state]: r.n }), {});
-    res.json({ emails: rows.map((r) => ({ ...r, kind_label: KIND_LABELS[r.kind] || r.kind })), counts });
+    );
+    res.json(rows[0]);
   } catch (err) {
-    console.error("passport-mail emails:", err);
-    res.status(500).json({ error: "Could not load the passport emails" });
+    fail(res, err, "summary");
+  }
+});
+
+/** One row per passport file. view = link | linked | ignored | older; with q, every view is searched. */
+router.get("/people", staffOnly, async (req, res) => {
+  try {
+    res.json(await passportPeople({
+      scope: emailScope(req, { list: true }),
+      view: String(req.query.view || "link"),
+      q: String(req.query.q || "").trim().slice(0, 80),
+    }));
+  } catch (err) {
+    fail(res, err, "people");
+  }
+});
+
+/** One passport file: its emails, and the applications it may belong to. */
+router.get("/people/:id", staffOnly, async (req, res) => {
+  try {
+    const email = await emailFor(req);
+    if (!email) return res.status(404).json({ error: "Email not found" });
+    res.json(await passportPerson(email));
+  } catch (err) {
+    fail(res, err, "person");
+  }
+});
+
+/** "Not our customer" for every email of the file, and the way back. */
+const setOurs = (notOurs) => async (req, res) => {
+  try {
+    const email = await emailFor(req);
+    if (!email) return res.status(404).json({ error: "Email not found" });
+    const n = await setNotOurs(email, notOurs, Number(req.user.id) || null);
+    if (!n) return res.status(409).json({ error: "Someone already changed this. Reload the list." });
+    await audit(req, notOurs ? "Passport Emails Hidden" : "Passport Emails Restored",
+      `${n} passport email${n === 1 ? "" : "s"} (first: no. ${email.id}) ${notOurs ? "marked as not our customer" : "put back in the list to link"}`,
+      email.account_centre_id || myCentre(req));
+    res.json({ ok: true, emails: n });
+  } catch (err) {
+    fail(res, err, "not ours");
+  }
+};
+router.post("/people/:id/not-ours", staffOnly, setOurs(true));
+router.post("/people/:id/restore", staffOnly, setOurs(false));
+
+/** Emails with neither a name nor a file number, grouped by subject. */
+router.get("/other", staffOnly, async (req, res) => {
+  try {
+    res.json({ subjects: await otherEmails(emailScope(req, { list: true })) });
+  } catch (err) {
+    fail(res, err, "other");
+  }
+});
+
+/** May this user open this application? Returns its row (passport services only). */
+async function applicationFor(req, trackingId) {
+  const { rows } = await pool.query(
+    `SELECT st.id, st.status, st.status_key, st.current_step, st.tracking_values,
+            se.customer_name, se.created_at::date::text AS entered_on, sf.centre_id,
+            s.status_list AS service_list, sub.status_list AS sub_list, sub.name AS sub_name
+       FROM service_tracking st
+       JOIN service_entries se ON se.id = st.service_entry_id
+       JOIN services s ON s.id = se.category_id
+       LEFT JOIN subcategories sub ON sub.id = se.subcategory_id
+       LEFT JOIN staff sf ON sf.id = se.staff_id
+      WHERE st.id = $1 AND s.name ILIKE '%passport%'`,
+    [trackingId]
+  );
+  const row = rows[0];
+  if (!row || (!isSuper(req) && Number(row.centre_id) !== myCentre(req))) return null;
+  return row;
+}
+
+/** "Passport email for this customer?" on an application without a file number. */
+router.get("/suggestion/:trackingId", staffOnly, async (req, res) => {
+  try {
+    const app = await applicationFor(req, Number(req.params.trackingId) || 0);
+    res.json({ suggestion: app ? await suggestionFor(app) : null });
+  } catch (err) {
+    fail(res, err, "suggestion");
+  }
+});
+
+/** "No": not for this application. It stays in the list for others. */
+router.post("/suggestion/:trackingId/no", staffOnly, async (req, res) => {
+  try {
+    const app = await applicationFor(req, Number(req.params.trackingId) || 0);
+    const email = await emailFor(req, Number(req.body?.emailId) || 0);
+    if (!app || !email) return res.status(404).json({ error: "Not found" });
+    await pool.query(
+      `INSERT INTO passport_email_dismissals (tracking_id, email_key, staff_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+      [app.id, email.file_number?.toUpperCase() || `email:${email.id}`, Number(req.user.id) || null]
+    );
+    res.json({ suggestion: await suggestionFor(app) });
+  } catch (err) {
+    fail(res, err, "dismiss");
   }
 });
 
 /** The email, if this user may see it. */
-async function emailFor(req) {
+async function emailFor(req, id = Number(req.params.id)) {
   const scope = emailScope(req);
   const { rows } = await pool.query(
     `SELECT pe.*, ma.centre_id AS account_centre_id
        FROM passport_emails pe JOIN mail_accounts ma ON ma.id = pe.account_id
       WHERE pe.id = $${scope.params.length + 1} AND ${scope.sql}`,
-    [...scope.params, Number(req.params.id)]
+    [...scope.params, Number.isInteger(id) ? id : 0]
   );
   return rows[0] || null;
 }
 
 /** Find an application to match by hand: passport applications of the centre, by name, phone or number. */
-router.get("/emails/:id/search", reviewers, async (req, res) => {
+router.get("/emails/:id/search", staffOnly, async (req, res) => {
   const q = String(req.query.q || "").trim();
   if (q.length < 2) return res.json({ results: [] });
   try {
@@ -229,43 +326,21 @@ router.get("/emails/:id/search", reviewers, async (req, res) => {
   }
 });
 
-router.post("/emails/:id/match", reviewers, async (req, res) => {
+router.post("/emails/:id/match", staffOnly, async (req, res) => {
   const trackingId = Number(req.body?.trackingId);
   if (!Number.isInteger(trackingId) || trackingId <= 0) return res.status(400).json({ error: "Choose an application" });
   try {
     const email = await emailFor(req);
     if (!email) return res.status(404).json({ error: "Email not found" });
-    if (!isSuper(req)) {
-      const { rows } = await pool.query(
-        `SELECT sf.centre_id FROM service_tracking st JOIN service_entries se ON se.id = st.service_entry_id
-           LEFT JOIN staff sf ON sf.id = se.staff_id WHERE st.id = $1`,
-        [trackingId]
-      );
-      if (!rows[0] || Number(rows[0].centre_id) !== myCentre(req)) {
-        return res.status(403).json({ error: "That application is not in your centre" });
-      }
-    }
+    if (email.match_state !== "review") return res.status(409).json({ error: "Someone already dealt with this email. Reload the page." });
+    const app = await applicationFor(req, trackingId);
+    if (!app) return res.status(403).json({ error: "That is not a passport application of your centre" });
     const r = await applyEmail(email.id, trackingId, { matchBy: "staff", staffId: Number(req.user.id) || null });
     res.json({ ok: true, changed: r.changed, reminders: r.reminders });
   } catch (err) {
     if (err.status) return res.status(err.status).json({ error: err.message });
     console.error("passport-mail match:", err);
     res.status(500).json({ error: "Could not match the email" });
-  }
-});
-
-router.post("/emails/:id/ignore", reviewers, async (req, res) => {
-  try {
-    const email = await emailFor(req);
-    if (!email) return res.status(404).json({ error: "Email not found" });
-    await pool.query(
-      `UPDATE passport_emails SET match_state = 'ignored', resolved_by = $2, note = 'Ignored by staff' WHERE id = $1`,
-      [email.id, Number(req.user.id) || null]
-    );
-    res.json({ ok: true });
-  } catch (err) {
-    console.error("passport-mail ignore:", err);
-    res.status(500).json({ error: "Could not ignore the email" });
   }
 });
 

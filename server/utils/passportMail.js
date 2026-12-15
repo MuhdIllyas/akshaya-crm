@@ -163,6 +163,7 @@ export async function retryWaiting({ accountId = null } = {}) {
        FROM passport_emails pe
        JOIN mail_accounts ma ON ma.id = pe.account_id
       WHERE pe.match_state = 'review'
+        AND (pe.file_number IS NOT NULL OR pe.applicant_name IS NOT NULL)
         AND COALESCE(pe.received_at, pe.created_at) > NOW() - make_interval(days => $2)
         AND ($1::int IS NULL OR pe.account_id = $1)
       ORDER BY pe.received_at NULLS FIRST, pe.id
@@ -282,7 +283,7 @@ async function byFileNumber(db, fileNumber, centreId) {
  * up to 14 days after it (sometimes the application is entered in Sahayi only after the visit)
  * (or the email), ranked by how alike the names are.
  */
-async function likelyApplications(db, details, centreId) {
+export async function likelyApplications(db, details, centreId) {
   const onDate = ymd(details.visit_date) || ymd(details.received_at) || ymd(new Date());
   const { rows } = await db.query(
     `${CANDIDATE_SQL}
@@ -307,7 +308,7 @@ async function likelyApplications(db, details, centreId) {
     .slice(0, 5);
 }
 
-const candidateView = (c) => ({
+export const candidateView = (c) => ({
   trackingId: c.row.id,
   name: c.row.customer_name,
   service: [c.row.service_name, c.row.sub_name].filter(Boolean).join(" · "),
@@ -352,6 +353,22 @@ async function autoMatch(email, centreId) {
     return "review";
   }
 
+  // Staff said this passport file is not their customer's: its later emails don't come back either
+  if (email.file_number) {
+    const { rows } = await pool.query(
+      `SELECT resolved_by FROM passport_emails
+        WHERE account_id IS NOT DISTINCT FROM $1 AND UPPER(file_number) = $2 AND match_state = 'ignored' AND id <> $3 LIMIT 1`,
+      [email.account_id, email.file_number.toUpperCase(), email.id]
+    );
+    if (rows.length) {
+      await pool.query(
+        `UPDATE passport_emails SET match_state = 'ignored', resolved_by = $2, note = 'Not our customer', candidates = NULL WHERE id = $1`,
+        [email.id, rows[0].resolved_by]
+      );
+      return "ignored";
+    }
+  }
+
   // 2. Only the acknowledgement slip may be matched by name: it is the email that brings the file number
   const ranked = await likelyApplications(pool, email, centreId);
   const [best, next] = ranked;
@@ -374,6 +391,12 @@ async function setState(id, state, candidates, note) {
     `UPDATE passport_emails SET match_state = $2, candidates = $3::jsonb, note = $4 WHERE id = $1`,
     [id, state, candidates ? JSON.stringify(candidates) : null, note]
   );
+}
+
+/** The status of this list the email stands for, or null. */
+export function emailStatus(list, email) {
+  const key = email.kind === "ack" && email.resubmit ? "resubmit" : STATUS_FOR_KIND[email.kind];
+  return key ? findStatus(list, key) : null;
 }
 
 /**
@@ -435,8 +458,7 @@ export async function applyEmail(emailId, trackingId, { matchBy = "staff", staff
 
     // The status this email stands for, if the service's list has it, and only forward
     const list = resolveStatusList(t.service_list, t.sub_list);
-    const targetKey = email.kind === "ack" && email.resubmit ? "resubmit" : STATUS_FOR_KIND[email.kind];
-    const toItem = targetKey ? findStatus(list, targetKey) : null;
+    const toItem = emailStatus(list, email);
     const fromItem = currentStatus(list, t.status_key, t.status, t.current_step);
     if (toItem && shouldMove(list, fromItem, toItem)) {
       const note = emailNote(email);

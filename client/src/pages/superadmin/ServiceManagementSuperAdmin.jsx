@@ -543,7 +543,7 @@ const ServiceManagementSuperAdmin = () => {
           </Link>
           <Link to="/dashboard/admin/passport-emails" className={btnGhost}>
             <FiMail className="h-4 w-4" />
-            Passport emails
+            Passport Gmail
           </Link>
           <button onClick={openAddModal} className={btnPrimary}>
             <FiPlus className="h-4 w-4" />

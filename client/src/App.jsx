@@ -38,6 +38,7 @@ import WalletActivity from "./pages/admin/wallet/WalletActivity";
 import ServiceManagement from "./pages/admin/service/ServiceManagement";
 import ExpiryReview from "./pages/admin/ExpiryReview";
 import PassportEmails from "./pages/admin/PassportEmails";
+import PassportEmailLinks from "./pages/staff/PassportEmailLinks";
 import ServiceLogs from "./pages/admin/ServiceLogs";
 import AdminTokenManagement from "./pages/admin/AdminTokenManagement";
 import AdminAttendance from './pages/admin/AdminAttendance';
@@ -459,7 +460,7 @@ const App = () => {
             />
             <Route
               path="admin/passport-emails"
-              element={<ProtectedRoute allowedRoles={["admin", "superadmin", "supervisor"]}><PassportEmails /></ProtectedRoute>}
+              element={<ProtectedRoute allowedRoles={["admin", "superadmin"]}><PassportEmails /></ProtectedRoute>}
             />
             <Route
               path="admin/servicelogs"
@@ -693,6 +694,10 @@ const App = () => {
             <Route
               path="staff/track_service"
               element={<ProtectedRoute allowedRoles={["staff", "supervisor", "admin", "superadmin"]}><TrackService /></ProtectedRoute>}
+            />
+            <Route
+              path="staff/track_service/passport-emails"
+              element={<ProtectedRoute allowedRoles={["staff", "supervisor", "admin", "superadmin"]}><PassportEmailLinks /></ProtectedRoute>}
             />
             <Route
               path="staff/track_service/:id"
