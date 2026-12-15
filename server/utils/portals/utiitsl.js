@@ -91,7 +91,7 @@ export function parseStatus(text) {
   if (/under process|in process|in progress|being processed|under (verification|scrutiny|printing)|received|inward|pending|will be|sent to (the )?(itd|income tax)/.test(s)) {
     return { ...base, outcome: "running", closed: false, label: "Under process at UTIITSL", movesPending: true };
   }
-  return { ...base, outcome: "running", closed: false, label: short(message) };
+  return { ...base, outcome: "running", closed: false, label: short(message), unknown: true };
 }
 
 /** A long capital-letters sentence → something readable on a card. */

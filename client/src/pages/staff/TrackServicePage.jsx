@@ -1612,7 +1612,7 @@ const TrackServicePage = () => {
           />
         )}
 
-        <PortalStatusCard trackingId={service.id} statusKey={service.statusKey} details={`${service.applicationNumber}|${service.trackingValues?.date_of_birth || ''}`} onChanged={() => (id ? fetchSingleTrackingEntry(id) : refreshOneEntry(service.id))} />
+        <PortalStatusCard trackingId={service.id} statusKey={service.statusKey} details={`${service.applicationNumber}|${service.trackingValues?.date_of_birth || ''}|${service.trackingValues?.file_number || ''}`} onChanged={() => (id ? fetchSingleTrackingEntry(id) : refreshOneEntry(service.id))} />
 
         {/* Details */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

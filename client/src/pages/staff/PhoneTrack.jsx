@@ -425,7 +425,7 @@ export const PhoneTrackDetail = ({ id }) => {
       )}
 
       <div className="mt-4">
-        <PortalStatusCard trackingId={id} statusKey={entry.status_key} details={`${entry.application_number || ''}|${entry.tracking_values?.date_of_birth || ''}`} variant="phone" onChanged={load} />
+        <PortalStatusCard trackingId={id} statusKey={entry.status_key} details={`${entry.application_number || ''}|${entry.tracking_values?.date_of_birth || ''}|${entry.tracking_values?.file_number || ''}`} variant="phone" onChanged={load} />
       </div>
 
       {total > 0 && (

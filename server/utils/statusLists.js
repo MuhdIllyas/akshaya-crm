@@ -140,6 +140,19 @@ export function progressFor(list, key, fallback = 0) {
   return Math.max(5, Math.round(((i + 1) / (path.length + 1)) * 100));
 }
 
+/** Forward only: the main path is the list up to its first "completed" status; the rest are side statuses. */
+export function shouldMove(list, fromItem, toItem) {
+  if (!toItem || fromItem?.key === toItem.key) return false;
+  if (fromItem?.stage === "completed") return false;
+  const doneAt = list.findIndex((s) => s.stage === "completed");
+  const main = doneAt >= 0 ? list.slice(0, doneAt + 1) : list;
+  const fromIdx = main.findIndex((s) => s.key === fromItem?.key);
+  const toIdx = main.findIndex((s) => s.key === toItem.key);
+  if (toIdx < 0) return true; // a side status, e.g. documents to resubmit
+  if (fromIdx < 0) return true; // coming back from a side status
+  return toIdx > fromIdx;
+}
+
 /** True when the application has been in this status longer than its expected days. */
 export function isOverdue(item, changedAt, now = new Date()) {
   if (!item?.days || !changedAt || item.stage === "completed") return false;

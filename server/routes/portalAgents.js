@@ -6,7 +6,7 @@ import jwt from "jsonwebtoken";
 import pool from "../db.js";
 import { scheduleForEachOrg } from "../tenancy/jobs.js";
 import { currentTenant } from "../tenancy/context.js";
-import { PORTALS, PORTAL_OPTIONS, portalNumber, isChecked, checkApplication, reportPortalStatus, runDuePortalChecks } from "../utils/portalAgents.js";
+import { PORTALS, PORTAL_OPTIONS, portalNumber, numberOf, missingFor, isChecked, checkApplication, reportPortalStatus, runDuePortalChecks, runMissingFileNumberTasks, closeFileNumberTasks } from "../utils/portalAgents.js";
 
 const router = express.Router();
 
@@ -139,7 +139,8 @@ router.get("/tracking/:id", async (req, res) => {
       portalLabel: PORTALS[row.portal].label,
       kind: "check",
       statusKey: row.status_key,
-      numberOk: PORTALS[row.portal].numberOk(row.application_number),
+      numberOk: PORTALS[row.portal].numberOk(numberOf(PORTALS[row.portal], row)) && !missingFor(PORTALS[row.portal], row),
+      missing: missingFor(PORTALS[row.portal], row),
       state: row.portal_state,
       checkedAt: row.portal_checked_at,
       okAt: row.portal_ok_at,
@@ -175,12 +176,25 @@ scheduleForEachOrg("*/20 7-20 * * *", async () => {
   try {
     const { rows } = await pool.query(`SELECT to_regclass('public.portal_checks') IS NOT NULL AS ok`);
     if (!rows[0]?.ok) return; // migration not run yet
+    await closeFileNumberTasks();
     const s = await runDuePortalChecks();
     if (s.checked) console.log(`[portal agent] checked ${s.checked}, ${s.changed} status changes, ${s.failed} failed`);
   } catch (err) {
     console.error("[CRON] portal agents failed:", err.message);
   } finally {
     running = false;
+  }
+}, { timezone: "Asia/Kolkata" });
+
+// Passport applications without a file number days after the PSK visit: a task, each working morning
+scheduleForEachOrg("40 9 * * 1-6", async () => {
+  try {
+    const { rows } = await pool.query(`SELECT to_regclass('public.portal_checks') IS NOT NULL AS ok`);
+    if (!rows[0]?.ok) return;
+    const r = await runMissingFileNumberTasks();
+    if (r.made || r.closed) console.log(`[portal agent] file number tasks: ${r.made} made, ${r.closed} closed`);
+  } catch (err) {
+    console.error("[CRON] missing file numbers failed:", err.message);
   }
 }, { timezone: "Asia/Kolkata" });
 

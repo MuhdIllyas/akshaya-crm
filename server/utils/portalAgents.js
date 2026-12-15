@@ -11,6 +11,9 @@
 //   - running   → nothing changes, unless the application was in resubmit after a return:
 //                 then it moves back to in progress (the portal took the corrections).
 //   - closed without approval → a task for the staff member; the status is left to them.
+// Passport Seva has many stages, so its results name the Sahayi status they stand for ("targets"):
+// the status moves forward along the service's list (as the passport emails do, so the two can't
+// undo each other), and the customer is messaged only when the passport is dispatched.
 // The status only ever moves this way; a failed check never changes anything but the error line.
 // Customers are messaged only for portal changes from the last 3 days, so the first run over old
 // applications quietly brings them up to date instead of sending old news.
@@ -21,18 +24,26 @@ import { closeFollowUps, PORTAL_TASK_SOURCE } from "./statusFollowUps.js";
 import { createTask, SYSTEM_ACTOR } from "../services/taskService.js";
 import { activeStaffSql } from "./staffStatus.js";
 import {
-  resolveStatusList, findStatus, currentStatus, statusForStage, progressFor, normalizeStage, STAGES,
+  resolveStatusList, findStatus, currentStatus, statusForStage, progressFor, normalizeStage, shouldMove, STAGES,
 } from "./statusLists.js";
 import * as ksmart from "./portals/ksmart.js";
 import * as edistrict from "./portals/edistrict.js";
 import * as uidai from "./portals/uidai.js";
 import * as utiitsl from "./portals/utiitsl.js";
+import * as passport from "./portals/passport.js";
 
 // A portal with check() is checked automatically; one of kind "link" only gives staff a link that
 // opens the application on the portal (its site turns away anything but a real browser).
-export const PORTALS = { ksmart, edistrict, uidai, utiitsl };
+export const PORTALS = { ksmart, edistrict, uidai, utiitsl, passport };
 /** An application number as a portal compares it (UIDAI: no spaces or slashes). */
 export const portalNumber = (portal, n) => (portal?.cleanNumber ? portal.cleanNumber(n) : String(n || "").trim());
+/** The number the portal knows an application by: the application number, unless the portal says otherwise. */
+export const numberOf = (portal, row) => (portal?.numberFor ? portal.numberFor(row) : String(row.application_number || "").trim());
+/** What an application still needs before it can be checked, in words for staff; null when ready. */
+export function missingFor(portal, row) {
+  if (portal.missingFor) return portal.missingFor(row);
+  return portal.numberOk(numberOf(portal, row)) ? null : `Add the ${portal.label} application number to check it.`;
+}
 export const PORTAL_OPTIONS = Object.entries(PORTALS).map(([key, p]) => ({ key, label: p.label, kind: p.kind || "check" }));
 export const isChecked = (key) => typeof PORTALS[key]?.check === "function";
 const CHECKED_PORTALS = Object.keys(PORTALS).filter(isChecked);
@@ -79,9 +90,24 @@ async function loadApplication(db, trackingId, lock = false) {
 }
 
 /** What Sahayi should do with this result: { item, why } or null. */
-function decide(list, row, result) {
+function decide(list, row, result, portalChanged) {
   const stage = normalizeStage(row.status);
   if (!STAGES.includes(stage) || stage === "completed") return null; // cancelled, under review, done
+  const target = (result.targets || []).map((key) => findStatus(list, key)).find(Boolean);
+  if (target) {
+    const from = currentStatus(list, row.status_key, row.status, row.current_step);
+    if (!shouldMove(list, from, target)) return null;
+    // Into or out of a side status ("On hold", "Documents to resubmit") only when the portal has
+    // news: staff may have set it, or cleared it, on purpose since the last check
+    const side = (item) => ["resubmit", "rejected"].includes(item.stage);
+    const news = portalChanged && (!!row.portal_state || result.outcome !== "running");
+    if ((side(from) || side(target)) && !news) return null;
+    return { item: target, why: target.stage === "completed" ? "approved" : "moved" };
+  }
+  if (result.unknown) return null; // wording we don't know: shown to staff, nothing changes
+  if (result.targets && result.outcome === "approved") { // dispatched, in a list without such a status
+    return stage === "pending" ? { item: statusForStage(list, "in_progress"), why: "moved" } : null;
+  }
   const prevOutcome = row.portal_state?.outcome || null;
   if (result.outcome === "approved") {
     return { item: findStatus(list, "approved") || statusForStage(list, "completed"), why: "approved" };
@@ -119,17 +145,18 @@ export async function checkApplication(trackingId, { manual = false, staffId = n
     return { ok: true, skipped: "Checked less than a minute ago", outcome: row.portal_state?.outcome, label: row.portal_state?.label };
   }
 
-  const number = String(row.application_number || "").trim();
-  if (!portal.numberOk(number)) {
+  const number = numberOf(portal, row);
+  const missing = missingFor(portal, row);
+  if (missing) {
     await pool.query(
       `UPDATE service_tracking SET portal_checked_at = NOW(), portal_error = $2,
-              portal_next_check_at = NOW() + INTERVAL '1 day' WHERE id = $1`,
-      [trackingId, `Add the ${portal.label} application number to check it.`]
+              portal_next_check_at = CASE WHEN $3 THEN NULL ELSE NOW() + INTERVAL '1 day' END WHERE id = $1`,
+      [trackingId, missing, manual] // asked for by staff: check it soon after they add what is missing
     );
-    return { ok: false, error: `No ${portal.label} application number yet` };
+    return { ok: false, error: missing };
   }
 
-  const result = await portal.check(number);
+  const result = await portal.check(number, row);
 
   if (!result.ok) {
     const retryHours = result.error === "not_found" ? 24 : RETRY_AFTER_ERROR_H;
@@ -173,12 +200,13 @@ export async function reportPortalStatus(trackingId, { number, statusText, extra
 /** Saves a portal result and, when it calls for it, changes the Sahayi status. */
 async function applyResult(row, portal, result, { manual, staffId, fresh }) {
   const trackingId = row.id;
-  const number = String(row.application_number || "").trim();
+  const number = numberOf(portal, row);
   const prev = row.portal_state || null;
   const portalChanged = !prev || prev.status !== result.status || prev.stage !== result.stage;
   const state = {
     outcome: result.outcome, status: result.status, stage: result.stage, label: result.label,
     closed: result.closed, holder: result.holder, ref: result.ref, since: result.since, steps: result.steps,
+    ...(result.refLabel ? { refLabel: result.refLabel } : {}),
   };
 
   // Apply: save the result and, when it calls for it, the Sahayi status — one transaction
@@ -187,11 +215,12 @@ async function applyResult(row, portal, result, { manual, staffId, fresh }) {
   let keptLabel = null; // the Sahayi status when it stays as it is
   let keptWhy = null; // and why, when that may look odd
   let updated = null;
+  let emailGotThere = null; // the status, when an email moved it to this status first, without messaging the customer
   try {
     await db.query("BEGIN");
     const cur = await loadApplication(db, trackingId, true);
     const list = resolveStatusList(cur.service_list, cur.sub_list);
-    const decision = decide(list, cur, result);
+    const decision = decide(list, cur, result, portalChanged);
     const fromItem = currentStatus(list, cur.status_key, cur.status, cur.current_step);
     keptLabel = fromItem.label;
     // A late application the portal still shows as processing: staff marked it Delayed on purpose
@@ -214,7 +243,7 @@ async function applyResult(row, portal, result, { manual, staffId, fresh }) {
 
     if (decision?.item && decision.item.key !== fromItem.key) {
       const toItem = decision.item;
-      const note = `${portal.label}: ${result.label}${result.since ? ` (since ${result.since.slice(0, 10)})` : ""}`;
+      const note = `${portal.label}: ${result.label}${result.since ? ` (since ${result.since.slice(0, 10)})` : ""}${result.refLabel && result.ref ? `, ${result.refLabel} ${result.ref}` : ""}`;
       const up = await db.query(
         `UPDATE service_tracking
             SET status = $2::text, status_key = $3, current_step = $4, progress = $5,
@@ -236,6 +265,17 @@ async function applyResult(row, portal, result, { manual, staffId, fresh }) {
         await syncWithCustomerServices(db, updated, cur.customer_service_id);
       }
       applied = { from: cur.current_step || fromItem.label, to: toItem.label, item: toItem, why: decision.why };
+    }
+
+    if (!applied && result.notify && portalChanged && result.targets?.includes(fromItem.key)) {
+      const last = (await db.query(
+        `SELECT source FROM service_tracking_status_history WHERE service_tracking_id = $1 ORDER BY changed_at DESC, id DESC LIMIT 1`,
+        [trackingId]
+      )).rows[0];
+      if (last?.source === "email") {
+        emailGotThere = fromItem;
+        updated = cur;
+      }
     }
 
     await db.query(
@@ -273,11 +313,12 @@ async function applyResult(row, portal, result, { manual, staffId, fresh }) {
     });
   }
 
-  if (applied && fresh && applied.item.notify !== false) {
+  const shown = applied?.item || emailGotThere;
+  if (shown && fresh && shown.notify !== false && result.notify !== false) {
     try {
       const { notifyAfterCommit } = await import("../routes/servicetracking.js");
-      await notifyAfterCommit(updated.service_entry_id, updated.status, applied.item.label, updated.notes,
-        updated.public_token, updated.application_number, applied.item.label);
+      await notifyAfterCommit(updated.service_entry_id, updated.status, shown.label, result.customerNote || updated.notes,
+        updated.public_token, updated.application_number || number, shown.label);
     } catch (err) {
       console.error("[portal agent] status message failed:", err.message);
     }
@@ -287,8 +328,8 @@ async function applyResult(row, portal, result, { manual, staffId, fresh }) {
   }
   if (result.outcome === "returned" && (applied || portalChanged)) {
     await staffTask(row, `returned:${result.since || todayIST()}`, {
-      title: `Returned on ${portal.label}: ${row.customer_name || "customer"}`,
-      description: `${portal.label} returned ${application}. `
+      title: `${result.taskTitle || `Returned on ${portal.label}`}: ${row.customer_name || "customer"}`,
+      description: (result.taskTitle ? `${portal.label} says about ${application}: "${result.label}". ` : `${portal.label} returned ${application}. `)
         + "Contact the customer for missing documents or corrections, then resubmit the application.",
       priority: "high",
     });
@@ -332,12 +373,12 @@ async function requestReview(row) {
 async function staffTask(row, refKey, { title, description, priority }) {
   const ref = `portal:${row.id}:${refKey}`;
   const have = await pool.query(`SELECT 1 FROM tasks WHERE follow_up_ref = $1`, [ref]);
-  if (have.rows.length) return;
+  if (have.rows.length) return false;
   const who = (await pool.query(
     `SELECT id FROM staff WHERE id = ANY($1::int[]) AND ${activeStaffSql()} ORDER BY array_position($1::int[], id) LIMIT 1`,
     [[row.assigned_to, row.entry_staff_id].filter(Boolean).map(Number)]
   )).rows[0];
-  if (!who) return;
+  if (!who) return false;
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -349,9 +390,11 @@ async function staffTask(row, refKey, { title, description, priority }) {
     await client.query(`UPDATE tasks SET related_tracking_id = $1, follow_up_ref = $2 WHERE id = $3`, [row.id, ref, task.id]);
     await client.query("COMMIT");
     await runSideEffects?.();
+    return true;
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
     if (err.code !== "23505") console.error("[portal agent] task failed:", err.message);
+    return false;
   } finally {
     client.release();
   }
@@ -370,7 +413,8 @@ export async function runDuePortalChecks({ limit = BATCH } = {}) {
        JOIN services s ON s.id = se.category_id
       WHERE s.portal = ANY($1::text[])
         AND st.status IN ('pending', 'in_progress', 'resubmit', 'rejected')
-        AND COALESCE(st.application_number, '') NOT IN ('', 'N/A', 'NA', 'n/a')
+        AND CASE WHEN s.portal = 'passport' THEN ${passport.READY_SQL}
+                 ELSE COALESCE(st.application_number, '') NOT IN ('', 'N/A', 'NA', 'n/a') END
         AND COALESCE((st.portal_state->>'closed')::boolean, FALSE) = FALSE
         AND (st.portal_next_check_at IS NULL OR st.portal_next_check_at <= NOW())
         AND se.created_at > NOW() - INTERVAL '365 days'
@@ -392,4 +436,76 @@ export async function runDuePortalChecks({ limit = BATCH } = {}) {
     await sleep(PAUSE_MS);
   }
   return summary;
+}
+
+const VISIT_GRACE_DAYS = 2;      // the acknowledgement email usually comes the same day
+const VISIT_LOOKBACK_DAYS = 60;
+const MAX_FILE_NO_TASKS = 10;    // new tasks per staff member per run
+
+/**
+ * Passport applications whose PSK visit was over 2 days ago and that still have no file number:
+ * without it the portal can't be asked, so the assignee gets a task. The visit date comes from the
+ * appointment reminder staff scheduled (there is no other record of it), the latest one if several.
+ */
+export async function runMissingFileNumberTasks() {
+  const closed = await closeFileNumberTasks();
+  const { rows: have } = await pool.query(
+    `SELECT to_regclass('public.scheduled_actions') IS NOT NULL AND to_regclass('public.service_automation_presets') IS NOT NULL AS ok`
+  );
+  if (!have[0]?.ok) return { made: 0, closed };
+
+  const { rows } = await pool.query(
+    `SELECT x.*, to_char(x.visit, 'YYYY-MM-DD') AS visit_day, to_char(x.visit, 'DD Mon YYYY') AS visit_text
+       FROM (
+         SELECT st.id, st.assigned_to, se.staff_id AS entry_staff_id, se.category_id, se.id AS service_entry_id,
+                se.customer_name, se.phone,
+                MAX(CASE WHEN sa.payload->'fields'->>(p.default_trigger->>'anchor') ~ '^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])'
+                         THEN to_date(LEFT(sa.payload->'fields'->>(p.default_trigger->>'anchor'), 10), 'YYYY-MM-DD') END) AS visit
+           FROM service_tracking st
+           JOIN service_entries se ON se.id = st.service_entry_id
+           JOIN services s ON s.id = se.category_id
+           JOIN scheduled_actions sa ON sa.service_entry_id = se.id AND sa.status <> 'cancelled'
+           JOIN service_automation_presets p ON p.id = sa.preset_id AND COALESCE(p.default_trigger->>'anchor', '') <> ''
+          WHERE s.portal = 'passport'
+            AND st.status IN ('pending', 'in_progress', 'resubmit', 'rejected')
+            AND COALESCE(st.tracking_values->>'file_number', '') = ''
+          GROUP BY st.id, se.id
+       ) x
+      WHERE x.visit BETWEEN $1::date - $2::int AND $1::date - $3::int
+      ORDER BY x.visit, x.id`,
+    [todayIST(), VISIT_LOOKBACK_DAYS, VISIT_GRACE_DAYS]
+  );
+  const perStaff = new Map();
+  let made = 0;
+  for (const row of rows) {
+    const who = row.assigned_to || row.entry_staff_id;
+    if ((perStaff.get(who) || 0) >= MAX_FILE_NO_TASKS) continue;
+    const ok = await staffTask(row, `file_number:${row.visit_day}`, {
+      title: `Get the passport file number: ${row.customer_name || "customer"}`,
+      description: `The PSK visit was on ${row.visit_text}, but this application has no file number yet, so Sahayi can't check it on Passport Seva.\n`
+        + "Ask the customer for the acknowledgement slip and add the file number under Tracking details. "
+        + "If the slip came to the centre's email, an admin may find it waiting under Passport emails.\n"
+        + `Tracking no.: TR-${row.id}\nThis task closes by itself once the file number is added.`,
+      priority: "medium",
+    });
+    if (!ok) continue;
+    perStaff.set(who, (perStaff.get(who) || 0) + 1);
+    made++;
+  }
+  return { made, closed };
+}
+
+/** Closes "Get the passport file number" tasks once the file number is there. */
+export async function closeFileNumberTasks() {
+  const { rows: done } = await pool.query(
+    `UPDATE tasks t SET status = 'completed', completed_at = NOW(), updated_at = NOW()
+       FROM service_tracking st
+      WHERE st.id = t.related_tracking_id AND t.source = $1 AND t.status IN ('pending', 'in_progress')
+        AND t.follow_up_ref LIKE 'portal:%:file_number:%'
+        AND COALESCE(st.tracking_values->>'file_number', '') <> ''
+      RETURNING t.id`,
+    [TASK_SOURCE]
+  );
+  if (done.length) await pool.query(`DELETE FROM calendar_events WHERE related_task_id = ANY($1::int[])`, [done.map((r) => r.id)]);
+  return done.length;
 }

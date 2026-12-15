@@ -119,7 +119,7 @@ export default function PortalStatusCard({ trackingId, statusKey, details, onCha
           onClick={checkNow}
           disabled={checking || !data.numberOk}
           className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-          title={data.numberOk ? `Check ${data.portalLabel} now` : 'Add the application number first'}
+          title={data.numberOk ? `Check ${data.portalLabel} now` : data.missing || 'Add the application number first'}
         >
           <FiRefreshCw className={checking ? 'animate-spin' : ''} /> {checking ? 'Checking…' : 'Check now'}
         </button>
@@ -132,15 +132,15 @@ export default function PortalStatusCard({ trackingId, statusKey, details, onCha
             {s.since && <span className="font-normal opacity-75">· since {day(s.since)}</span>}
           </p>
           {s.holder && <p className="mt-0.5 text-xs opacity-80">With the {s.holder}</p>}
-          {s.ref && <p className="mt-0.5 text-xs opacity-80">{data.portalLabel} file no. {s.ref}</p>}
+          {s.ref && <p className="mt-0.5 text-xs opacity-80">{s.refLabel || `${data.portalLabel} file no.`} {s.ref}</p>}
         </div>
       ) : (
         <p className="text-sm text-slate-500">
-          {data.numberOk ? 'Not checked yet. Sahayi checks it once a day.' : `Add the ${data.portalLabel} application number to check it.`}
+          {data.numberOk ? 'Not checked yet. Sahayi checks it once a day.' : data.missing || `Add the ${data.portalLabel} application number to check it.`}
         </p>
       )}
 
-      {data.error && (
+      {data.error && data.error !== data.missing && (
         <p className="mt-2 flex items-start gap-1.5 text-xs text-amber-700">
           <FiAlertTriangle className="mt-0.5 shrink-0" /> {data.error}
         </p>
