@@ -189,7 +189,7 @@ function portalHint(data, link, helper) {
     if (link.missing) return `Add the customer's date of birth in the tracking details: ${p} asks for it.`;
     return helper
       ? `Opens ${p} with the ${link.numberLabel} filled in: type the CAPTCHA and click Search, and Sahayi updates the status from it.`
-      : `Opens ${p}: type the ${link.numberLabel} and the CAPTCHA there, then change the status in Sahayi to match, or ${INSTALL} (version 1.3.0 or newer).`;
+      : `Opens ${p}: type the ${link.numberLabel} and the CAPTCHA there, then change the status in Sahayi to match, or ${INSTALL} (version 1.3.1 or newer).`;
   }
   if (!data.numberOk) return `Add the ${p} application number to open its status directly.`;
   if (!link.direct) {

@@ -10,6 +10,13 @@
     else document.addEventListener("DOMContentLoaded", r, { once: true });
   });
 
+  // UTIITSL empties its own form once the page has finished loading (<body onload="clearForm()">),
+  // so nothing may be filled in before that. The short wait lets its handler run first.
+  const loaded = new Promise((r) => {
+    if (document.readyState === "complete") setTimeout(r, 100);
+    else window.addEventListener("load", () => setTimeout(r, 100), { once: true });
+  });
+
   function banner(text, tone) {
     const colours = {
       ok: ["#ecfdf5", "#065f46", "#a7f3d0"],
@@ -64,6 +71,7 @@
   }
 
   async function fill() {
+    const again = document.getElementById("error")?.textContent.trim();
     let entry = null;
     // Sahayi passes the application on as the link opens: wait a moment if it isn't here yet
     for (let i = 0; i < 6 && !entry; i++) {
@@ -82,9 +90,24 @@
       banner(`Couldn't fill in the form. Type coupon number ${entry.applNo} and the date of birth yourself.`, "error");
       return;
     }
-    const again = document.getElementById("error")?.textContent.trim();
-    setValue(number, entry.applNo);
-    setValue(dob, entry.dob);
+    const slow = setTimeout(() => banner("Waiting for UTIITSL's page to finish loading, then the details are filled in.", "info"), 1500);
+    await loaded;
+    clearTimeout(slow);
+    const typed = number.value.trim();
+    if (typed && asCoupon(typed) !== entry.applNo) { // staff already typed another number
+      document.getElementById("sahayi-helper-banner")?.remove();
+      return;
+    }
+    const filled = () => asCoupon(number.value) === entry.applNo && dob.value === entry.dob;
+    for (let i = 0; i < 3 && !filled(); i++) {
+      setValue(number, entry.applNo);
+      setValue(dob, entry.dob);
+      await sleep(250); // long enough to see whether the page empties them again
+    }
+    if (!filled()) {
+      banner(`Couldn't fill in the form. Type coupon number ${entry.applNo} and the date of birth yourself.`, "error");
+      return;
+    }
     document.getElementById("captcha")?.focus();
     banner(`Coupon number ${entry.applNo} and the date of birth filled in${again ? " again" : ""}. Type the CAPTCHA and click Search.`, "info");
     document.getElementById("submitForm")?.addEventListener("click", () => {
