@@ -1516,10 +1516,17 @@ const TrackServicePage = () => {
       return null;
     };
     const offPath = cur && curIdx < 0; // e.g. "Documents to resubmit", "Delayed"
+    // Off the main path, the steps reached before it stay done: up to the last one in the history
+    // (older applications have no history, but they were at least submitted)
+    let lastIdx = -1;
+    if (offPath) {
+      for (let i = history.length - 1; i >= 0 && lastIdx < 0; i--) lastIdx = path.findIndex((s) => s.key === history[i].to_key);
+      if (lastIdx < 0) lastIdx = 0;
+    }
     const displaySteps = path.map((item, i) => ({
       id: item.key,
       name: item.label,
-      completed: curIdx >= 0 && i < curIdx || (cur?.stage === 'completed' && i <= curIdx),
+      completed: (offPath && i <= lastIdx) || (curIdx >= 0 && i < curIdx) || (cur?.stage === 'completed' && i <= curIdx),
       current: i === curIdx && cur?.stage !== 'completed',
       date: reachedAt(item.key),
     }));

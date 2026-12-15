@@ -243,6 +243,11 @@ async function applyResult(row, portal, result, { manual, staffId, fresh }) {
     db.release();
   }
 
+  // "eDistrict returned application 118…": the service is named only when it adds something
+  const service = String(row.service_name || "").trim();
+  const application = service && !service.toLowerCase().includes(portal.label.toLowerCase())
+    ? `${service} application ${number}` : `application ${number}`;
+
   // After the save: activity, customer message, review request, staff task
   if (portalChanged || applied) {
     await logActivity({
@@ -272,15 +277,15 @@ async function applyResult(row, portal, result, { manual, staffId, fresh }) {
   if (result.outcome === "returned" && (applied || portalChanged)) {
     await staffTask(row, `returned:${result.since || todayIST()}`, {
       title: `Returned on ${portal.label}: ${row.customer_name || "customer"}`,
-      description: `${portal.label} returned ${row.service_name} application ${number} to the applicant. `
-        + "Contact the customer for the missing documents or corrections, then resubmit it on the portal.",
+      description: `${portal.label} returned ${application}. `
+        + "Contact the customer for missing documents or corrections, then resubmit the application.",
       priority: "high",
     });
   }
   if (result.outcome === "closed" && portalChanged) {
     await staffTask(row, `closed:${result.stage}:${result.since || todayIST()}`, {
       title: `Closed on ${portal.label} without approval: ${row.customer_name || "customer"}`,
-      description: `${portal.label} closed ${row.service_name} application ${number} (${result.label}). `
+      description: `${portal.label} closed ${application} (${result.label}). `
         + (result.taskNote || "Check it on the portal and update the application in Sahayi."),
       priority: "high",
     });

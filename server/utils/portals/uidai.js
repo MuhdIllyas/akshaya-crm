@@ -61,14 +61,17 @@ export function parseStatus(text, extra = {}) {
   if (/reject/.test(all)) {
     return { ...base, outcome: "returned", closed: true, label: message || "Rejected by UIDAI" };
   }
-  if (/generated|updated|uid_res_active|uid_res_generated|dispatched|delivered/.test(all)) {
+  // Only what has happened: "will be generated" or "once updated" is not finished
+  if (/uid_res_active|uid_res_generated|(has|have) been (successfully )?(generated|updated|dispatched|delivered)/.test(all)) {
     return { ...base, outcome: "approved", closed: true, label: /generated/.test(all) ? "Aadhaar generated" : "Aadhaar updated" };
   }
-  if (/under process|in progress|being processed|will be|check again/.test(all)) {
+  // "Your enrolment / update request is in progress. We're currently reviewing your application…"
+  // (the reply's message holds only the second sentence)
+  if (/under process|in progress|being processed|being reviewed|reviewing your|under review|will be|check again/.test(all)) {
     return { ...base, outcome: "running", closed: false, label: "Under process at UIDAI", movesPending: true };
   }
   // Something new: keep it and change nothing
-  return { ...base, outcome: "running", closed: false, label: message || code };
+  return { ...base, outcome: "running", closed: false, label: (message || code).replace(/\.$/, "") };
 }
 
 /** The number as UIDAI's page takes it: capitals, no spaces or slashes. */
