@@ -182,6 +182,10 @@ const TrackServicePage = () => {
   const [services, setServices] = useState([]);
   const [entryServices, setEntryServices] = useState([]);
   const [selectedService, setSelectedService] = useState(null);
+  // The application open now: a slow reply for one staff have left must not fill in this one
+  const openId = useRef(null);
+  const stillOpen = (entryId) => openId.current == null || String(openId.current) === String(entryId);
+  const listRequest = useRef(0); // only the newest list request may fill the list
   const [loading, setLoading] = useState(true);
   const [staffList, setStaffList] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -650,6 +654,7 @@ const TrackServicePage = () => {
       setActivityLoading(true);
 
       const response = await getTrackingActivity(trackingId);
+      if (!stillOpen(trackingId)) return;
 
       const activities = Array.isArray(response?.activities)
         ? response.activities
@@ -658,7 +663,7 @@ const TrackServicePage = () => {
       setActivityHistory(activities);
     } catch (error) {
       console.error('Error fetching activity history:', error);
-      setActivityHistory([]);
+      if (stillOpen(trackingId)) setActivityHistory([]);
     } finally {
       setActivityLoading(false);
     }
@@ -672,10 +677,11 @@ const TrackServicePage = () => {
     try {
       setDocumentsLoading(true);
       const data = await getTrackingDocuments(trackingId);
+      if (!stillOpen(trackingId)) return;
       setDocuments(Array.isArray(data) ? data : []);
     } catch (error) {
       console.error('Error fetching documents:', error);
-      setDocuments([]);
+      if (stillOpen(trackingId)) setDocuments([]);
     } finally {
       setDocumentsLoading(false);
     }
@@ -748,6 +754,7 @@ const TrackServicePage = () => {
       const transformed = await transformBackendData([response]);
       
       if (transformed.length > 0) {
+        openId.current = transformed[0].id;
         setStatusHistory({ id: String(transformed[0].id), rows: response?.status_history || [] });
         setServices(transformed);
         setSelectedService(transformed[0]);
@@ -793,12 +800,12 @@ const TrackServicePage = () => {
       const [fresh] = await transformBackendData([full]);
       if (!fresh) return;
       // the step times come from the status history, so it has to be fresh too
-      setStatusHistory({ id: String(entryId), rows: full?.status_history || [] });
+      if (stillOpen(entryId)) setStatusHistory({ id: String(entryId), rows: full?.status_history || [] });
       // the single-entry reply has no staff names: keep the assignee the row already shows
       const merge = (s) => (s && s.id === fresh.id ? { ...s, ...fresh, assignedTo: s.assignedTo, assignedToId: s.assignedToId } : s);
       setServices((prev) => prev.map(merge));
       setSelectedService(merge);
-      fetchActivityHistory(fresh.id);
+      if (stillOpen(fresh.id)) fetchActivityHistory(fresh.id);
     } catch (error) {
       console.error('Error refreshing tracking entry:', error);
       await fetchAllTrackingEntries();
@@ -806,6 +813,7 @@ const TrackServicePage = () => {
   };
 
   const fetchAllTrackingEntries = async () => {
+    const request = ++listRequest.current;
     try {
       const apiStatus = reverseStatusMap[statusFilter] || statusFilter;
 
@@ -831,6 +839,7 @@ const TrackServicePage = () => {
         getStaff(),
         getCategories()
       ]);
+      if (request !== listRequest.current) return; // a newer search or filter is on its way
 
       if (trackingResponse && trackingResponse.pagination) {
         setTotalRecords(trackingResponse.pagination.totalRecords);
@@ -848,6 +857,7 @@ const TrackServicePage = () => {
       setCategories(categoriesData);
 
       let transformedServices = await transformBackendData(trackingData);
+      if (request !== listRequest.current) return;
 
       // Explicit local fallback for category & subcategory filtering to enforce selection
       if (serviceFilter !== 'all') {
@@ -864,6 +874,7 @@ const TrackServicePage = () => {
       setIsSidebarVisible(true);
       
     } catch (error) {
+      if (request !== listRequest.current) return;
       console.error('TrackServicePage: Error fetching data:', error);
       toast.error('Failed to fetch data');
       setStaffList([]);
@@ -959,9 +970,9 @@ const TrackServicePage = () => {
   const loadStatusHistory = async (trackingId) => {
     try {
       const full = await getTrackingEntryById(trackingId);
-      setStatusHistory({ id: String(trackingId), rows: full?.status_history || [] });
+      if (stillOpen(trackingId)) setStatusHistory({ id: String(trackingId), rows: full?.status_history || [] });
     } catch {
-      setStatusHistory({ id: String(trackingId), rows: [] });
+      if (stillOpen(trackingId)) setStatusHistory({ id: String(trackingId), rows: [] });
     }
   };
 
@@ -1128,11 +1139,10 @@ const TrackServicePage = () => {
   };
 
   const handleServiceSelect = async (service, preventNav = false) => {
+    openId.current = service.id;
     setSelectedService(service);
-    loadStatusHistory(service.id);
-    await fetchActivityHistory(service.id);
-    await fetchDocuments(service.id);
-
+    // The form goes with the application at once: filled in after the requests below, it could
+    // hold the previous application's details when staff open two quickly
     setTrackingFormData({
       applicationNumber: service.applicationNumber || '',
       currentStep: service.currentStep || 'Submitted',
@@ -1145,6 +1155,8 @@ const TrackServicePage = () => {
       priority: service.priority || 'medium',
     });
     setActiveTab('overview');
+    loadStatusHistory(service.id);
+    await Promise.all([fetchActivityHistory(service.id), fetchDocuments(service.id)]);
     
     /*if (!id && !preventNav && viewMode === 'kanban') {
       navigate(`/dashboard/staff/track_service/${service.id}`, { replace: true });
