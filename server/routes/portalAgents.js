@@ -66,7 +66,7 @@ async function applicationFor(req) {
     `SELECT st.id, st.application_number, st.portal_state,
             (st.portal_checked_at AT TIME ZONE current_setting('TimeZone')) AS portal_checked_at, (st.portal_ok_at AT TIME ZONE current_setting('TimeZone')) AS portal_ok_at,
             (st.portal_changed_at AT TIME ZONE current_setting('TimeZone')) AS portal_changed_at, (st.portal_next_check_at AT TIME ZONE current_setting('TimeZone')) AS portal_next_check_at,
-            st.portal_error, s.portal, sf.centre_id,
+            st.portal_error, st.status_key, s.portal, sf.centre_id,
             sub.name AS subcategory_name
        FROM service_tracking st
        JOIN service_entries se ON se.id = st.service_entry_id
@@ -116,6 +116,7 @@ router.get("/tracking/:id", async (req, res) => {
       // Link-only portal: where "Open on <portal>" goes, what the extension last read there,
       // and the token it reports with
       return res.json({
+        statusKey: row.status_key, // so an open page can tell it is behind
         state: row.portal_state,
         checkedAt: row.portal_checked_at,
         reportToken: p.parseStatus && p.numberOk(row.application_number) ? reportToken(row, req) : null,
@@ -135,6 +136,7 @@ router.get("/tracking/:id", async (req, res) => {
       portal: row.portal,
       portalLabel: PORTALS[row.portal].label,
       kind: "check",
+      statusKey: row.status_key,
       numberOk: PORTALS[row.portal].numberOk(row.application_number),
       state: row.portal_state,
       checkedAt: row.portal_checked_at,

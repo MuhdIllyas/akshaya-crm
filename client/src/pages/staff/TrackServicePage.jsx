@@ -12,7 +12,7 @@ import {
   FiUpload, FiTrash2, FiEye, FiEyeOff, FiPaperclip, FiX, FiSave, FiMove, FiHash,
   FiChevronLeft, FiChevronRight, FiExternalLink, FiSliders, FiList
 } from 'react-icons/fi';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useIsPresent } from 'framer-motion';
 import { toast } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import { 
@@ -175,6 +175,39 @@ function DeliveryDateField({ value, onSave, className }) {
   );
 }
 
+/**
+ * The side panel. While it slides away it takes no clicks: they go to what is under it. Its
+ * buttons used to stay live, so a quick click on the next row could press "Pending" in the
+ * panel that was closing and change that application's status.
+ */
+function Drawer({ onClose, children }) {
+  const open = useIsPresent();
+  const still = { pointerEvents: open ? 'auto' : 'none' };
+  return (
+    <>
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        onClick={open ? onClose : undefined}
+        style={still}
+        className="fixed inset-0 bg-gray-900/30 z-40"
+      />
+      <motion.div
+        initial={{ x: '100%' }}
+        animate={{ x: 0 }}
+        exit={{ x: '100%' }}
+        transition={{ type: 'spring', damping: 32, stiffness: 320 }}
+        inert={!open}
+        style={still}
+        className="fixed inset-y-0 right-0 z-50 w-full max-w-5xl bg-gray-50 shadow-2xl flex flex-col"
+      >
+        {children}
+      </motion.div>
+    </>
+  );
+}
+
 const TrackServicePage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -186,6 +219,7 @@ const TrackServicePage = () => {
   const openId = useRef(null);
   const stillOpen = (entryId) => openId.current == null || String(openId.current) === String(entryId);
   const listRequest = useRef(0); // only the newest list request may fill the list
+  const [listLoading, setListLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [staffList, setStaffList] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -776,11 +810,11 @@ const TrackServicePage = () => {
         });
         
         if (assignedStaff) {
-          setSelectedService(prev => ({
+          setSelectedService(prev => (prev?.id === transformed[0].id ? {
             ...prev,
             assignedTo: assignedStaff.name,
             assignedToId: assignedStaff.id
-          }));
+          } : prev));
         }
         
         setIsSidebarVisible(false);
@@ -814,6 +848,7 @@ const TrackServicePage = () => {
 
   const fetchAllTrackingEntries = async () => {
     const request = ++listRequest.current;
+    setListLoading(true);
     try {
       const apiStatus = reverseStatusMap[statusFilter] || statusFilter;
 
@@ -879,6 +914,8 @@ const TrackServicePage = () => {
       toast.error('Failed to fetch data');
       setStaffList([]);
       setCategories([]);
+    } finally {
+      if (request === listRequest.current) setListLoading(false);
     }
   };
 
@@ -954,7 +991,8 @@ const TrackServicePage = () => {
       };
       setServices(prev => prev.map(s => (s.id === serviceId ? { ...s, ...patch } : s)));
       if (selectedService?.id === serviceId) {
-        setSelectedService(prev => ({ ...prev, ...patch }));
+        // only if it is still the one open: the panel may have been closed or moved on meanwhile
+        setSelectedService(prev => (prev?.id === serviceId ? { ...prev, ...patch } : prev));
         loadStatusHistory(serviceId);
       }
       await fetchActivityHistory(serviceId);
@@ -1014,7 +1052,7 @@ const TrackServicePage = () => {
       setServices(prevServices => prevServices.map(s => (s.id === service.id ? applyUpdates(s) : s)));
 
       if (selectedService?.id === service.id) {
-        setSelectedService(prev => applyUpdates(prev));
+        setSelectedService(prev => (prev?.id === service.id ? applyUpdates(prev) : prev));
         setTrackingFormData(prev => ({ ...prev, ...updates }));
       }
 
@@ -1027,7 +1065,7 @@ const TrackServicePage = () => {
       // Undo the optimistic change so the screen shows what is really saved
       Object.assign(service, before);
       setServices(prev => prev.map(s => (s.id === before.id ? before : s)));
-      if (selectedService?.id === before.id) setSelectedService(before);
+      setSelectedService(prev => (prev?.id === before.id ? before : prev));
       toast.error('Not saved: ' + apiErrorText(error));
     }
   };
@@ -1094,28 +1132,9 @@ const TrackServicePage = () => {
 
       toast.success('Tracking details updated successfully');
       
-      const updatedServices = services.map(service =>
-        service.id === selectedService.id ? {
-          ...service,
-          applicationNumber: trackingFormData.applicationNumber || '',
-          estimatedDelivery: formatDate(trackingFormData.estimatedDelivery),
-          averageTime: trackingFormData.averageTime || '7 days',
-          notes: trackingFormData.notes || '',
-          assignedTo: staffList.find(staff => staff.id === parseInt(trackingFormData.assignedTo))?.name || trackingFormData.assignedTo || 'Unassigned',
-          assignedToId: trackingFormData.assignedTo,
-          aadhaar: trackingFormData.aadhaar || '',
-          email: trackingFormData.email || '',
-          priority: trackingFormData.priority || 'medium',
-          progress: newProgress,
-          rawEstimatedDelivery: trackingFormData.estimatedDelivery,
-          steps: updatedSteps,
-          updatedAt: nowIso
-        } : service
-      );
-      
-      setServices(updatedServices);
-      setSelectedService({
-        ...selectedService,
+      const savedId = selectedService.id;
+      const applySaved = (s) => (s && s.id === savedId ? {
+        ...s,
         applicationNumber: trackingFormData.applicationNumber || '',
         estimatedDelivery: formatDate(trackingFormData.estimatedDelivery),
         averageTime: trackingFormData.averageTime || '7 days',
@@ -1129,9 +1148,11 @@ const TrackServicePage = () => {
         rawEstimatedDelivery: trackingFormData.estimatedDelivery,
         steps: updatedSteps,
         updatedAt: nowIso
-      });
+      } : s);
+      setServices((prev) => prev.map(applySaved));
+      setSelectedService(applySaved);
       
-      setActiveTab('overview');
+      if (stillOpen(savedId)) setActiveTab('overview');
     } catch (error) {
       console.error('TrackServicePage: Error updating tracking details:', error);
       toast.error('Not saved: ' + apiErrorText(error));
@@ -1591,7 +1612,7 @@ const TrackServicePage = () => {
           />
         )}
 
-        <PortalStatusCard trackingId={service.id} onChanged={() => (id ? fetchSingleTrackingEntry(id) : refreshOneEntry(service.id))} />
+        <PortalStatusCard trackingId={service.id} statusKey={service.statusKey} onChanged={() => (id ? fetchSingleTrackingEntry(id) : refreshOneEntry(service.id))} />
 
         {/* Details */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -2316,23 +2337,7 @@ const TrackServicePage = () => {
   const renderDrawer = () => (
     <AnimatePresence>
       {selectedService && (
-        <>
-          <motion.div
-            key="drawer-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setSelectedService(null)}
-            className="fixed inset-0 bg-gray-900/30 z-40"
-          />
-          <motion.div
-            key="drawer"
-            initial={{ x: '100%' }}
-            animate={{ x: 0 }}
-            exit={{ x: '100%' }}
-            transition={{ type: 'spring', damping: 32, stiffness: 320 }}
-            className="fixed inset-y-0 right-0 z-50 w-full max-w-5xl bg-gray-50 shadow-2xl flex flex-col"
-          >
+        <Drawer key="drawer" onClose={() => setSelectedService(null)}>
             <div className="flex items-center justify-between gap-3 px-4 py-2.5 bg-white border-b border-gray-200">
               <div className="flex items-center gap-1">
                 <button
@@ -2375,8 +2380,7 @@ const TrackServicePage = () => {
             <div ref={detailPanelRef} className="flex-1 overflow-y-auto p-4">
               {renderServiceDetail(selectedService)}
             </div>
-          </motion.div>
-        </>
+        </Drawer>
       )}
     </AnimatePresence>
   );
@@ -2487,6 +2491,15 @@ const TrackServicePage = () => {
   const initials = (name) =>
     (name || '?').split(' ').filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
 
+  // While a search or filter is loading, the rows on screen are still the old ones: they are
+  // dimmed and take no clicks, so nobody opens the application that happened to be there
+  const listPending = listLoading || searchTerm !== debouncedSearch || aadhaarSearch !== debouncedAadhaar;
+  const listState = {
+    inert: listPending,
+    'aria-busy': listPending,
+    className: `transition-opacity ${listPending ? 'opacity-50' : ''}`,
+  };
+
   const renderQueueItem = (service) => {
     const selected = selectedService?.id === service.id;
     const cfg = statusConfig[service.status] || statusConfig['Pending'];
@@ -2568,7 +2581,7 @@ const TrackServicePage = () => {
               </span>
             )}
           </div>
-          <div className="max-h-[calc(100vh-180px)] overflow-y-auto">
+          <div {...listState} className={`max-h-[calc(100vh-180px)] overflow-y-auto ${listState.className}`}>
             {services.length === 0 ? (
               <div className="p-8 text-center">
                 <p className="text-sm font-medium text-gray-900">No applications match</p>
@@ -2778,7 +2791,9 @@ const TrackServicePage = () => {
           {renderToolbar()}
           <ArchiveBanner carryOver />
 
-          {viewMode === 'queue' ? renderQueue() : viewMode === 'grid' ? renderTable() : renderKanbanBoard()}
+          {viewMode === 'queue' ? renderQueue() : (
+            <div {...listState}>{viewMode === 'grid' ? renderTable() : renderKanbanBoard()}</div>
+          )}
         </div>
 
         {viewMode !== 'queue' && renderDrawer()}

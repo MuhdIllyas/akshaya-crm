@@ -36,10 +36,11 @@ const TONE = {
 };
 
 /**
+ * statusKey: the status the page shows; when the server has another, onChanged is called too.
  * trackingId: service_tracking id. onChanged: called when a check changed the Sahayi status.
  * variant: 'desk' | 'phone'.
  */
-export default function PortalStatusCard({ trackingId, onChanged, variant = 'desk' }) {
+export default function PortalStatusCard({ trackingId, statusKey, onChanged, variant = 'desk' }) {
   const [data, setData] = useState(null);
   const [checking, setChecking] = useState(false);
   // The application on show: a reply for one staff have already moved away from is dropped
@@ -57,6 +58,19 @@ export default function PortalStatusCard({ trackingId, onChanged, variant = 'des
     setData(null);
     load();
   }, [load]);
+
+  // The page can be behind the server: the report came after we stopped watching for it, or the
+  // list was loaded before it. Then the page reloads the application (once per reading).
+  const page = useRef({ statusKey, onChanged });
+  page.current = { statusKey, onChanged };
+  const caughtUp = useRef(null);
+  useEffect(() => {
+    if (!data?.statusKey || data.statusKey === page.current.statusKey) return;
+    const reading = `${trackingId}:${data.statusKey}:${data.checkedAt || ''}`;
+    if (caughtUp.current === reading) return;
+    caughtUp.current = reading;
+    page.current.onChanged?.();
+  }, [data, trackingId]);
 
   if (!data?.portal) return null;
   if (data.kind === 'link') return <PortalLink data={data} trackingId={trackingId} phone={variant === 'phone'} reload={load} onChanged={onChanged} />;
@@ -202,8 +216,8 @@ function PortalLink({ data, trackingId, phone, reload, onChanged }) {
         const { data: fresh } = await api.get(`/tracking/${trackingId}`);
         if (fresh?.checkedAt && fresh.checkedAt !== w.since) {
           watch.current = null;
-          latest.current.reload();
           latest.current.onChanged?.();
+          latest.current.reload();
         }
       } catch { /* try again next time */ } finally {
         busy = false;
@@ -229,7 +243,7 @@ function PortalLink({ data, trackingId, phone, reload, onChanged }) {
     const fills = !!link.numberKind;
     const handoff = fills ? `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}` : null;
     if (fills) e.currentTarget.href = `${link.url}#sahayi=${handoff}`;
-    if (helperInstalled()) watch.current = { since: latest.current.checkedAt || null, until: Date.now() + 3 * 60_000 };
+    if (helperInstalled()) watch.current = { since: latest.current.checkedAt || null, until: Date.now() + 30 * 60_000 };
     window.postMessage({
       source: 'sahayi', type: 'portal-open', portal: data.portal,
       applNo: link.applNo, numberKind: link.numberKind || null, handoff, token: data.reportToken,
