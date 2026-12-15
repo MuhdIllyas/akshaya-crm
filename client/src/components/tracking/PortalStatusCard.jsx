@@ -183,9 +183,12 @@ function portalHint(data, link, helper) {
 // The Sahayi Portal Helper extension marks Sahayi pages it runs on
 const helperInstalled = () => typeof document !== 'undefined' && !!document.documentElement.dataset.sahayiHelper;
 
+// Portals the installed extension opens itself, reusing one tab (from version 1.2.0)
+const helperOpens = (portal) => (document.documentElement.dataset.sahayiHelperTabs || '').split(' ').includes(portal);
+
 /**
  * Portals Sahayi can't read itself (eDistrict turns away servers): a button that opens the
- * application's status on the portal in a new tab, with the number and certificate type filled
+ * application's status on the portal in another tab, with the number and certificate type filled
  * in. With the Sahayi Portal Helper extension installed, the status shown there is read and
  * Sahayi updated by itself; this card then shows what it read.
  */
@@ -244,8 +247,28 @@ function PortalLink({ data, trackingId, phone, reload, onChanged }) {
     const handoff = fills ? `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}` : null;
     if (fills) e.currentTarget.href = `${link.url}#sahayi=${handoff}`;
     if (helperInstalled()) watch.current = { since: latest.current.checkedAt || null, until: Date.now() + 30 * 60_000 };
+
+    // The extension opens it in the portal tab it already has. Ctrl/Shift + click still means
+    // "a new tab", and so does an extension that doesn't answer (it was just updated or removed).
+    const url = e.currentTarget.href;
+    const oneTab = helperOpens(data.portal) && !e.ctrlKey && !e.metaKey && !e.shiftKey;
+    const openId = `${Date.now()}-${Math.random()}`;
+    if (oneTab) {
+      e.preventDefault();
+      let timer = null;
+      const opened = (ev) => {
+        if (ev.source !== window || ev.data?.type !== 'portal-opened' || ev.data.openId !== openId) return;
+        clearTimeout(timer);
+        window.removeEventListener('message', opened);
+      };
+      window.addEventListener('message', opened);
+      timer = setTimeout(() => {
+        window.removeEventListener('message', opened);
+        window.open(url, '_blank', 'noopener,noreferrer');
+      }, 2000);
+    }
     window.postMessage({
-      source: 'sahayi', type: 'portal-open', portal: data.portal,
+      source: 'sahayi', type: 'portal-open', url: oneTab ? url : null, openId, portal: data.portal,
       applNo: link.applNo, numberKind: link.numberKind || null, handoff, token: data.reportToken,
       api: import.meta.env.VITE_API_URL, org: getOrgSlug() || null,
     }, window.location.origin);

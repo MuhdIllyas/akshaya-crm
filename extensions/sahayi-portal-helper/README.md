@@ -8,7 +8,7 @@ Sahayi**, and updates Sahayi with it. It never opens a portal on its own.
 
 1. In Sahayi, staff click **Open on eDistrict** on an application. Sahayi tells the extension
    which application it is (with a short-lived token for that one application).
-2. eDistrict's result page opens. The extension reads the application number and the
+2. eDistrict's result page opens, always in the same tab (see "One tab per portal"). The extension reads the application number and the
    "Application Status" (not the applicant's name) and sends them to Sahayi.
 3. Sahayi updates the application, as the K-SMART agent does:
    - Approved → the service's approved status (customer gets the message and review request)
@@ -34,6 +34,12 @@ fills in or solves the CAPTCHA.
    - Rejected → the resubmit status, plus a task for staff
    - Under process → moves a pending application to in progress
 4. A note in the corner of the UIDAI page says what Sahayi did.
+
+### One tab per portal
+
+The extension keeps one eDistrict tab and one UIDAI tab: the next application opens in the tab
+that portal already has. If it was closed or is now on another site, a new one is opened.
+Ctrl + click still gives a separate tab.
 
 ## Install (each centre PC, once)
 

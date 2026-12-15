@@ -100,6 +100,20 @@
   }
   start();
 
+  // The next application staff open from Sahayi is loaded in this same tab. Only the code after
+  // "#" differs, and that alone wouldn't reload the page, so reload it: fresh form, fresh CAPTCHA.
+  chrome.runtime.onMessage.addListener((msg) => {
+    if (msg?.type === "open-here") {
+      try {
+        history.replaceState(null, "", msg.url);
+        location.reload();
+      } catch { // the page is on UIDAI's other address
+        location.assign(msg.url);
+      }
+    }
+    return false;
+  });
+
   const NUMBER = /S\d{27}|S\d{13}|\d{28}|\d{14}|\b\d{8}\b/;
   const asNumber = (s) => (String(s || "").toUpperCase().replace(/[\s/-]/g, "").match(NUMBER) || [])[0] || null;
 

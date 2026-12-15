@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Sahayi Portal Helper",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "When you open an application on eDistrict or UIDAI from Sahayi, reads its status there and updates Sahayi.",
   "permissions": [
     "storage"
@@ -24,6 +24,17 @@
       ],
       "js": [
         "sahayi.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://edistrict.kerala.gov.in/openSearch.do*",
+        "https://myaadhaarbeta.uidai.gov.in/CheckAadhaarStatus*",
+        "https://myaadhaar.uidai.gov.in/CheckAadhaarStatus*"
+      ],
+      "js": [
+        "here.js"
       ],
       "run_at": "document_start"
     },

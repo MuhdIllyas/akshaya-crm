@@ -37,6 +37,39 @@ async function handoff(code) {
   return { applNo: entry.applNo, numberKind: entry.numberKind || null };
 }
 
+// One tab per portal: the next application opens in the tab this extension opened before, so
+// checking ten applications doesn't leave ten tabs. Only these pages are ever opened.
+const ONE_TAB = {
+  uidai: /^https:\/\/myaadhaar(beta)?\.uidai\.gov\.in\/CheckAadhaarStatus(\/[a-z]{2})?#sahayi=[a-z0-9]{8,24}$/,
+  edistrict: /^https:\/\/edistrict\.kerala\.gov\.in\/openSearch\.do\?[\w=&]+$/,
+};
+// Every application has the same address there (only the code after "#" differs), so the page
+// has to reload itself (uidai.js)
+const RELOADS_ITSELF = new Set(["uidai"]);
+
+async function openPortal(portal, url, from) {
+  if (!ONE_TAB[portal]?.test(url || "")) return false;
+  const key = `tab:${portal}`;
+  const id = (await chrome.storage.session.get(key))[key];
+  if (id) {
+    // Answered only by our script on the portal's page: a tab that was closed, or that staff
+    // have since used for another site, is left alone and a new one is opened
+    const here = await chrome.tabs.sendMessage(id, { type: "still-here" }).then((r) => !!r?.ok, () => false);
+    if (here) {
+      const itself = RELOADS_ITSELF.has(portal);
+      const tab = await chrome.tabs.update(id, itself ? { active: true } : { active: true, url }).catch(() => null);
+      if (tab?.windowId && tab.windowId !== from?.windowId) await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+      // Not waited for: the page reloads at once, so its answer could be lost on the way
+      if (itself) chrome.tabs.sendMessage(id, { type: "open-here", url }).catch(() => {});
+      return true;
+    }
+  }
+  const place = from ? { windowId: from.windowId, index: from.index + 1, openerTabId: from.id } : {};
+  const tab = await chrome.tabs.create({ url, active: true, ...place });
+  await chrome.storage.session.set({ [key]: tab.id });
+  return true;
+}
+
 async function report({ portal, applNo, status, service, code, date }) {
   const key = keyFor(portal, applNo);
   const entry = (await chrome.storage.session.get(key))[key];
@@ -62,8 +95,10 @@ async function report({ portal, applNo, status, service, code, date }) {
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg?.type === "remember" && msg.entry) {
-    remember(msg.entry);
-    return false;
+    remember(msg.entry)
+      .then(() => (msg.url ? openPortal(msg.entry.portal, msg.url, sender.tab) : false))
+      .then((opened) => sendResponse({ opened }), () => sendResponse({ opened: false }));
+    return true; // answers later
   }
   if (msg?.type === "handoff") {
     handoff(msg.code).then(sendResponse);
