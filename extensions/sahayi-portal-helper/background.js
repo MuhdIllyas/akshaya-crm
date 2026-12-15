@@ -15,7 +15,7 @@ const apiOrigin = (api) => {
 };
 const cleanNo = (n) => String(n || "").trim().toUpperCase().replace(/[\s/-]/g, "");
 const keyFor = (portal, applNo) => `open:${portal}:${cleanNo(applNo)}`;
-const HANDOFF_MS = 30 * 60 * 1000; // a portal tab that needs the number filled in (UIDAI)
+const HANDOFF_MS = 30 * 60 * 1000; // a portal tab that needs the number filled in (UIDAI, UTIITSL)
 const HANDOFF = /^[a-z0-9]{8,24}$/;
 
 async function remember(entry) {
@@ -34,27 +34,34 @@ async function handoff(code) {
   const key = `handoff:${code}`;
   const entry = (await chrome.storage.session.get(key))[key];
   if (!entry || Date.now() - entry.at > HANDOFF_MS) return null;
-  return { applNo: entry.applNo, numberKind: entry.numberKind || null };
+  return { portal: entry.portal, applNo: entry.applNo, numberKind: entry.numberKind || null, dob: entry.dob || null };
 }
 
 // One tab per portal: the next application opens in the tab this extension opened before, so
 // checking ten applications doesn't leave ten tabs. Only these pages are ever opened.
 const ONE_TAB = {
   uidai: /^https:\/\/myaadhaar(beta)?\.uidai\.gov\.in\/CheckAadhaarStatus(\/[a-z]{2})?#sahayi=[a-z0-9]{8,24}$/,
+  utiitsl: /^https:\/\/www\.trackpan\.utiitsl\.com\/PANONLINE\/forms\/TrackPan\/trackApp#sahayi=[a-z0-9]{8,24}$/,
   edistrict: /^https:\/\/edistrict\.kerala\.gov\.in\/openSearch\.do\?[\w=&]+$/,
 };
 // Every application has the same address there (only the code after "#" differs), so the page
-// has to reload itself (uidai.js)
-const RELOADS_ITSELF = new Set(["uidai"]);
+// has to reload itself (uidai.js, utiitsl.js)
+const RELOADS_ITSELF = new Set(["uidai", "utiitsl"]);
 
-async function openPortal(portal, url, from) {
+// Sahayi opens a tab itself when it hasn't heard from us after 3 s (the browser may only just be
+// starting this extension): past this, leave it to Sahayi, or there would be two
+const OPEN_WITHIN_MS = 2500;
+
+async function openPortal(portal, url, from, clickedAt) {
   if (!ONE_TAB[portal]?.test(url || "")) return false;
+  const late = () => Date.now() - (Number(clickedAt) || 0) > OPEN_WITHIN_MS;
   const key = `tab:${portal}`;
   const id = (await chrome.storage.session.get(key))[key];
   if (id) {
     // Answered only by our script on the portal's page: a tab that was closed, or that staff
     // have since used for another site, is left alone and a new one is opened
     const here = await chrome.tabs.sendMessage(id, { type: "still-here" }).then((r) => !!r?.ok, () => false);
+    if (late()) return false;
     if (here) {
       const itself = RELOADS_ITSELF.has(portal);
       const tab = await chrome.tabs.update(id, itself ? { active: true } : { active: true, url }).catch(() => null);
@@ -64,10 +71,17 @@ async function openPortal(portal, url, from) {
       return true;
     }
   }
+  if (late()) return false;
   const place = from ? { windowId: from.windowId, index: from.index + 1, openerTabId: from.id } : {};
   const tab = await chrome.tabs.create({ url, active: true, ...place });
   await chrome.storage.session.set({ [key]: tab.id });
   return true;
+}
+
+/** A portal tab Sahayi opened itself: use it for the next application if we have none yet. */
+async function adopt(portal, tab) {
+  const key = `tab:${portal}`;
+  if (tab?.id && ONE_TAB[portal] && !(await chrome.storage.session.get(key))[key]) await chrome.storage.session.set({ [key]: tab.id });
 }
 
 async function report({ portal, applNo, status, service, code, date }) {
@@ -96,12 +110,15 @@ async function report({ portal, applNo, status, service, code, date }) {
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg?.type === "remember" && msg.entry) {
     remember(msg.entry)
-      .then(() => (msg.url ? openPortal(msg.entry.portal, msg.url, sender.tab) : false))
+      .then(() => (msg.url ? openPortal(msg.entry.portal, msg.url, sender.tab, msg.clickedAt) : false))
       .then((opened) => sendResponse({ opened }), () => sendResponse({ opened: false }));
     return true; // answers later
   }
   if (msg?.type === "handoff") {
-    handoff(msg.code).then(sendResponse);
+    handoff(msg.code).then((entry) => {
+      sendResponse(entry);
+      if (entry) adopt(entry.portal, sender.tab).catch(() => {});
+    });
     return true;
   }
   if (msg?.type === "report") {

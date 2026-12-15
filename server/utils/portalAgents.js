@@ -26,10 +26,11 @@ import {
 import * as ksmart from "./portals/ksmart.js";
 import * as edistrict from "./portals/edistrict.js";
 import * as uidai from "./portals/uidai.js";
+import * as utiitsl from "./portals/utiitsl.js";
 
 // A portal with check() is checked automatically; one of kind "link" only gives staff a link that
 // opens the application on the portal (its site turns away anything but a real browser).
-export const PORTALS = { ksmart, edistrict, uidai };
+export const PORTALS = { ksmart, edistrict, uidai, utiitsl };
 /** An application number as a portal compares it (UIDAI: no spaces or slashes). */
 export const portalNumber = (portal, n) => (portal?.cleanNumber ? portal.cleanNumber(n) : String(n || "").trim());
 export const PORTAL_OPTIONS = Object.entries(PORTALS).map(([key, p]) => ({ key, label: p.label, kind: p.kind || "check" }));
@@ -284,8 +285,8 @@ async function applyResult(row, portal, result, { manual, staffId, fresh }) {
   }
   if (result.outcome === "closed" && portalChanged) {
     await staffTask(row, `closed:${result.stage}:${result.since || todayIST()}`, {
-      title: `Closed on ${portal.label} without approval: ${row.customer_name || "customer"}`,
-      description: `${portal.label} closed ${application} (${result.label}). `
+      title: `${result.taskTitle || `Closed on ${portal.label} without approval`}: ${row.customer_name || "customer"}`,
+      description: (result.taskTitle ? `${application.charAt(0).toUpperCase()}${application.slice(1)} on ${portal.label}. ` : `${portal.label} closed ${application} (${result.label}). `)
         + (result.taskNote || "Check it on the portal and update the application in Sahayi."),
       priority: "high",
     });

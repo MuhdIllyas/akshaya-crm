@@ -37,10 +37,11 @@ const TONE = {
 
 /**
  * statusKey: the status the page shows; when the server has another, onChanged is called too.
+ * details: the number and other details the portal needs; the card reloads when they change.
  * trackingId: service_tracking id. onChanged: called when a check changed the Sahayi status.
  * variant: 'desk' | 'phone'.
  */
-export default function PortalStatusCard({ trackingId, statusKey, onChanged, variant = 'desk' }) {
+export default function PortalStatusCard({ trackingId, statusKey, details, onChanged, variant = 'desk' }) {
   const [data, setData] = useState(null);
   const [checking, setChecking] = useState(false);
   // The application on show: a reply for one staff have already moved away from is dropped
@@ -58,6 +59,17 @@ export default function PortalStatusCard({ trackingId, statusKey, onChanged, var
     setData(null);
     load();
   }, [load]);
+
+  // The number or date of birth was just added or corrected: the link depends on them. The page
+  // shows the change before it is saved, so wait a moment.
+  const shown = useRef({ trackingId, details });
+  useEffect(() => {
+    const was = shown.current;
+    shown.current = { trackingId, details };
+    if (was.trackingId !== trackingId || was.details === details) return undefined;
+    const t = setTimeout(load, 1200);
+    return () => clearTimeout(t);
+  }, [trackingId, details, load]);
 
   // The page can be behind the server: the report came after we stopped watching for it, or the
   // list was loaded before it. Then the page reloads the application (once per reading).
@@ -171,6 +183,14 @@ function portalHint(data, link, helper) {
       ? `Opens ${p} with the ${link.numberLabel} filled in: type the CAPTCHA and click Check status, and Sahayi updates the status from it.`
       : `Opens ${p}: type the ${link.numberLabel} and the CAPTCHA there, then change the status in Sahayi to match, or ${INSTALL}.`;
   }
+  if (data.portal === 'utiitsl') {
+    if (link.site === 'Protean') return 'This is a Protean (NSDL) number. Opens their page: type the number and the CAPTCHA there, then change the status in Sahayi to match.';
+    if (!data.numberOk) return `Add the ${p} coupon number (a letter and 9 digits), or Protean's 15-digit number, to check it.`;
+    if (link.missing) return `Add the customer's date of birth in the tracking details: ${p} asks for it.`;
+    return helper
+      ? `Opens ${p} with the ${link.numberLabel} filled in: type the CAPTCHA and click Search, and Sahayi updates the status from it.`
+      : `Opens ${p}: type the ${link.numberLabel} and the CAPTCHA there, then change the status in Sahayi to match, or ${INSTALL} (version 1.3.0 or newer).`;
+  }
   if (!data.numberOk) return `Add the ${p} application number to open its status directly.`;
   if (!link.direct) {
     return `Opens ${p}'s Track Application page: the certificate type couldn't be worked out from the sub-category, so pick it there.`;
@@ -186,6 +206,9 @@ const helperInstalled = () => typeof document !== 'undefined' && !!document.docu
 // Portals the installed extension opens itself, reusing one tab (from version 1.2.0)
 const helperOpens = (portal) => (document.documentElement.dataset.sahayiHelperTabs || '').split(' ').includes(portal);
 
+// UTIITSL came with version 1.3.0: an older extension can't read it
+const helperReads = (portal) => (portal === 'utiitsl' ? helperOpens(portal) : helperInstalled());
+
 /**
  * Portals Sahayi can't read itself (eDistrict turns away servers): a button that opens the
  * application's status on the portal in another tab, with the number and certificate type filled
@@ -194,7 +217,7 @@ const helperOpens = (portal) => (document.documentElement.dataset.sahayiHelperTa
  */
 function PortalLink({ data, trackingId, phone, reload, onChanged }) {
   const { link } = data;
-  const [helper, setHelper] = useState(helperInstalled());
+  const [helper, setHelper] = useState(helperReads(data.portal));
   // After "Open on …": watch for the extension's report, then refresh this card and the page
   // (Quick update, progress). The report lands a few seconds after the portal page loads,
   // often after staff are already back here, so keep looking for a while instead of once.
@@ -204,9 +227,9 @@ function PortalLink({ data, trackingId, phone, reload, onChanged }) {
 
   useEffect(() => {
     // The extension's script may run a moment after the page draws
-    const t = setTimeout(() => setHelper(helperInstalled()), 1500);
+    const t = setTimeout(() => setHelper(helperReads(data.portal)), 1500);
     return () => clearTimeout(t);
-  }, []);
+  }, [data.portal]);
 
   useEffect(() => {
     let busy = false;
@@ -246,7 +269,7 @@ function PortalLink({ data, trackingId, phone, reload, onChanged }) {
     const fills = !!link.numberKind;
     const handoff = fills ? `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}` : null;
     if (fills) e.currentTarget.href = `${link.url}#sahayi=${handoff}`;
-    if (helperInstalled()) watch.current = { since: latest.current.checkedAt || null, until: Date.now() + 30 * 60_000 };
+    if (helperReads(data.portal)) watch.current = { since: latest.current.checkedAt || null, until: Date.now() + 30 * 60_000 };
 
     // The extension opens it in the portal tab it already has. Ctrl/Shift + click still means
     // "a new tab", and so does an extension that doesn't answer (it was just updated or removed).
@@ -265,21 +288,22 @@ function PortalLink({ data, trackingId, phone, reload, onChanged }) {
       timer = setTimeout(() => {
         window.removeEventListener('message', opened);
         window.open(url, '_blank', 'noopener,noreferrer');
-      }, 2000);
+      }, 3000); // the extension gives up after 2.5 s, so only one of the two opens it
     }
     window.postMessage({
-      source: 'sahayi', type: 'portal-open', url: oneTab ? url : null, openId, portal: data.portal,
-      applNo: link.applNo, numberKind: link.numberKind || null, handoff, token: data.reportToken,
+      source: 'sahayi', type: 'portal-open', url: oneTab ? url : null, openId, clickedAt: Date.now(), portal: data.portal,
+      applNo: link.applNo, numberKind: link.numberKind || null, dob: link.dob || null, handoff, token: data.reportToken,
       api: import.meta.env.VITE_API_URL, org: getOrgSlug() || null,
     }, window.location.origin);
   };
 
   const s = data.state;
+  const site = link.site || data.portalLabel;
   return (
     <div className={phone ? 'rounded-2xl bg-white p-4 shadow-sm' : 'rounded-xl border border-gray-200 p-4'}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-1.5 text-sm font-bold text-gray-900">
-          <FiGlobe className="text-navy-600" /> On {data.portalLabel}
+          <FiGlobe className="text-navy-600" /> On {site}
         </h3>
         <a
           href={link.url}
@@ -288,7 +312,7 @@ function PortalLink({ data, trackingId, phone, reload, onChanged }) {
           onClick={handOff}
           className="inline-flex items-center gap-1.5 rounded-lg bg-navy-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-navy-700"
         >
-          <FiExternalLink /> Open on {data.portalLabel}
+          <FiExternalLink /> Open on {site}
         </a>
       </div>
 

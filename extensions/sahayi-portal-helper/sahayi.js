@@ -1,22 +1,24 @@
 // Runs on Sahayi pages. Marks the page so Sahayi knows the helper is installed, and passes on
-// which application staff are opening on a portal ("Open on eDistrict / UIDAI" posts it).
+// which application staff are opening on a portal ("Open on eDistrict / UIDAI / UTIITSL" posts it).
 
 document.documentElement.dataset.sahayiHelper = chrome.runtime.getManifest().version;
 // Portals this version opens itself, always in the same tab
-document.documentElement.dataset.sahayiHelperTabs = "uidai edistrict";
+document.documentElement.dataset.sahayiHelperTabs = "uidai edistrict utiitsl";
 
 window.addEventListener("message", (event) => {
   if (event.source !== window || event.origin !== window.location.origin) return;
   const d = event.data;
   if (!d || d.source !== "sahayi" || d.type !== "portal-open") return;
-  const NUMBERS = { edistrict: /^\d{6,15}$/, uidai: /^(S\d{27}|S\d{13}|\d{28}|\d{14}|\d{8})$/ };
+  const NUMBERS = { edistrict: /^\d{6,15}$/, uidai: /^(S\d{27}|S\d{13}|\d{28}|\d{14}|\d{8})$/, utiitsl: /^[A-Z]\d{9}$/ };
   if (!NUMBERS[d.portal]?.test(String(d.applNo || "")) || typeof d.token !== "string") return;
   const url = typeof d.url === "string" ? d.url : null; // set when Sahayi wants us to open it
   chrome.runtime.sendMessage({
     type: "remember",
     url,
+    clickedAt: Number(d.clickedAt) || 0,
     entry: {
       portal: d.portal, applNo: String(d.applNo), numberKind: d.numberKind || null,
+      dob: /^\d{2}\/\d{2}\/\d{4}$/.test(String(d.dob || "")) ? d.dob : null, // UTIITSL asks for it
       handoff: typeof d.handoff === "string" ? d.handoff : null,
       token: d.token, api: String(d.api || ""), org: d.org || null,
     },

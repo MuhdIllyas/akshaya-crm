@@ -66,7 +66,7 @@ async function applicationFor(req) {
     `SELECT st.id, st.application_number, st.portal_state,
             (st.portal_checked_at AT TIME ZONE current_setting('TimeZone')) AS portal_checked_at, (st.portal_ok_at AT TIME ZONE current_setting('TimeZone')) AS portal_ok_at,
             (st.portal_changed_at AT TIME ZONE current_setting('TimeZone')) AS portal_changed_at, (st.portal_next_check_at AT TIME ZONE current_setting('TimeZone')) AS portal_next_check_at,
-            st.portal_error, st.status_key, s.portal, sf.centre_id,
+            st.portal_error, st.status_key, st.tracking_values, s.portal, sf.centre_id,
             sub.name AS subcategory_name
        FROM service_tracking st
        JOIN service_entries se ON se.id = st.service_entry_id
@@ -112,6 +112,8 @@ router.get("/tracking/:id", async (req, res) => {
     if (!row) return res.status(404).json({ error: "Application not found" });
     if (!row.portal || !PORTALS[row.portal]) return res.json({ portal: null });
     const p = PORTALS[row.portal];
+    // Some sub-categories aren't on the service's portal (an Instant PAN isn't on UTIITSL)
+    if (p.appliesTo && !p.appliesTo(row.subcategory_name)) return res.json({ portal: null });
     if (!isChecked(row.portal)) {
       // Link-only portal: where "Open on <portal>" goes, what the extension last read there,
       // and the token it reports with
@@ -124,7 +126,7 @@ router.get("/tracking/:id", async (req, res) => {
         portalLabel: p.label,
         kind: "link",
         numberOk: p.numberOk(row.application_number),
-        link: p.linkFor(row.application_number, row.subcategory_name),
+        link: p.linkFor(row.application_number, row.subcategory_name, row.tracking_values || {}),
       });
     }
     const { rows: checks } = await pool.query(
