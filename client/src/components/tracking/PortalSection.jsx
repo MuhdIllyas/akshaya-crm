@@ -64,7 +64,7 @@ export default function PortalSection({ service, canEdit, onSaved }) {
           {current && (
             <p className="text-xs text-slate-500">
               {linkOnly
-                ? `Not checked automatically (${label} turns away servers). Each application gets an "Open on ${label}" button that shows its status there.`
+                ? `Not checked automatically (${label} needs a person to open it). Each application gets an "Open on ${label}" button that shows its status there.`
                 : current === 'passport'
                   ? 'Checked daily once an application has its file number and date of birth. The status moves forward by itself, and the customer gets a message when the passport is dispatched.'
                   : 'Checked daily by application number. Approved: completed, and the customer gets the message. Returned: resubmit, and staff get a task.'}

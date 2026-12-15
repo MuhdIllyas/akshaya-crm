@@ -1,6 +1,6 @@
 # Sahayi Portal Helper (Chrome extension)
 
-eDistrict turns away servers, and UIDAI and UTIITSL ask for a CAPTCHA, so Sahayi can't check them by
+eDistrict turns away servers, and UIDAI, UTIITSL and Civil Supplies ask for a CAPTCHA, so Sahayi can't check them by
 itself. This extension reads an application's status there **when a staff member opens it from
 Sahayi**, and updates Sahayi with it. It never opens a portal on its own.
 
@@ -54,9 +54,27 @@ never fills in or solves the CAPTCHA.
 PAN applications with a 15-digit number are Protean's: the button opens Protean's page, and
 staff change the status by hand.
 
+### Civil Supplies (ration cards)
+
+The Application Status page asks for the application number and a CAPTCHA on every check. The
+extension never reads, fills in or solves the CAPTCHA.
+
+1. In Sahayi, staff click **Open on Civil Supplies**. The extension chooses "E Service" and fills
+   in the application number (kept in the browser's memory, not in the link).
+2. Staff type the CAPTCHA and click **Submit**.
+3. The extension reads the application number, the status and the approved date on the result page
+   (not the ration card number) and sends them to Sahayi:
+   - Approved → the service's completed status (the customer gets the message if it was approved
+     in the last 3 days)
+   - Returned or Rejected → the resubmit status, plus a task for staff
+   - Received → moves a pending application to in progress
+   - Anything it doesn't recognise → shown on the application, status not changed
+
+Card conversions have another result page that isn't read yet: staff change those by hand.
+
 ### One tab per portal
 
-The extension keeps one tab each for eDistrict, UIDAI and UTIITSL: the next application opens in the tab
+The extension keeps one tab each for eDistrict, UIDAI, UTIITSL and Civil Supplies: the next application opens in the tab
 that portal already has. If it was closed or is now on another site, a new one is opened.
 Ctrl + click still gives a separate tab.
 
@@ -76,4 +94,5 @@ change it by hand.
 - eDistrict: only the Track Application page (`openSearch.do`)
 - UIDAI: only the Check Enrolment / Update Status page (myaadhaar and myaadhaarbeta)
 - UTIITSL: only the Track PAN card pages
+- Civil Supplies: only the Application Status pages
 - It only sends to Sahayi's own servers (`*.akshayasahayi.com`, localhost:5000).

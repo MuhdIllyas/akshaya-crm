@@ -191,6 +191,13 @@ function portalHint(data, link, helper) {
       ? `Opens ${p} with the ${link.numberLabel} filled in: type the CAPTCHA and click Search, and Sahayi updates the status from it.`
       : `Opens ${p}: type the ${link.numberLabel} and the CAPTCHA there, then change the status in Sahayi to match, or ${INSTALL} (version 1.3.1 or newer).`;
   }
+  if (data.portal === 'civilsupplies') {
+    if (link.conversion) return `Opens ${p}: choose Card Conversion, type the application number and the CAPTCHA there, then change the status in Sahayi to match.`;
+    if (!data.numberOk) return `Add the ${p} application number (usually 8 digits) to check it.`;
+    return helper
+      ? `Opens ${p} with the ${link.numberLabel} filled in: type the CAPTCHA and click Submit, and Sahayi updates the status from it.`
+      : `Opens ${p}: type the ${link.numberLabel} and the CAPTCHA there, then change the status in Sahayi to match, or ${INSTALL} (version 1.4.0 or newer).`;
+  }
   if (!data.numberOk) return `Add the ${p} application number to open its status directly.`;
   if (!link.direct) {
     return `Opens ${p}'s Track Application page: the certificate type couldn't be worked out from the sub-category, so pick it there.`;
@@ -206,8 +213,8 @@ const helperInstalled = () => typeof document !== 'undefined' && !!document.docu
 // Portals the installed extension opens itself, reusing one tab (from version 1.2.0)
 const helperOpens = (portal) => (document.documentElement.dataset.sahayiHelperTabs || '').split(' ').includes(portal);
 
-// UTIITSL came with version 1.3.0: an older extension can't read it
-const helperReads = (portal) => (portal === 'utiitsl' ? helperOpens(portal) : helperInstalled());
+// UTIITSL came with version 1.3.0 and Civil Supplies with 1.4.0: an older extension can't read them
+const helperReads = (portal) => (['utiitsl', 'civilsupplies'].includes(portal) ? helperOpens(portal) : helperInstalled());
 
 /**
  * Portals Sahayi can't read itself (eDistrict turns away servers): a button that opens the

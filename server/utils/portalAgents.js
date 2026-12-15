@@ -20,7 +20,7 @@
 
 import pool from "../db.js";
 import { logActivity } from "./activityLogger.js";
-import { closeFollowUps, PORTAL_TASK_SOURCE } from "./statusFollowUps.js";
+import { closeFollowUps, PORTAL_TASK_SOURCE, FOLLOW_UP_SOURCE } from "./statusFollowUps.js";
 import { createTask, SYSTEM_ACTOR } from "../services/taskService.js";
 import { activeStaffSql } from "./staffStatus.js";
 import {
@@ -31,10 +31,11 @@ import * as edistrict from "./portals/edistrict.js";
 import * as uidai from "./portals/uidai.js";
 import * as utiitsl from "./portals/utiitsl.js";
 import * as passport from "./portals/passport.js";
+import * as civilsupplies from "./portals/civilsupplies.js";
 
 // A portal with check() is checked automatically; one of kind "link" only gives staff a link that
 // opens the application on the portal (its site turns away anything but a real browser).
-export const PORTALS = { ksmart, edistrict, uidai, utiitsl, passport };
+export const PORTALS = { ksmart, edistrict, uidai, utiitsl, passport, civilsupplies };
 /** An application number as a portal compares it (UIDAI: no spaces or slashes). */
 export const portalNumber = (portal, n) => (portal?.cleanNumber ? portal.cleanNumber(n) : String(n || "").trim());
 /** The number the portal knows an application by: the application number, unless the portal says otherwise. */
@@ -65,6 +66,19 @@ const isFresh = (since) => {
   const d = portalTime(since);
   return !d || Number.isNaN(d.getTime()) ? false : Date.now() - d.getTime() <= FRESH_DAYS * DAY_MS;
 };
+
+/** As isFresh, for a portal that gives only the day: that whole day counts. */
+const isFreshDay = (since) => !!since && isFresh(`${since.slice(0, 10)}T23:59:59`);
+
+/**
+ * The last reading, unless it was of another number: a rejected application is often made again,
+ * and what the portal said about the old number says nothing about the new one.
+ */
+export function lastState(portal, row) {
+  const s = row.portal_state || null;
+  if (s?.number && portalNumber(portal, s.number) !== portalNumber(portal, numberOf(portal, row))) return null;
+  return s;
+}
 
 /**
  * Checked less than a minute ago? The database works out the age: portal_checked_at has no time
@@ -188,23 +202,25 @@ export async function reportPortalStatus(trackingId, { number, statusText, extra
   if (!own || own !== portalNumber(portal, number)) {
     return { ok: false, error: `That page is for application ${number}, but this application's number is ${own || "not set"}` };
   }
-  if (justChecked(row) && row.portal_state?.status === String(statusText || "").trim()) {
+  if (justChecked(row) && lastState(portal, row)?.status === String(statusText || "").trim()) {
     return { ok: true, skipped: "Already updated a moment ago", message: "Already updated a moment ago.", outcome: row.portal_state.outcome, label: row.portal_state.label };
   }
   const result = portal.parseStatus(statusText, extra);
   if (!result.ok) return { ok: false, error: result.message };
-  // Staff are looking at it now, so the customer gets the message as if staff changed it
-  return applyResult(row, portal, result, { manual: true, staffId, fresh: true });
+  // Staff are looking at it now, so the customer gets the message as if staff changed it. Where
+  // the page gives the approval's date, an old approval is brought up to date without one.
+  const fresh = !(portal.quietWhenOld && result.outcome === "approved") || isFreshDay(result.since);
+  return applyResult(row, portal, result, { manual: true, staffId, fresh });
 }
 
 /** Saves a portal result and, when it calls for it, changes the Sahayi status. */
 async function applyResult(row, portal, result, { manual, staffId, fresh }) {
   const trackingId = row.id;
   const number = numberOf(portal, row);
-  const prev = row.portal_state || null;
+  const prev = lastState(portal, row);
   const portalChanged = !prev || prev.status !== result.status || prev.stage !== result.stage;
   const state = {
-    outcome: result.outcome, status: result.status, stage: result.stage, label: result.label,
+    number, outcome: result.outcome, status: result.status, stage: result.stage, label: result.label,
     closed: result.closed, holder: result.holder, ref: result.ref, since: result.since, steps: result.steps,
     ...(result.refLabel ? { refLabel: result.refLabel } : {}),
   };
@@ -267,6 +283,8 @@ async function applyResult(row, portal, result, { manual, staffId, fresh }) {
       applied = { from: cur.current_step || fromItem.label, to: toItem.label, item: toItem, why: decision.why };
     }
 
+    await closeRecheckTasks(db, trackingId); // it has been looked at now
+
     if (!applied && result.notify && portalChanged && result.targets?.includes(fromItem.key)) {
       const last = (await db.query(
         `SELECT source FROM service_tracking_status_history WHERE service_tracking_id = $1 ORDER BY changed_at DESC, id DESC LIMIT 1`,
@@ -327,10 +345,10 @@ async function applyResult(row, portal, result, { manual, staffId, fresh }) {
     await requestReview(row).catch((err) => console.error("[portal agent] review request failed:", err.message));
   }
   if (result.outcome === "returned" && (applied || portalChanged)) {
-    await staffTask(row, `returned:${result.since || todayIST()}`, {
+    await staffTask(row, `${result.rejected ? "rejected" : "returned"}:${result.since || todayIST()}`, {
       title: `${result.taskTitle || `Returned on ${portal.label}`}: ${row.customer_name || "customer"}`,
       description: (result.taskTitle ? `${portal.label} says about ${application}: "${result.label}". ` : `${portal.label} returned ${application}. `)
-        + "Contact the customer for missing documents or corrections, then resubmit the application.",
+        + (result.taskNote || "Contact the customer for missing documents or corrections, then resubmit the application."),
       priority: "high",
     });
   }
@@ -348,6 +366,8 @@ async function applyResult(row, portal, result, { manual, staffId, fresh }) {
     // What happened, in words (the browser extension shows this on the portal page)
     message: applied
       ? `${portal.label} shows "${result.label}". Sahayi status changed to "${applied.to}".`
+        + (applied.why === "approved" && !fresh
+          ? ` ${result.since ? `It was approved on ${result.since.slice(0, 10).split("-").reverse().join("-")}` : "The approval has no date"}, so the customer was not messaged.` : "")
       : keptWhy
         ? `${portal.label} shows "${result.label}". Sahayi keeps "${keptLabel}": ${keptWhy}.`
         : `${portal.label} shows "${result.label}". Sahayi status stays "${keptLabel}".`,
@@ -369,21 +389,27 @@ async function requestReview(row) {
   }, 2000);
 }
 
+/** Who gets an application's tasks: the assignee, else whoever made the entry, if still active. */
+async function taskOwner(row) {
+  const { rows } = await pool.query(
+    `SELECT id FROM staff WHERE id = ANY($1::int[]) AND ${activeStaffSql()} ORDER BY array_position($1::int[], id) LIMIT 1`,
+    [[row.assigned_to, row.entry_staff_id].filter(Boolean).map(Number)]
+  );
+  return rows[0] ? Number(rows[0].id) : null;
+}
+
 /** One task per event (tasks.follow_up_ref is unique), for the assignee, else whoever made the entry. */
 async function staffTask(row, refKey, { title, description, priority }) {
   const ref = `portal:${row.id}:${refKey}`;
   const have = await pool.query(`SELECT 1 FROM tasks WHERE follow_up_ref = $1`, [ref]);
   if (have.rows.length) return false;
-  const who = (await pool.query(
-    `SELECT id FROM staff WHERE id = ANY($1::int[]) AND ${activeStaffSql()} ORDER BY array_position($1::int[], id) LIMIT 1`,
-    [[row.assigned_to, row.entry_staff_id].filter(Boolean).map(Number)]
-  )).rows[0];
+  const who = await taskOwner(row);
   if (!who) return false;
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
     const { task, runSideEffects } = await createTask({
-      actor: SYSTEM_ACTOR, title: title.slice(0, 200), description, assigned_to: who.id, due_date: todayIST(),
+      actor: SYSTEM_ACTOR, title: title.slice(0, 200), description, assigned_to: who, due_date: todayIST(),
       priority, related_service_id: row.category_id, related_service_entry_id: row.service_entry_id,
       source: TASK_SOURCE, customer_name: row.customer_name, customer_phone: row.phone,
     }, client);
@@ -436,6 +462,82 @@ export async function runDuePortalChecks({ limit = BATCH } = {}) {
     await sleep(PAUSE_MS);
   }
   return summary;
+}
+
+const RECHECK_LOOKBACK_DAYS = 180; // older applications are left alone
+const MAX_RECHECK_OPEN = 10;       // open reminders per staff member; the rest come as these are done
+
+/**
+ * Portals only staff can check (a CAPTCHA every time): an open application nobody has looked at
+ * there for a week gets a reminder task, and again a week later if still nobody has. Not while it
+ * has another automatic task, which already asks staff to look at it.
+ * `trackingIds` limits the run to those applications (tests).
+ */
+export async function runRecheckTasks({ trackingIds = null } = {}) {
+  let made = 0;
+  for (const [key, portal] of Object.entries(PORTALS).filter(([, p]) => p.recheckDays)) {
+    const { rows } = await pool.query(
+      `SELECT st.id, st.application_number, st.portal_state, st.assigned_to, se.staff_id AS entry_staff_id, se.category_id,
+              se.id AS service_entry_id, se.customer_name, se.phone, s.name AS service_name, sub.name AS subcategory_name,
+              to_char(st.portal_checked_at, 'DD Mon YYYY') AS checked_text
+         FROM service_tracking st
+         JOIN service_entries se ON se.id = st.service_entry_id
+         JOIN services s ON s.id = se.category_id
+         LEFT JOIN subcategories sub ON sub.id = se.subcategory_id
+        WHERE s.portal = $1
+          AND st.status IN ('pending', 'in_progress', 'resubmit', 'rejected')
+          AND ($4::int[] IS NULL OR st.id = ANY($4::int[]))
+          AND se.created_at > LOCALTIMESTAMP - make_interval(days => $3)
+          AND GREATEST(se.created_at, st.portal_checked_at) < LOCALTIMESTAMP - make_interval(days => $2)
+          AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.related_tracking_id = st.id
+                             AND t.source = ANY($5::text[]) AND t.status IN ('pending', 'in_progress'))
+          AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.related_tracking_id = st.id
+                             AND t.follow_up_ref LIKE 'portal:%:recheck:%'
+                             AND t.created_at > LOCALTIMESTAMP - make_interval(days => $2))
+        ORDER BY GREATEST(se.created_at, st.portal_checked_at), st.id`,
+      [key, portal.recheckDays, RECHECK_LOOKBACK_DAYS, trackingIds, [TASK_SOURCE, FOLLOW_UP_SOURCE]]
+    );
+    const { rows: open } = await pool.query(
+      `SELECT assigned_to, COUNT(*)::int AS n FROM tasks
+        WHERE source = $1 AND status IN ('pending', 'in_progress') AND follow_up_ref LIKE 'portal:%:recheck:%'
+        GROUP BY assigned_to`,
+      [TASK_SOURCE]
+    );
+    const perStaff = new Map(open.map((r) => [Number(r.assigned_to), r.n]));
+    for (const row of rows) {
+      if (!portal.numberOk(row.application_number)) continue; // nothing to look up yet
+      if (lastState(portal, row)?.closed) continue; // approved or rejected there: no more news to come
+      const who = await taskOwner(row);
+      if (!who || (perStaff.get(who) || 0) >= MAX_RECHECK_OPEN) continue;
+      const byHand = portal.readable && !portal.readable(row.subcategory_name);
+      const ok = await staffTask(row, `recheck:${todayIST()}`, {
+        title: `Check on ${portal.label}: ${row.customer_name || "customer"}`,
+        description: `${[row.service_name, row.subcategory_name].filter(Boolean).join(" · ")}, application no. ${row.application_number}\n`
+          + (row.checked_text ? `Last looked at on ${portal.label} on ${row.checked_text}.\n` : `Not looked at on ${portal.label} from Sahayi yet.\n`)
+          + `Open the application (TR-${row.id}) in Service Tracking, click "Open on ${portal.label}" and type the CAPTCHA.\n`
+          + (byHand
+            ? "Then change the status in Sahayi to match and complete this task."
+            : "This task closes by itself once the Sahayi Portal Helper has read the result. Without it, change the status by hand and complete this task."),
+        priority: "medium",
+      });
+      if (!ok) continue;
+      perStaff.set(who, (perStaff.get(who) || 0) + 1);
+      made++;
+    }
+  }
+  return made;
+}
+
+/** Closes an application's open "Check on …" reminders. */
+async function closeRecheckTasks(db, trackingId) {
+  const { rows } = await db.query(
+    `UPDATE tasks SET status = 'completed', completed_at = NOW(), updated_at = NOW()
+      WHERE related_tracking_id = $1 AND source = $2 AND status IN ('pending', 'in_progress')
+        AND follow_up_ref LIKE 'portal:%:recheck:%'
+      RETURNING id`,
+    [trackingId, TASK_SOURCE]
+  );
+  if (rows.length) await db.query(`DELETE FROM calendar_events WHERE related_task_id = ANY($1::int[])`, [rows.map((r) => r.id)]);
 }
 
 const VISIT_GRACE_DAYS = 2;      // the acknowledgement email usually comes the same day

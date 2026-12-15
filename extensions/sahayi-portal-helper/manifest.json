@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Sahayi Portal Helper",
-  "version": "1.3.2",
-  "description": "When you open an application on eDistrict, UIDAI or UTIITSL from Sahayi, reads its status there and updates Sahayi.",
+  "version": "1.4.0",
+  "description": "When you open an application on eDistrict, UIDAI, UTIITSL or Civil Supplies from Sahayi, reads its status there and updates Sahayi.",
   "permissions": [
     "storage"
   ],
@@ -33,7 +33,8 @@
         "https://myaadhaarbeta.uidai.gov.in/CheckAadhaarStatus*",
         "https://myaadhaar.uidai.gov.in/CheckAadhaarStatus*",
         "https://www.trackpan.utiitsl.com/PANONLINE/forms/TrackPan/*",
-        "https://trackpan.utiitsl.com/PANONLINE/forms/TrackPan/*"
+        "https://trackpan.utiitsl.com/PANONLINE/forms/TrackPan/*",
+        "https://etso.civilsupplieskerala.gov.in/index.php/c_check_appl_status*"
       ],
       "js": [
         "here.js"
@@ -77,6 +78,15 @@
       ],
       "js": [
         "utiitsl.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://etso.civilsupplieskerala.gov.in/index.php/c_check_appl_status*"
+      ],
+      "js": [
+        "civilsupplies.js"
       ],
       "run_at": "document_start"
     }

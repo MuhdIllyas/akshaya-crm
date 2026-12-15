@@ -6,7 +6,7 @@ import jwt from "jsonwebtoken";
 import pool from "../db.js";
 import { scheduleForEachOrg } from "../tenancy/jobs.js";
 import { currentTenant } from "../tenancy/context.js";
-import { PORTALS, PORTAL_OPTIONS, portalNumber, numberOf, missingFor, isChecked, checkApplication, reportPortalStatus, runDuePortalChecks, runMissingFileNumberTasks, closeFileNumberTasks } from "../utils/portalAgents.js";
+import { PORTALS, PORTAL_OPTIONS, portalNumber, numberOf, missingFor, isChecked, checkApplication, reportPortalStatus, runDuePortalChecks, runMissingFileNumberTasks, closeFileNumberTasks, runRecheckTasks, lastState } from "../utils/portalAgents.js";
 
 const router = express.Router();
 
@@ -119,9 +119,9 @@ router.get("/tracking/:id", async (req, res) => {
       // and the token it reports with
       return res.json({
         statusKey: row.status_key, // so an open page can tell it is behind
-        state: row.portal_state,
+        state: lastState(p, row),
         checkedAt: row.portal_checked_at,
-        reportToken: p.parseStatus && p.numberOk(row.application_number) ? reportToken(row, req) : null,
+        reportToken: p.parseStatus && p.numberOk(row.application_number) && (p.readable?.(row.subcategory_name) ?? true) ? reportToken(row, req) : null,
         portal: row.portal,
         portalLabel: p.label,
         kind: "link",
@@ -195,6 +195,19 @@ scheduleForEachOrg("40 9 * * 1-6", async () => {
     if (r.made || r.closed) console.log(`[portal agent] file number tasks: ${r.made} made, ${r.closed} closed`);
   } catch (err) {
     console.error("[CRON] missing file numbers failed:", err.message);
+  }
+}, { timezone: "Asia/Kolkata" });
+
+// Ration cards nobody has looked at on the portal for a week: a reminder, each working morning
+// (after the 9:30 follow-ups, so an application never gets both)
+scheduleForEachOrg("50 9 * * 1-6", async () => {
+  try {
+    const { rows } = await pool.query(`SELECT to_regclass('public.portal_checks') IS NOT NULL AS ok`);
+    if (!rows[0]?.ok) return;
+    const made = await runRecheckTasks();
+    if (made) console.log(`[portal agent] ${made} reminders to check a portal`);
+  } catch (err) {
+    console.error("[CRON] portal reminders failed:", err.message);
   }
 }, { timezone: "Asia/Kolkata" });
 

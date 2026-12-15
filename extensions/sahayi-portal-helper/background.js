@@ -15,7 +15,7 @@ const apiOrigin = (api) => {
 };
 const cleanNo = (n) => String(n || "").trim().toUpperCase().replace(/[\s/-]/g, "");
 const keyFor = (portal, applNo) => `open:${portal}:${cleanNo(applNo)}`;
-const HANDOFF_MS = 30 * 60 * 1000; // a portal tab that needs the number filled in (UIDAI, UTIITSL)
+const HANDOFF_MS = 30 * 60 * 1000; // a portal tab that needs the number filled in (UIDAI, UTIITSL, Civil Supplies)
 const HANDOFF = /^[a-z0-9]{8,24}$/;
 
 async function remember(entry) {
@@ -42,11 +42,12 @@ async function handoff(code) {
 const ONE_TAB = {
   uidai: /^https:\/\/myaadhaar(beta)?\.uidai\.gov\.in\/CheckAadhaarStatus(\/[a-z]{2})?#sahayi=[a-z0-9]{8,24}$/,
   utiitsl: /^https:\/\/www\.trackpan\.utiitsl\.com\/PANONLINE\/forms\/TrackPan\/trackApp#sahayi=[a-z0-9]{8,24}$/,
+  civilsupplies: /^https:\/\/etso\.civilsupplieskerala\.gov\.in\/index\.php\/c_check_appl_status#sahayi=[a-z0-9]{8,24}$/,
   edistrict: /^https:\/\/edistrict\.kerala\.gov\.in\/openSearch\.do\?[\w=&]+$/,
 };
 // Every application has the same address there (only the code after "#" differs), so the page
-// has to reload itself (uidai.js, utiitsl.js)
-const RELOADS_ITSELF = new Set(["uidai", "utiitsl"]);
+// has to reload itself (uidai.js, utiitsl.js, civilsupplies.js)
+const RELOADS_ITSELF = new Set(["uidai", "utiitsl", "civilsupplies"]);
 
 // Sahayi opens a tab itself when it hasn't heard from us after 3 s (the browser may only just be
 // starting this extension): past this, leave it to Sahayi, or there would be two
