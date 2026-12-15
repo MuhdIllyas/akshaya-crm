@@ -210,6 +210,22 @@ function Drawer({ onClose, children }) {
   );
 }
 
+/** [width in px, ref]: follows the element's width; 0 until it is on screen. */
+function useMeasuredWidth() {
+  const [width, setWidth] = useState(0);
+  const observer = useRef(null);
+  const ref = useCallback((node) => {
+    observer.current?.disconnect();
+    observer.current = null;
+    if (!node) return;
+    setWidth(Math.round(node.getBoundingClientRect().width));
+    if (typeof ResizeObserver === 'undefined') return;
+    observer.current = new ResizeObserver(([entry]) => setWidth(Math.round(entry.contentRect.width)));
+    observer.current.observe(node);
+  }, []);
+  return [width, ref];
+}
+
 const TrackServicePage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -328,25 +344,15 @@ const TrackServicePage = () => {
   };
 
   const [activeTab, setActiveTab] = useState('overview');
-  // Width of the detail area (see renderServiceDetail)
-  const [detailWidth, setDetailWidth] = useState(0);
+  // Widths of the detail area (see renderServiceDetail) and of the table (renderTable)
+  const [detailWidth, detailMeasureRef] = useMeasuredWidth();
+  const [tableWidth, tableRef] = useMeasuredWidth();
   const [quickUpdateOpen, setQuickUpdateOpen] = useState(() => {
     try { return localStorage.getItem('trackQuickUpdateOpen') !== '0'; } catch { return true; }
   });
   useEffect(() => {
     try { localStorage.setItem('trackQuickUpdateOpen', quickUpdateOpen ? '1' : '0'); } catch { /* ignore */ }
   }, [quickUpdateOpen]);
-  const detailObserver = useRef(null);
-  const detailMeasureRef = useCallback((node) => {
-    detailObserver.current?.disconnect();
-    detailObserver.current = null;
-    if (!node) return;
-    setDetailWidth(Math.round(node.getBoundingClientRect().width));
-    if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(([entry]) => setDetailWidth(Math.round(entry.contentRect.width)));
-    ro.observe(node);
-    detailObserver.current = ro;
-  }, []);
   const [trackingFormData, setTrackingFormData] = useState({
     applicationNumber: '',
     currentStep: '',
@@ -2187,20 +2193,27 @@ const TrackServicePage = () => {
     </div>
   );
 
+  // Narrow table: columns fold into each other rather than cutting their text.
+  // Under 1240 px "In status" goes below the status; under 960 px the service goes below
+  // the customer and the delivery date below the staff member.
+  const foldSince = tableWidth > 0 && tableWidth < 1240;
+  const foldMore = tableWidth > 0 && tableWidth < 960;
+  const tableCols = 8 - (foldSince ? 1 : 0) - (foldMore ? 2 : 0);
+
   const renderTable = () => (
-    <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+    <div ref={tableRef} className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
       <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse min-w-[1000px]">
+        <table className={`w-full text-left border-collapse table-fixed ${foldMore ? 'min-w-[720px]' : ''}`}>
           <thead>
             <tr className="bg-gray-50 border-b border-gray-200 text-[11px] text-gray-500 uppercase tracking-wider">
               <th className="px-4 py-2.5 font-semibold">Customer</th>
-              <th className="px-4 py-2.5 font-semibold">Service</th>
-              <th className="px-4 py-2.5 font-semibold w-40">Application no.</th>
-              <th className="px-4 py-2.5 font-semibold w-36">Status</th>
-              <th className="px-4 py-2.5 font-semibold w-40">In status</th>
-              <th className="px-4 py-2.5 font-semibold w-40">Assigned</th>
-              <th className="px-4 py-2.5 font-semibold w-36">Delivery</th>
-              <th className="px-4 py-2.5 font-semibold text-right w-24"></th>
+              {!foldMore && <th className="px-4 py-2.5 font-semibold">Service</th>}
+              <th className="px-3 py-2.5 font-semibold w-[176px]">Application no.</th>
+              <th className="px-3 py-2.5 font-semibold w-[190px]">Status</th>
+              {!foldSince && <th className="px-3 py-2.5 font-semibold w-[130px]">In status</th>}
+              <th className="px-3 py-2.5 font-semibold w-[156px]">{foldMore ? 'Assigned, delivery' : 'Assigned'}</th>
+              {!foldMore && <th className="px-3 py-2.5 font-semibold w-[146px]">Delivery</th>}
+              <th className="px-2 py-2.5 font-semibold text-right w-[76px]"><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>
@@ -2209,7 +2222,7 @@ const TrackServicePage = () => {
               .map(([date, dateServices]) => (
               <React.Fragment key={date}>
                 <tr className="bg-gray-50/80">
-                  <td colSpan="8" className="px-4 py-1.5 text-[11px] font-bold text-gray-600 uppercase tracking-wider border-y border-gray-100">
+                  <td colSpan={tableCols} className="px-4 py-1.5 text-[11px] font-bold text-gray-600 uppercase tracking-wider border-y border-gray-100">
                     {date === 'Unknown Date' ? date : formatDate(date)}
                     <span className="ml-2 text-gray-400 font-medium normal-case">{dateServices.length} {dateServices.length === 1 ? 'entry' : 'entries'}</span>
                   </td>
@@ -2217,6 +2230,21 @@ const TrackServicePage = () => {
                 {dateServices.map(service => {
                   const selected = selectedService?.id === service.id;
                   const cfg = statusConfig[service.status] || statusConfig['Pending'];
+                  const since = (
+                    <span className={`text-xs ${service.overdueInStatus ? 'text-rose-600 font-semibold' : 'text-gray-500'}`}>
+                      {daysSince(service.statusChangedAt) ? (daysSince(service.statusChangedAt) === 'today' ? 'Today' : daysSince(service.statusChangedAt)) : '—'}
+                      {service.overdueInStatus ? ' · overdue' : ''}
+                    </span>
+                  );
+                  const delivery = (
+                    <input
+                      type="date"
+                      aria-label="Expected delivery"
+                      value={formatDateForInput(service.rawEstimatedDelivery)}
+                      onChange={(e) => handleInlineTrackingUpdate(service, { estimatedDelivery: e.target.value })}
+                      className={cellSelect}
+                    />
+                  );
                   return (
                     <tr
                       key={service.id}
@@ -2224,17 +2252,22 @@ const TrackServicePage = () => {
                     >
                       <td className="px-4 py-2.5">
                         <button onClick={() => handleServiceSelect(service)} className="text-left group">
-                          <div className="text-sm font-semibold text-gray-900 group-hover:text-navy-800 whitespace-nowrap">{service.customerName}</div>
+                          <div className="text-sm font-semibold text-gray-900 group-hover:text-navy-800 break-words">{service.customerName}</div>
                           <div className="text-xs text-gray-500">{service.phone || 'N/A'}</div>
+                          {foldMore && (
+                            <div className="text-xs text-gray-700 break-words">
+                              {[service.serviceType, service.subcategoryName !== 'N/A' && service.subcategoryName].filter(Boolean).join(' · ')}
+                            </div>
+                          )}
                         </button>
                       </td>
-                      <td className="px-4 py-2.5">
-                        <div className="text-sm text-gray-900 truncate max-w-[200px]" title={service.serviceType}>{service.serviceType}</div>
+                      {!foldMore && <td className="px-4 py-2.5">
+                        <div className="text-sm text-gray-900 break-words">{service.serviceType}</div>
                         {service.subcategoryName && service.subcategoryName !== 'N/A' && (
-                          <div className="text-xs text-gray-500 truncate max-w-[200px]" title={service.subcategoryName}>{service.subcategoryName}</div>
+                          <div className="text-xs text-gray-500 break-words">{service.subcategoryName}</div>
                         )}
-                      </td>
-                      <td className="px-4 py-2.5">
+                      </td>}
+                      <td className="px-3 py-2.5">
                         <ApplicationNumberField
                           variant="cell"
                           value={service.applicationNumber || ''}
@@ -2242,22 +2275,18 @@ const TrackServicePage = () => {
                           onSave={(v) => handleInlineTrackingUpdate(service, { applicationNumber: v })}
                         />
                       </td>
-                      <td className="px-4 py-2.5">
+                      <td className="px-3 py-2.5">
                         <select
                           value={currentStatus(service.statusList, service.statusKey, service.stage, service.currentStep)?.key || ''}
                           onChange={(e) => handleUpdateStatus(service.id, { statusKey: e.target.value })}
-                          className={`w-full text-[11px] font-bold rounded-full px-2.5 py-1 border outline-none cursor-pointer ${cfg.bg} ${cfg.color} ${cfg.border}`}
+                          className={`w-full text-[11px] font-bold rounded-full pl-2 pr-0.5 py-1 border outline-none cursor-pointer ${cfg.bg} ${cfg.color} ${cfg.border}`}
                         >
                           {(service.statusList || []).map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
                         </select>
+                        {foldSince && <div className="mt-1 pl-2">{since}</div>}
                       </td>
-                      <td className="px-4 py-2.5">
-                        <span className={`text-xs ${service.overdueInStatus ? 'text-rose-600 font-semibold' : 'text-gray-500'}`}>
-                          {daysSince(service.statusChangedAt) ? (daysSince(service.statusChangedAt) === 'today' ? 'Today' : daysSince(service.statusChangedAt)) : '—'}
-                          {service.overdueInStatus ? ' · overdue' : ''}
-                        </span>
-                      </td>
-                      <td className="px-4 py-2.5">
+                      {!foldSince && <td className="px-3 py-2.5">{since}</td>}
+                      <td className="px-3 py-2.5">
                         <select
                           value={service.assignedToId || ''}
                           onChange={(e) => handleInlineTrackingUpdate(service, { assignedTo: e.target.value })}
@@ -2266,16 +2295,10 @@ const TrackServicePage = () => {
                           <option value="">Unassigned</option>
                           {staffList.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                         </select>
+                        {foldMore && <div className="mt-1.5">{delivery}</div>}
                       </td>
-                      <td className="px-4 py-2.5">
-                        <input
-                          type="date"
-                          value={formatDateForInput(service.rawEstimatedDelivery)}
-                          onChange={(e) => handleInlineTrackingUpdate(service, { estimatedDelivery: e.target.value })}
-                          className={cellSelect}
-                        />
-                      </td>
-                      <td className="px-4 py-2.5">
+                      {!foldMore && <td className="px-3 py-2.5">{delivery}</td>}
+                      <td className="px-2 py-2.5">
                         <div className="flex items-center justify-end gap-1">
                           <button
                             onClick={() => handleNotifyCustomer(service)}
@@ -2301,7 +2324,7 @@ const TrackServicePage = () => {
 
             {services.length === 0 && (
               <tr>
-                <td colSpan="8" className="text-center py-16 text-gray-500">
+                <td colSpan={tableCols} className="text-center py-16 text-gray-500">
                   <FiSearch className="mx-auto h-10 w-10 mb-3 opacity-30" />
                   <p className="text-base font-medium text-gray-900">No applications found</p>
                   <p className="text-sm mt-1">Try a different period or remove some filters.</p>
