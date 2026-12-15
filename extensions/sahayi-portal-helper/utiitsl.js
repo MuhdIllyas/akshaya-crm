@@ -116,15 +116,20 @@
     }, true);
   }
 
-  /** The result table: { applNo, status }, or null when this isn't a result page. */
+  /**
+   * The result table: { applNo, status }; null when this isn't a result page, and { several: true }
+   * when the page lists more than one result, as it isn't clear then which one counts.
+   */
   function readResult() {
     const out = {};
+    const found = { applNo: new Set(), status: new Set() };
     for (const row of document.querySelectorAll("tr")) {
       if (row.querySelector("table") || row.cells.length < 2) continue;
       const name = row.cells[0].textContent.replace(/[\s:]+/g, " ").trim().toLowerCase();
-      if (name === "application coupon number") out.applNo = asCoupon(row.cells[1].textContent);
-      if (name === "status") out.status = row.cells[1].innerText; // keeps its line breaks
+      if (name === "application coupon number") found.applNo.add(out.applNo = asCoupon(row.cells[1].textContent));
+      if (name === "status") found.status.add(out.status = row.cells[1].innerText); // keeps its line breaks
     }
+    if (found.applNo.size > 1 || found.status.size > 1) return { several: true };
     if (!out.applNo || !out.status) return null;
     // The sentence can name the customer's (masked) email address: never pass that on
     const status = out.status.replace(/\S+@\S+/g, "").replace(/\s+/g, " ").trim();
@@ -138,6 +143,10 @@
     }
     const result = readResult();
     if (!result) return;
+    if (result.several) {
+      banner("UTIITSL shows more than one result here, so Sahayi was not updated. Change the status in Sahayi yourself.", "error");
+      return;
+    }
     chrome.runtime.sendMessage({ type: "report", portal: "utiitsl", ...result }, (r) => {
       if (chrome.runtime.lastError || !r || r.state === "none") return; // not opened from Sahayi
       banner(r.message, r.state === "ok" ? (r.changed ? "ok" : "info") : "error");

@@ -55,11 +55,18 @@ const isFresh = (since) => {
   return !d || Number.isNaN(d.getTime()) ? false : Date.now() - d.getTime() <= FRESH_DAYS * DAY_MS;
 };
 
+/**
+ * Checked less than a minute ago? The database works out the age: portal_checked_at has no time
+ * zone, so a server whose clock isn't on India time would read it as hours in the future.
+ */
+const justChecked = (row) => row.checked_ms_ago != null && Number(row.checked_ms_ago) < MANUAL_MIN_GAP_MS;
+
 async function loadApplication(db, trackingId, lock = false) {
   const { rows } = await db.query(
     `SELECT st.*, se.category_id, se.subcategory_id, se.customer_name, se.phone, se.staff_id AS entry_staff_id,
             se.customer_service_id, sf.centre_id, s.name AS service_name, s.portal,
-            s.status_list AS service_list, sub.status_list AS sub_list
+            s.status_list AS service_list, sub.status_list AS sub_list,
+            EXTRACT(EPOCH FROM (LOCALTIMESTAMP - st.portal_checked_at)) * 1000 AS checked_ms_ago
        FROM service_tracking st
        JOIN service_entries se ON se.id = st.service_entry_id
        JOIN services s ON s.id = se.category_id
@@ -108,7 +115,7 @@ export async function checkApplication(trackingId, { manual = false, staffId = n
   if (!portal) return { ok: false, error: "This service isn't checked on a portal" };
   if (!isChecked(row.portal)) return { ok: false, error: `${portal.label} can't be checked automatically` };
 
-  if (manual && row.portal_checked_at && Date.now() - new Date(row.portal_checked_at).getTime() < MANUAL_MIN_GAP_MS) {
+  if (manual && justChecked(row)) {
     return { ok: true, skipped: "Checked less than a minute ago", outcome: row.portal_state?.outcome, label: row.portal_state?.label };
   }
 
@@ -154,8 +161,7 @@ export async function reportPortalStatus(trackingId, { number, statusText, extra
   if (!own || own !== portalNumber(portal, number)) {
     return { ok: false, error: `That page is for application ${number}, but this application's number is ${own || "not set"}` };
   }
-  if (row.portal_checked_at && Date.now() - new Date(row.portal_checked_at).getTime() < MANUAL_MIN_GAP_MS
-      && row.portal_state?.status === String(statusText || "").trim()) {
+  if (justChecked(row) && row.portal_state?.status === String(statusText || "").trim()) {
     return { ok: true, skipped: "Already updated a moment ago", message: "Already updated a moment ago.", outcome: row.portal_state.outcome, label: row.portal_state.label };
   }
   const result = portal.parseStatus(statusText, extra);
@@ -191,6 +197,10 @@ async function applyResult(row, portal, result, { manual, staffId, fresh }) {
     // A late application the portal still shows as processing: staff marked it Delayed on purpose
     if (!decision && result.outcome === "running" && /delay/i.test(`${fromItem.key || ""} ${fromItem.label || ""}`)) {
       keptWhy = `${portal.label} is still processing it`;
+    }
+    // Completed here, but the portal says otherwise: never moved back by itself, but say so
+    if (normalizeStage(cur.status) === "completed" && ["running", "returned"].includes(result.outcome)) {
+      keptWhy = "the two don't match, so check which one is right";
     }
 
     await db.query(
