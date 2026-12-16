@@ -6,6 +6,7 @@ import { FiUser, FiMail, FiPhone, FiPhoneCall, FiUsers, FiCalendar, FiBriefcase,
 import ChangePasswordModal from "../../components/ChangePasswordModal"; // we'll create this
 import AlertSettingsCard from "../../components/AlertSettingsCard";
 import ColourThemeCard from "../../components/ColourThemeCard";
+import BackgroundPhotoCard from "../../components/BackgroundPhotoCard";
 import YearRecapCard from "../../components/recap/YearRecapCard";
 
 const MyProfile = () => {
@@ -375,6 +376,7 @@ const MyProfile = () => {
 
       <div className="flex min-w-0 flex-col gap-6 xl:flex-1 xl:min-w-[340px]">
         {["staff", "supervisor"].includes(localStorage.getItem("role")) && <YearRecapCard />}
+        <BackgroundPhotoCard />
         <ColourThemeCard />
         <AlertSettingsCard />
       </div>

@@ -1,17 +1,24 @@
-import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Chart } from 'chart.js';
 import axios from 'axios';
 import { DEFAULT_THEME, THEMES, findTheme, normalizeTheme } from '../theme/themes';
+import { DEFAULT_PHOTO_OPTIONS, PHOTO_THEME, buildPhotoTheme, preparePhoto, prefersDark } from '../theme/photoTheme';
 
 const STORAGE_KEY = 'akshaya-theme';
 // The colour theme is saved on the staff account; this copy lets index.html apply it before first paint.
 const COLOUR_THEME_KEY = 'akshaya-colour-theme';
+// The background photo ({ url, settings }) and its theme as CSS, also for index.html.
+const PHOTO_KEY = 'akshaya-photo';
+const PHOTO_CSS_KEY = 'akshaya-photo-css';
 const PREFERENCES = ['light', 'dark', 'system'];
 
 // Dashboards, login and customer pages (including registration) follow the theme;
 // the other public pages stay light. Keep in sync with the inline script in index.html.
 const THEMED_PATH = /^\/(dashboard|login|customer\/)/;
+
+// The background photo is for staff pages only, not the sign-in page or customers.
+const PHOTO_PATH = /^\/dashboard/;
 
 const systemQuery = () => window.matchMedia('(prefers-color-scheme: dark)');
 
@@ -83,19 +90,33 @@ Chart.register({
   },
 });
 
-const applyChartTheme = (isDark, themeId) => {
+const applyChartTheme = (isDark, { chart }) => {
   const mode = isDark ? 'dark' : 'light';
-  const { chart } = THEMES.find((theme) => theme.id === themeId) ?? THEMES[0];
   chartPalette = isDark ? { ...chart.light, ...chart.dark } : chart.light;
   Chart.defaults.color = CHART_TEXT[mode];
   Chart.defaults.borderColor = CHART_GRID[mode];
   Object.values(Chart.instances).forEach((instance) => instance.update('none'));
 };
 
-const applyColourTheme = (themeId) => {
+// What is on screen now, so withLightTheme can put it back.
+let activeTheme = THEMES[0];
+
+// The photo theme is different for everyone, so its CSS goes in a <style> tag.
+const applyPhotoCss = (css) => {
+  let style = document.getElementById('photo-theme');
+  if (!style) {
+    style = document.createElement('style');
+    style.id = 'photo-theme';
+    document.head.appendChild(style);
+  }
+  if (style.textContent !== css) style.textContent = css;
+};
+
+const applyColourTheme = (theme) => {
   const root = document.documentElement;
-  if (themeId === DEFAULT_THEME) delete root.dataset.theme;
-  else root.dataset.theme = themeId;
+  if (theme.css) applyPhotoCss(theme.css);
+  if (theme.id === DEFAULT_THEME) delete root.dataset.theme;
+  else root.dataset.theme = theme.id;
 };
 
 /**
@@ -105,28 +126,60 @@ const applyColourTheme = (themeId) => {
 export const withLightTheme = async (capture) => {
   const root = document.documentElement;
   const wasDark = root.classList.contains('dark');
-  const themeId = normalizeTheme(root.dataset.theme);
-  if (!wasDark && themeId === DEFAULT_THEME) return capture();
+  const theme = activeTheme;
+  if (!wasDark && theme.id === DEFAULT_THEME) return capture();
 
   root.classList.remove('dark');
-  applyColourTheme(DEFAULT_THEME);
-  applyChartTheme(false, DEFAULT_THEME);
+  applyColourTheme(THEMES[0]);
+  applyChartTheme(false, THEMES[0]);
   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   try {
     return await capture();
   } finally {
     root.classList.toggle('dark', wasDark);
-    applyColourTheme(themeId);
-    applyChartTheme(wasDark, themeId);
+    applyColourTheme(theme);
+    applyChartTheme(wasDark, theme);
   }
 };
 
+const readPhoto = () => {
+  try {
+    const stored = JSON.parse(localStorage.getItem(PHOTO_KEY));
+    return stored?.url && stored?.settings ? stored : null;
+  } catch {
+    return null;
+  }
+};
+
+const storePhoto = (photo) => {
+  try {
+    if (photo) {
+      localStorage.setItem(PHOTO_KEY, JSON.stringify(photo));
+      localStorage.setItem(PHOTO_CSS_KEY, buildPhotoTheme(photo.settings).css);
+    } else {
+      localStorage.removeItem(PHOTO_KEY);
+      localStorage.removeItem(PHOTO_CSS_KEY);
+    }
+  } catch {
+    // Private browsing can block storage; the photo still shows until reload.
+  }
+};
+
+// 'photo' only counts while there is a photo to show.
+const pickTheme = (id, photo) => (id === PHOTO_THEME && photo ? PHOTO_THEME : normalizeTheme(id));
+
 const readColourTheme = () => {
   try {
-    return normalizeTheme(localStorage.getItem(COLOUR_THEME_KEY));
+    return pickTheme(localStorage.getItem(COLOUR_THEME_KEY), readPhoto());
   } catch {
     return DEFAULT_THEME;
   }
+};
+
+const apiUrl = (path) => `${import.meta.env.VITE_API_URL}${path}`;
+const authHeaders = () => {
+  const token = localStorage.getItem('token')?.trim();
+  return token ? { Authorization: `Bearer ${token}` } : null;
 };
 
 const storeColourTheme = (themeId) => {
@@ -144,13 +197,19 @@ export const ThemeProvider = ({ children }) => {
   const [preference, setPreferenceState] = useState(readPreference);
   const [systemDark, setSystemDark] = useState(() => systemQuery().matches);
   const [colourTheme, setColourThemeState] = useState(readColourTheme);
+  const [photo, setPhotoState] = useState(readPhoto);
+  // Set while a slider or colour change waits to be saved, so a session check can't undo it.
+  const pendingSave = useRef(null);
 
   useEffect(() => {
     const query = systemQuery();
     const onSystemChange = (event) => setSystemDark(event.matches);
     const onStorage = (event) => {
       if (event.key === STORAGE_KEY) setPreferenceState(readPreference());
-      if (event.key === COLOUR_THEME_KEY) setColourThemeState(readColourTheme());
+      if (event.key === COLOUR_THEME_KEY || event.key === PHOTO_KEY) {
+        setPhotoState(readPhoto());
+        setColourThemeState(readColourTheme());
+      }
     };
     query.addEventListener('change', onSystemChange);
     window.addEventListener('storage', onStorage);
@@ -163,13 +222,19 @@ export const ThemeProvider = ({ children }) => {
   const wantsDark = preference === 'dark' || (preference === 'system' && systemDark);
   const themedPage = THEMED_PATH.test(pathname);
   const isDark = wantsDark && themedPage;
-  const activeColourTheme = themedPage ? colourTheme : DEFAULT_THEME;
+  const photoSettings = photo?.settings;
+  const photoActive = colourTheme === PHOTO_THEME && !!photo && PHOTO_PATH.test(pathname);
+  const theme = useMemo(() => {
+    if (photoActive) return buildPhotoTheme(photoSettings);
+    return findTheme(themedPage ? colourTheme : DEFAULT_THEME);
+  }, [photoActive, photoSettings, themedPage, colourTheme]);
 
   useLayoutEffect(() => {
     document.documentElement.classList.toggle('dark', isDark);
-    applyColourTheme(activeColourTheme);
-    applyChartTheme(isDark, activeColourTheme);
-  }, [isDark, activeColourTheme]);
+    activeTheme = theme;
+    applyColourTheme(theme);
+    applyChartTheme(isDark, theme);
+  }, [isDark, theme]);
 
   const setPreference = useCallback((next) => {
     setPreferenceState(next);
@@ -182,34 +247,90 @@ export const ThemeProvider = ({ children }) => {
 
   // Picked in the sidebar: apply now and save to the staff account.
   const setColourTheme = useCallback((next) => {
-    const themeId = normalizeTheme(next);
+    const themeId = pickTheme(next, readPhoto());
     setColourThemeState(themeId);
     storeColourTheme(themeId);
-    const token = localStorage.getItem('token')?.trim();
-    if (!token) return;
+    const headers = authHeaders();
+    if (!headers) return;
     axios
-      .put(`${import.meta.env.VITE_API_URL}/api/staff/me/theme`, { theme: themeId }, {
-        headers: { Authorization: `Bearer ${token}` },
-      })
+      .put(apiUrl('/api/staff/me/theme'), { theme: themeId }, { headers })
       .catch((err) => console.warn('Could not save colour theme to the account', err?.message));
   }, []);
 
   // The theme saved on the account, from the login or session-check response.
-  const adoptAccountColourTheme = useCallback((saved) => {
-    const themeId = normalizeTheme(saved);
+  const adoptAccountColourTheme = useCallback((account) => {
+    if (pendingSave.current) return;
+    const { ui_theme: saved, ui_photo: url, ui_photo_settings: settings } = account ?? {};
+    const nextPhoto = url && settings ? { url, settings } : null;
+    // Session checks run on every page: keep the same object when nothing changed
+    setPhotoState((current) => (JSON.stringify(current) === JSON.stringify(nextPhoto) ? current : nextPhoto));
+    storePhoto(nextPhoto);
+    const themeId = pickTheme(saved, nextPhoto);
+    setColourThemeState(themeId);
+    storeColourTheme(themeId);
+  }, []);
+
+  // New background photo: match the colours, save it, and switch to it. Throws with a message to show.
+  const uploadPhoto = useCallback(async (file) => {
+    const { blob, info } = await preparePhoto(file);
+    const form = new FormData();
+    form.append('photo', blob, 'background.jpg');
+    form.append('settings', JSON.stringify({ ...DEFAULT_PHOTO_OPTIONS, info }));
+    const { data } = await axios.post(apiUrl('/api/staff/me/background'), form, { headers: authHeaders() ?? {} });
+    clearTimeout(pendingSave.current);
+    pendingSave.current = null;
+    const next = { url: data.ui_photo, settings: data.ui_photo_settings };
+    setPhotoState(next);
+    storePhoto(next);
+    setColourThemeState(PHOTO_THEME);
+    storeColourTheme(PHOTO_THEME);
+    setPreference(prefersDark(info) ? 'dark' : 'light');
+  }, [setPreference]);
+
+  // Colour, blur or card strength: shows at once, saved when the slider stops moving.
+  const updatePhoto = useCallback((change) => {
+    const current = readPhoto();
+    if (!current) return;
+    const next = { ...current, settings: { ...current.settings, ...change } };
+    setPhotoState(next);
+    storePhoto(next);
+    clearTimeout(pendingSave.current);
+    pendingSave.current = setTimeout(async () => {
+      const mine = pendingSave.current;
+      try {
+        await axios.put(apiUrl('/api/staff/me/background'), next.settings, { headers: authHeaders() ?? {} });
+      } catch (err) {
+        console.warn('Could not save the background settings', err?.message);
+      } finally {
+        if (pendingSave.current === mine) pendingSave.current = null;
+      }
+    }, 600);
+  }, []);
+
+  const removePhoto = useCallback(async () => {
+    await axios.delete(apiUrl('/api/staff/me/background'), { headers: authHeaders() ?? {} });
+    clearTimeout(pendingSave.current);
+    pendingSave.current = null;
+    setPhotoState(null);
+    storePhoto(null);
+    const themeId = pickTheme(readColourTheme(), null);
     setColourThemeState(themeId);
     storeColourTheme(themeId);
   }, []);
 
   // Ordered chart colours for the active theme and mode (Recharts takes colours as props).
   const chartColors = useMemo(() => {
-    const { series } = findTheme(activeColourTheme);
+    const { series } = theme;
     return { series: isDark ? series.dark : series.light };
-  }, [activeColourTheme, isDark]);
+  }, [theme, isDark]);
 
   const value = useMemo(
-    () => ({ preference, setPreference, isDark, colourTheme, setColourTheme, adoptAccountColourTheme, chartColors }),
-    [preference, setPreference, isDark, colourTheme, setColourTheme, adoptAccountColourTheme, chartColors]
+    () => ({
+      preference, setPreference, isDark, colourTheme, setColourTheme, adoptAccountColourTheme, chartColors,
+      photo, photoActive, uploadPhoto, updatePhoto, removePhoto,
+    }),
+    [preference, setPreference, isDark, colourTheme, setColourTheme, adoptAccountColourTheme, chartColors,
+      photo, photoActive, uploadPhoto, updatePhoto, removePhoto]
   );
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 };

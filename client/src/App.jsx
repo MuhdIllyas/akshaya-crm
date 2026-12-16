@@ -145,7 +145,7 @@ const ProtectedRoute = ({ allowedRoles, children }) => {
         });
         console.log("ProtectedRoute: Token verification successful");
         // Follow the colour theme saved on the account (staff may have changed it on another computer)
-        if (role !== "customer") adoptAccountColourTheme(response.data.ui_theme);
+        if (role !== "customer") adoptAccountColourTheme(response.data);
         
         // Check role permissions
         if (allowedRoles && !allowedRoles.includes(role)) {

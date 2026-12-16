@@ -31,7 +31,7 @@ export function orgUploadPath(sub = "", root = "uploads") {
 
 /** Top-level names already used under uploads/, which can't be organization slugs. */
 export const RESERVED_UPLOAD_NAMES = [
-  "chat", "staff", "customer-documents", "customers", "customer-photos", "knowledge",
+  "chat", "staff", "staff-backgrounds", "customer-documents", "customers", "customer-photos", "knowledge",
   "printing", "print-jobs", "service-tracking", "service-documents", "collaboration",
   "files", "tasks", "centres", "logos", "temp", "tmp", "reports",
 ];

@@ -1,3 +1,4 @@
+import { getPhotoBackground } from "../utils/photoBackground.js";
 import express from "express";
 import pool from "../db.js";
 import jwt from "jsonwebtoken";
@@ -108,6 +109,7 @@ router.post("/login", async (req, res) => {
       centre_name: user.centre_name || null,
       photo: user.photo || null,
       ui_theme: user.ui_theme || null,
+      ...(await getPhotoBackground(user.id)),
       org_slug: currentTenant().slug,
       // Shown as "Last sign-in" so staff notice if someone else used their account.
       previous_sign_in: await previousSignIn(user.id),
@@ -155,6 +157,7 @@ router.get("/verify", async (req, res) => {
       centre_name: user.centre_name || null,
       photo: user.photo || null,
       ui_theme: user.ui_theme || null,
+      ...(await getPhotoBackground(user.id)),
     });
   } catch (err) {
     console.error("Token verification error:", err.message, err.stack);

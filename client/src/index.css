@@ -3,6 +3,7 @@
 @import "./theme/softDim.css";
 @import "./theme/toast.css";
 @import "./theme/themes.css";
+@import "./theme/photo.css";
 
 @custom-variant dark (&:is(.dark *));
 

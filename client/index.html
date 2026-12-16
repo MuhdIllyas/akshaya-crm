@@ -30,6 +30,15 @@
           if (themed && /^(indigo|emerald|teal|plum|terracotta|slate)$/.test(colour || '')) {
             document.documentElement.setAttribute('data-theme', colour);
           }
+          // Background photo: its colours were worked out earlier and kept as CSS (see src/theme/photoTheme.js).
+          var photoCss = colour === 'photo' && /^\/dashboard/.test(location.pathname) && localStorage.getItem('akshaya-photo-css');
+          if (photoCss) {
+            var style = document.createElement('style');
+            style.id = 'photo-theme';
+            style.textContent = photoCss;
+            document.head.appendChild(style);
+            document.documentElement.setAttribute('data-theme', 'photo');
+          }
         } catch (e) {}
       })();
     </script>

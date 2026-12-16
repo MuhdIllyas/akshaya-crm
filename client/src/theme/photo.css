@@ -1,0 +1,203 @@
+/*
+ * Background photo (My Profile → Background photo).
+ *
+ * The staff member's picture sits behind the whole app, with a light or dark veil over it
+ * that photoTheme.js makes strong enough for text to stay readable. Cards and page
+ * backgrounds become see-through by changing the same surface variables softDim.css uses,
+ * so pages need no changes of their own.
+ *
+ * Only the photo itself is blurred, once. Cards have no backdrop-filter: it is slow on
+ * older computers, and it breaks `position: fixed` popups inside them.
+ *
+ * `.photo-app` is on DashboardLayout's root. Everything needs data-theme="photo", which
+ * withLightTheme() removes for PDF snapshots, and sits inside @media screen for printing.
+ */
+.photo-backdrop { display: none; }
+
+@media screen {
+  :root[data-theme="photo"] {
+    /* Solid surfaces: popups, and the base of the see-through ones */
+    --photo-solid: #fff;
+    --photo-solid-50: var(--photo-50);
+    --photo-solid-100: var(--photo-100);
+    --photo-line: rgb(255 255 255 / 0.75);
+
+    /* Greys dark enough to sit on the photo */
+    --text-color-slate-600: var(--photo-muted);
+    --text-color-slate-500: var(--photo-muted);
+    --text-color-slate-400: var(--photo-faint);
+    --text-color-gray-600: var(--photo-muted);
+    --text-color-gray-500: var(--photo-muted);
+    --text-color-gray-400: var(--photo-faint);
+    --text-color-stone-600: var(--photo-muted);
+    --text-color-stone-500: var(--photo-muted);
+    --text-color-stone-400: var(--photo-faint);
+  }
+  :root:not(.dark)[data-theme="photo"] {
+    --text-color-navy-600: var(--color-navy-700);
+    --text-color-navy-500: var(--color-navy-700);
+    /* Status text keeps its colour, a step or two darker */
+    --text-color-emerald-500: var(--color-emerald-700);
+    --text-color-emerald-600: var(--color-emerald-700);
+    --text-color-emerald-700: var(--color-emerald-800);
+    --text-color-green-500: var(--color-green-700);
+    --text-color-green-600: var(--color-green-700);
+    --text-color-green-700: var(--color-green-800);
+    --text-color-teal-500: var(--color-teal-700);
+    --text-color-teal-600: var(--color-teal-700);
+    --text-color-teal-700: var(--color-teal-800);
+    --text-color-amber-500: var(--color-amber-700);
+    --text-color-amber-600: var(--color-amber-800);
+    --text-color-amber-700: var(--color-amber-800);
+    --text-color-yellow-500: var(--color-yellow-700);
+    --text-color-yellow-600: var(--color-yellow-800);
+    --text-color-yellow-700: var(--color-yellow-800);
+    --text-color-orange-500: var(--color-orange-700);
+    --text-color-orange-600: var(--color-orange-800);
+    --text-color-orange-700: var(--color-orange-800);
+    --text-color-rose-500: var(--color-rose-700);
+    --text-color-rose-600: var(--color-rose-700);
+    --text-color-rose-700: var(--color-rose-800);
+    --text-color-red-500: var(--color-red-700);
+    --text-color-red-600: var(--color-red-700);
+    --text-color-red-700: var(--color-red-800);
+    --text-color-blue-500: var(--color-blue-700);
+    --text-color-blue-600: var(--color-blue-700);
+    --text-color-blue-700: var(--color-blue-800);
+    --text-color-sky-500: var(--color-sky-700);
+    --text-color-sky-600: var(--color-sky-700);
+    --text-color-sky-700: var(--color-sky-800);
+    --text-color-indigo-500: var(--color-indigo-700);
+    --text-color-indigo-600: var(--color-indigo-700);
+    --text-color-indigo-700: var(--color-indigo-800);
+    --text-color-violet-500: var(--color-violet-700);
+    --text-color-violet-600: var(--color-violet-700);
+    --text-color-violet-700: var(--color-violet-800);
+    --text-color-purple-500: var(--color-purple-700);
+    --text-color-purple-600: var(--color-purple-700);
+    --text-color-purple-700: var(--color-purple-800);
+  }
+  :root.dark[data-theme="photo"] {
+    --photo-solid: var(--dm-card);
+    --photo-solid-50: var(--dm-page);
+    --photo-solid-100: var(--dm-raised);
+    --photo-line: rgb(255 255 255 / 0.14);
+    --photo-muted: var(--dm-muted);
+    --photo-faint: var(--dm-subtle);
+  }
+
+  /* ----- The photo ----- */
+  :root[data-theme="photo"] body { background: transparent; }
+  :root[data-theme="photo"] { background: var(--photo-solid-50); }
+
+  :root[data-theme="photo"] .photo-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .photo-backdrop img {
+    position: absolute;
+    /* Past the edges, so the blur doesn't fade them */
+    inset: -32px;
+    width: calc(100% + 64px);
+    height: calc(100% + 64px);
+    max-width: none;
+    object-fit: cover;
+    filter: blur(var(--photo-blur));
+  }
+  .photo-backdrop::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--photo-veil);
+  }
+
+  /* ----- See-through surfaces inside the app ----- */
+  /* (doubled class: has to beat themes.css's own .bg-navy-50 rule, used by the phone frame) */
+  :root[data-theme="photo"] .photo-app.photo-app { background: transparent; }
+  :root[data-theme="photo"] .photo-app {
+    --background-color-white: color-mix(in srgb, var(--photo-solid) var(--photo-cards), transparent);
+    --background-color-slate-50: color-mix(in srgb, var(--photo-solid-50) 55%, transparent);
+    --background-color-gray-50: color-mix(in srgb, var(--photo-solid-50) 55%, transparent);
+    --background-color-stone-50: color-mix(in srgb, var(--photo-solid-50) 55%, transparent);
+    --background-color-slate-100: color-mix(in srgb, var(--photo-solid-100) 75%, transparent);
+    --background-color-gray-100: color-mix(in srgb, var(--photo-solid-100) 75%, transparent);
+    --background-color-stone-100: color-mix(in srgb, var(--photo-solid-100) 75%, transparent);
+  }
+
+  /* Tables and lists of small text sit on nearly solid cards */
+  :root[data-theme="photo"] .photo-app .bg-white:has(table) {
+    --background-color-white: color-mix(in srgb, var(--photo-solid) max(90%, var(--photo-cards)), transparent);
+  }
+
+  /* Anything that floats over the page (menus, dialogs, sticky bars) must hide what is behind it */
+  :root[data-theme="photo"] .photo-app :is(.fixed, .absolute, .sticky, [role="dialog"], [role="menu"], [role="listbox"]):not(.photo-glass) {
+    --background-color-white: var(--photo-solid);
+    --background-color-slate-50: var(--photo-solid-50);
+    --background-color-gray-50: var(--photo-solid-50);
+    --background-color-stone-50: var(--photo-solid-50);
+    --background-color-slate-100: var(--photo-solid-100);
+    --background-color-gray-100: var(--photo-solid-100);
+    --background-color-stone-100: var(--photo-solid-100);
+  }
+
+  /* Page roots paint their own full-height background: let the photo through */
+  :root[data-theme="photo"] .photo-app main .min-h-screen,
+  :root[data-theme="photo"] .photo-app main .bg-navy-50[class*="min-h-full"] { background: transparent; }
+
+  /* The white sheet around each page. Pages with their own background and cards don't need it. */
+  :root[data-theme="photo"] .photo-sheet {
+    background: color-mix(in srgb, var(--photo-solid) 30%, transparent);
+    border-color: var(--photo-line);
+  }
+  :root[data-theme="photo"] .photo-sheet:has(> .min-h-screen) {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+    padding: 0;
+  }
+
+  /* Dashboard numbers that normally sit straight on the page */
+  :root[data-theme="photo"] .photo-tiles { gap: 12px; border: 0; }
+  :root[data-theme="photo"] .photo-tiles > * {
+    padding: 16px 18px;
+    border: 1px solid var(--photo-line);
+    border-radius: 18px;
+    background: var(--background-color-white);
+  }
+
+  /* Near-black pills (selected tabs) take the photo's colour; dark mode already handles them */
+  :root:not(.dark)[data-theme="photo"] .photo-app .bg-slate-900 { background-color: var(--color-navy-800); }
+
+  /* ----- Sidebar, top bar and phone bars ----- */
+  :root[data-theme="photo"] .photo-glass { background: transparent; }
+  :root[data-theme="photo"] .photo-glass > .border { border-color: var(--photo-line); }
+  :root[data-theme="photo"] .photo-app .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+
+  /* Pages scroll under the top bar, so it is frosted. The blur is on a pseudo-element because
+     backdrop-filter on the bar itself would trap the fixed popups opened from it. */
+  :root[data-theme="photo"] .photo-bar {
+    position: relative;
+    --background-color-white: color-mix(in srgb, var(--photo-solid) max(78%, var(--photo-cards)), transparent);
+  }
+  :root[data-theme="photo"] .photo-bar::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+  }
+
+  :root[data-theme="photo"] .photo-phonebar { background: var(--photo-solid-100); }
+  :root[data-theme="photo"] .photo-phonepage { background: transparent; }
+
+  /* On phones the sidebar is a drawer over the page */
+  @media (max-width: 767px) {
+    :root[data-theme="photo"] aside.photo-glass { background: var(--photo-solid-50); }
+  }
+}

@@ -8,6 +8,9 @@ import { orgUploadPath } from '../tenancy/uploads.js';
 import { checkCountLimit } from '../tenancy/limits.js';
 import fs from 'fs';
 import { roleAllowed } from "../utils/roles.js";
+import {
+  backgroundUpload, cleanPhotoSettings, deleteBackgroundFile, isJpeg, saveBackgroundFile,
+} from "../utils/photoBackground.js";
 import { forgetStaffStatus, isActiveStatus } from "../utils/staffStatus.js";
 
 const router = express.Router();
@@ -125,13 +128,85 @@ router.put("/me", authMiddleware(["staff", "supervisor", "admin", "superadmin"])
 const UI_THEMES = ["ocean", "indigo", "emerald", "teal", "plum", "terracotta", "slate"];
 router.put("/me/theme", authMiddleware(["staff", "supervisor", "admin", "superadmin"]), async (req, res) => {
   const { theme } = req.body || {};
-  if (!UI_THEMES.includes(theme)) return res.status(400).json({ error: "Unknown theme" });
+  // "photo" (their own background picture) only once a photo has been uploaded.
+  if (theme !== "photo" && !UI_THEMES.includes(theme)) return res.status(400).json({ error: "Unknown theme" });
   try {
+    if (theme === "photo") {
+      const { rowCount } = await pool.query(
+        "UPDATE staff SET ui_theme = 'photo' WHERE id = $1 AND ui_photo IS NOT NULL", [req.user.id]
+      );
+      if (rowCount === 0) return res.status(400).json({ error: "Upload a photo first" });
+      return res.json({ ui_theme: theme });
+    }
     await pool.query("UPDATE staff SET ui_theme = $1 WHERE id = $2", [theme, req.user.id]);
     res.json({ ui_theme: theme });
   } catch (err) {
     console.error("Error saving theme:", err);
     res.status(500).json({ error: "Failed to save theme" });
+  }
+});
+
+// Background photo: upload a new one and use it. `settings` is the JSON described in utils/photoBackground.js.
+router.post("/me/background", authMiddleware(["staff", "supervisor", "admin", "superadmin"]), backgroundUpload, async (req, res) => {
+  if (!isJpeg(req.file?.buffer)) return res.status(400).json({ error: "Please choose a photo" });
+  let settings = null;
+  try {
+    settings = cleanPhotoSettings(JSON.parse(req.body.settings));
+  } catch {
+    // Not JSON: handled below
+  }
+  if (!settings) return res.status(400).json({ error: "Could not read the photo's colours" });
+
+  let url = null;
+  try {
+    const before = await pool.query("SELECT ui_photo FROM staff WHERE id = $1", [req.user.id]);
+    if (before.rows.length === 0) return res.status(404).json({ error: "Staff not found" });
+    url = await saveBackgroundFile(req.file.buffer);
+    await pool.query(
+      "UPDATE staff SET ui_photo = $1, ui_photo_settings = $2, ui_theme = 'photo' WHERE id = $3",
+      [url, JSON.stringify(settings), req.user.id]
+    );
+    await deleteBackgroundFile(before.rows[0].ui_photo);
+    res.json({ ui_theme: "photo", ui_photo: url, ui_photo_settings: settings });
+  } catch (err) {
+    console.error("Error saving background photo:", err);
+    await deleteBackgroundFile(url);
+    res.status(500).json({ error: "Failed to save the photo" });
+  }
+});
+
+// Background photo: colour picked, blur and card strength.
+router.put("/me/background", authMiddleware(["staff", "supervisor", "admin", "superadmin"]), async (req, res) => {
+  const settings = cleanPhotoSettings(req.body);
+  if (!settings) return res.status(400).json({ error: "Invalid background settings" });
+  try {
+    const { rowCount } = await pool.query(
+      "UPDATE staff SET ui_photo_settings = $1 WHERE id = $2 AND ui_photo IS NOT NULL",
+      [JSON.stringify(settings), req.user.id]
+    );
+    if (rowCount === 0) return res.status(400).json({ error: "Upload a photo first" });
+    res.json({ ui_photo_settings: settings });
+  } catch (err) {
+    console.error("Error saving background settings:", err);
+    res.status(500).json({ error: "Failed to save the background settings" });
+  }
+});
+
+// Background photo: delete it and go back to the default theme.
+router.delete("/me/background", authMiddleware(["staff", "supervisor", "admin", "superadmin"]), async (req, res) => {
+  try {
+    const before = await pool.query("SELECT ui_photo FROM staff WHERE id = $1", [req.user.id]);
+    await pool.query(
+      `UPDATE staff SET ui_photo = NULL, ui_photo_settings = NULL,
+              ui_theme = CASE WHEN ui_theme = 'photo' THEN NULL ELSE ui_theme END
+        WHERE id = $1`,
+      [req.user.id]
+    );
+    await deleteBackgroundFile(before.rows[0]?.ui_photo);
+    res.json({ ui_photo: null });
+  } catch (err) {
+    console.error("Error removing background photo:", err);
+    res.status(500).json({ error: "Failed to remove the photo" });
   }
 });
 
