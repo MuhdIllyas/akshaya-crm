@@ -33,10 +33,11 @@ import * as utiitsl from "./portals/utiitsl.js";
 import * as passport from "./portals/passport.js";
 import * as civilsupplies from "./portals/civilsupplies.js";
 import * as pearl from "./portals/pearl.js";
+import * as fssai from "./portals/fssai.js";
 
 // A portal with check() is checked automatically; one of kind "link" only gives staff a link that
 // opens the application on the portal (its site turns away anything but a real browser).
-export const PORTALS = { ksmart, edistrict, uidai, utiitsl, passport, civilsupplies, pearl };
+export const PORTALS = { ksmart, edistrict, uidai, utiitsl, passport, civilsupplies, pearl, fssai };
 /** An application number as a portal compares it (UIDAI: no spaces or slashes). */
 export const portalNumber = (portal, n) => (portal?.cleanNumber ? portal.cleanNumber(n) : String(n || "").trim());
 /** The number the portal knows an application by: the application number, unless the portal says otherwise. */
@@ -372,6 +373,14 @@ async function applyResult(row, portal, result, { manual, staffId, fresh }) {
     });
   }
 
+  if (result.inform && portalChanged) { // nothing went wrong, but the customer has to know
+    await staffTask(row, `${result.inform.key}:${result.since || todayIST()}`, {
+      title: `${result.inform.title}: ${row.customer_name || "customer"}`,
+      description: `${portal.label} says about ${application}: "${result.label}". ${result.inform.note}`,
+      priority: "high",
+    });
+  }
+
   return {
     ok: true, outcome: result.outcome, label: result.label, holder: result.holder,
     // What happened, in words (the browser extension shows this on the portal page)
@@ -517,6 +526,7 @@ export async function runRecheckTasks({ trackingIds = null } = {}) {
     );
     const perStaff = new Map(open.map((r) => [Number(r.assigned_to), r.n]));
     for (const row of rows) {
+      if (portal.appliesTo && !portal.appliesTo(row.subcategory_name)) continue; // no card, so nothing to open
       if (!portal.numberOk(row.application_number)) continue; // nothing to look up yet
       if (lastState(portal, row)?.closed) continue; // approved or rejected there: no more news to come
       const who = await taskOwner(row);
@@ -588,6 +598,7 @@ export async function runMissingNumberTasks({ trackingIds = null } = {}) {
     );
     const perStaff = new Map(open.map((r) => [Number(r.assigned_to), r.n]));
     for (const row of rows) {
+      if (portal.appliesTo && !portal.appliesTo(row.subcategory_name)) continue;
       if (portal.numberOk(row.application_number)) continue;
       const who = await taskOwner(row);
       if (!who || (perStaff.get(who) || 0) >= MAX_NUMBER_TASKS) continue;

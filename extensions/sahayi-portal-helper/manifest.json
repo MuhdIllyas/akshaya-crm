@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Sahayi Portal Helper",
-  "version": "1.5.1",
-  "description": "When you open an application on eDistrict, UIDAI, UTIITSL, Civil Supplies or PEARL from Sahayi, reads its status there and updates Sahayi.",
+  "version": "1.6.0",
+  "description": "When you open an application on eDistrict, UIDAI, UTIITSL, Civil Supplies, PEARL or FSSAI from Sahayi, reads its status there and updates Sahayi.",
   "permissions": [
     "storage"
   ],
@@ -16,7 +16,8 @@
     "https://www.trackpan.utiitsl.com/*",
     "https://trackpan.utiitsl.com/*",
     "https://etso.civilsupplieskerala.gov.in/*",
-    "https://pearl.registration.kerala.gov.in/*"
+    "https://pearl.registration.kerala.gov.in/*",
+    "https://foscos.fssai.gov.in/*"
   ],
   "background": {
     "service_worker": "background.js"
@@ -44,7 +45,8 @@
         "https://etso.civilsupplieskerala.gov.in/index.php/c_check_appl_status*",
         "https://pearl.registration.kerala.gov.in/",
         "https://pearl.registration.kerala.gov.in/index.php*",
-        "https://pearl.registration.kerala.gov.in/all_status_check.php*"
+        "https://pearl.registration.kerala.gov.in/all_status_check.php*",
+        "https://foscos.fssai.gov.in/view-application*"
       ],
       "js": [
         "here.js"
@@ -108,6 +110,15 @@
       ],
       "js": [
         "pearl.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://foscos.fssai.gov.in/view-application*"
+      ],
+      "js": [
+        "fssai.js"
       ],
       "run_at": "document_start"
     }

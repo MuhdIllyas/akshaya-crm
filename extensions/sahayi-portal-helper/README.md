@@ -1,6 +1,6 @@
 # Sahayi Portal Helper (Chrome extension)
 
-eDistrict turns away servers, and UIDAI, UTIITSL, Civil Supplies and PEARL ask for a CAPTCHA, so Sahayi can't check them by
+eDistrict turns away servers, and UIDAI, UTIITSL, Civil Supplies, PEARL and FSSAI ask for a CAPTCHA, so Sahayi can't check them by
 itself. This extension reads an application's status there **when a staff member opens it from
 Sahayi**, and updates Sahayi with it. It never opens a portal on its own.
 
@@ -91,9 +91,30 @@ Staff can check another number on the same page: it is reported too if it was op
 in the last 2 hours. A PEARL tab that is now on another page, such as a new application being
 filled in, is left alone and a new tab is opened.
 
+### FSSAI (food licences and registrations)
+
+FoSCoS' Track Application page asks for the 17-digit Application Reference No. and a CAPTCHA on
+every check. The extension never reads, fills in or solves the CAPTCHA.
+
+1. In Sahayi, staff click **Open on FSSAI**. The extension fills in the reference number (kept in
+   the browser's memory, not in the link).
+2. Staff type the CAPTCHA and click **Submit**.
+3. The extension reads the reference number, the status and the Last Updated Date (not the
+   company's name or address) and sends them to Sahayi:
+   - Registration Certificate / License Issued → the service's completed status (the customer gets
+     the message if FSSAI updated it in the last 3 days)
+   - Reverted → the resubmit status, plus a task to reply within 30 days
+   - Rejected, Incomplete → status not changed, a task for staff
+   - Inspection pending → in progress, plus a task to tell the customer
+   - Stage 1, Stage 2, under scrutiny, resubmitted, approval pending → moves a pending application to in progress
+   - Anything else → shown on the application, status not changed
+
+The site changes page without loading a new one. An FSSAI tab that is now on another of its pages,
+such as a new application being filled in, is left alone and a new tab is opened.
+
 ### One tab per portal
 
-The extension keeps one tab each for eDistrict, UIDAI, UTIITSL, Civil Supplies and PEARL: the next application opens in the tab
+The extension keeps one tab each for eDistrict, UIDAI, UTIITSL, Civil Supplies, PEARL and FSSAI: the next application opens in the tab
 that portal already has. If it was closed or is now on another site, a new one is opened.
 Ctrl + click still gives a separate tab.
 If the browser is so slow that Sahayi opens the portal itself, the extension keeps that new tab and closes the earlier
@@ -117,4 +138,5 @@ change it by hand.
 - UTIITSL: only the Track PAN card pages
 - Civil Supplies: only the Application Status pages
 - PEARL: only the home page and the status page
+- FSSAI: only the Track Application page (`/view-application`)
 - It only sends to Sahayi's own servers (`*.akshayasahayi.com`, localhost:5000).

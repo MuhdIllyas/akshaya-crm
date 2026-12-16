@@ -204,6 +204,12 @@ function portalHint(data, link, helper) {
       ? `Opens ${p} with the ${link.numberLabel} filled in: type the CAPTCHA and click Check Status, and Sahayi updates the status from it.`
       : `Opens ${p}: click Application Status/Download, type the ${link.numberLabel} and the CAPTCHA there, then change the status in Sahayi to match, or ${INSTALL} (version 1.5.0 or newer).`;
   }
+  if (data.portal === 'fssai') {
+    if (!data.numberOk) return `Add the 17-digit ${p} Application Reference No. as the application number to check it (not the 14-digit licence number on a certificate).`;
+    return helper
+      ? `Opens ${p} with the ${link.numberLabel} filled in: type the CAPTCHA and click Submit, and Sahayi updates the status from it.`
+      : `Opens ${p}: type the ${link.numberLabel} and the CAPTCHA there, then change the status in Sahayi to match, or ${INSTALL} (version 1.6.0 or newer).`;
+  }
   if (!data.numberOk) return `Add the ${p} application number to open its status directly.`;
   if (!link.direct) {
     return `Opens ${p}'s Track Application page: the certificate type couldn't be worked out from the sub-category, so pick it there.`;
@@ -219,8 +225,8 @@ const helperInstalled = () => typeof document !== 'undefined' && !!document.docu
 // Portals the installed extension opens itself, reusing one tab (from version 1.2.0)
 const helperOpens = (portal) => (document.documentElement.dataset.sahayiHelperTabs || '').split(' ').includes(portal);
 
-// UTIITSL came with version 1.3.0, Civil Supplies with 1.4.0 and PEARL with 1.5.0: an older extension can't read them
-const helperReads = (portal) => (['utiitsl', 'civilsupplies', 'pearl'].includes(portal) ? helperOpens(portal) : helperInstalled());
+// UTIITSL came with version 1.3.0, Civil Supplies with 1.4.0, PEARL with 1.5.0 and FSSAI with 1.6.0: an older extension can't read them
+const helperReads = (portal) => (['utiitsl', 'civilsupplies', 'pearl', 'fssai'].includes(portal) ? helperOpens(portal) : helperInstalled());
 
 /**
  * Portals Sahayi can't read itself (eDistrict turns away servers): a button that opens the

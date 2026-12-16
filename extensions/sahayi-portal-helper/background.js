@@ -15,7 +15,7 @@ const apiOrigin = (api) => {
 };
 const cleanNo = (n) => String(n || "").trim().toUpperCase().replace(/[\s/-]/g, "");
 const keyFor = (portal, applNo) => `open:${portal}:${cleanNo(applNo)}`;
-const HANDOFF_MS = 30 * 60 * 1000; // a portal tab that needs the number filled in (UIDAI, UTIITSL, Civil Supplies, PEARL)
+const HANDOFF_MS = 30 * 60 * 1000; // a portal tab that needs the number filled in (UIDAI, UTIITSL, Civil Supplies, PEARL, FSSAI)
 const HANDOFF = /^[a-z0-9]{8,24}$/;
 
 async function remember(entry) {
@@ -44,14 +44,18 @@ const ONE_TAB = {
   utiitsl: /^https:\/\/www\.trackpan\.utiitsl\.com\/PANONLINE\/forms\/TrackPan\/trackApp#sahayi=[a-z0-9]{8,24}$/,
   civilsupplies: /^https:\/\/etso\.civilsupplieskerala\.gov\.in\/index\.php\/c_check_appl_status#sahayi=[a-z0-9]{8,24}$/,
   pearl: /^https:\/\/pearl\.registration\.kerala\.gov\.in\/#sahayi=[a-z0-9]{8,24}$/,
+  fssai: /^https:\/\/foscos\.fssai\.gov\.in\/view-application#sahayi=[a-z0-9]{8,24}$/,
   edistrict: /^https:\/\/edistrict\.kerala\.gov\.in\/openSearch\.do\?[\w=&]+$/,
 };
 // Every application has the same address there (only the code after "#" differs), so the page
-// has to reload itself (uidai.js, utiitsl.js, civilsupplies.js, pearl.js)
-const RELOADS_ITSELF = new Set(["uidai", "utiitsl", "civilsupplies", "pearl"]);
+// has to reload itself (uidai.js, utiitsl.js, civilsupplies.js, pearl.js, fssai.js)
+const RELOADS_ITSELF = new Set(["uidai", "utiitsl", "civilsupplies", "pearl", "fssai"]);
 // PEARL is opened at its home page, and staff apply for certificates on the same site: only these
 // pages count as its status tab, so a half-filled application is never replaced or closed
 const PEARL_PAGES = new Set(["/", "/index.php", "/all_status_check.php"]);
+// FSSAI's site changes page without loading a new one, so our script there still answers when staff
+// have gone on to fill in an application: its tab counts only while its address is the status page
+const BY_ADDRESS = new Set(["fssai"]);
 
 // Sahayi opens a tab itself when it hasn't heard from us after 3 s (the browser may only just be
 // starting this extension): past this, leave it to Sahayi, or there would be two
@@ -94,7 +98,7 @@ async function openPortal(portal, url, from) {
   if (old) {
     // A tab that staff have since used for another site is left alone and a new one is opened
     const awake = await answers(id);
-    if (awake || onPage(old, url)) {
+    if (onPage(old, url) || (awake && !BY_ADDRESS.has(portal))) {
       const itself = awake && RELOADS_ITSELF.has(portal);
       const tab = await chrome.tabs.update(id, itself ? { active: true } : { active: true, url }).catch(() => null);
       if (tab) {
@@ -128,7 +132,7 @@ async function adopt(entry, sender) {
   if (old && !entry.replaces) return;
   if (!(await chrome.tabs.get(sender.id).catch(() => null))) return; // closed meanwhile
   await chrome.storage.session.set({ [key]: sender.id });
-  if (old && (onPage(old, entry.replaces) || await answers(id))) await chrome.tabs.remove(id).catch(() => {});
+  if (old && (onPage(old, entry.replaces) || (!BY_ADDRESS.has(portal) && await answers(id)))) await chrome.tabs.remove(id).catch(() => {});
 }
 
 async function report({ portal, applNo, status, service, code, date }) {
