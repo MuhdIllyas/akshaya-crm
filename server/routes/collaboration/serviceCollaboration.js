@@ -5,6 +5,7 @@ import path from 'path';
 import fs from 'fs';
 import pool from '../../db.js';
 import { sendSystemMessage } from '../../utils/messageRouter.js';
+import { AUTO_TASKS, settleTaskCards, moveAutoTaskCard } from '../../utils/autoTaskChat.js';
 import { logActivity } from '../../utils/activityLogger.js';
 import { createTask } from '../../services/taskService.js';
 import { orgUploadPath } from '../../tenancy/uploads.js';
@@ -149,6 +150,20 @@ async function canAccessService(serviceEntryId, userId, userRole) {
   }
 
   return false;
+}
+
+// Someone an application was assigned to, or who has an open task about it, may look at the
+// service and open its chat, also when somebody else made the entry. Nothing more than that.
+async function canViewService(serviceEntryId, userId, userRole) {
+  if (await canAccessService(serviceEntryId, userId, userRole)) return true;
+  const { rows } = await pool.query(
+    `SELECT 1 FROM service_tracking WHERE service_entry_id = $1 AND assigned_to = $2
+     UNION ALL
+     SELECT 1 FROM tasks WHERE related_service_entry_id = $1 AND assigned_to = $2 AND status IN ('pending', 'in_progress')
+     LIMIT 1`,
+    [serviceEntryId, userId]
+  );
+  return rows.length > 0;
 }
 
 // Roll back an open transaction before sending an early response,
@@ -724,11 +739,22 @@ router.patch('/:serviceEntryId/tasks/:taskId', authenticateToken, async (req, re
       await client.query(`DELETE FROM calendar_events WHERE related_task_id = $1`, [taskId]);
     }
 
-    await client.query('COMMIT');
+    const reassigned = assigned_to && String(assigned_to) !== String(task.assigned_to);
+    const cardMoved = reassigned ? await moveAutoTaskCard(client, task.id, assigned_to) : null;
+    if (status !== undefined) await settleTaskCards(client, [task.id]);
 
-    const needsChat =
+    // An automatic task lives in its owner's "Automatic tasks" chat: finishing it must not open a
+    // chat for the service
+    const isAuto = (await client.query(
+      `SELECT 1 FROM chat_conversations WHERE id = $1 AND context_type = $2`, [task.conversation_id, AUTO_TASKS]
+    )).rows.length > 0;
+
+    await client.query('COMMIT');
+    await cardMoved?.();
+
+    const needsChat = !isAuto && (
       (status === 'completed' && task.status !== 'completed') ||
-      (assigned_to && String(assigned_to) !== String(task.assigned_to));
+      reassigned);
 
     if (needsChat) {
       const serviceInfo = await pool.query(
@@ -809,12 +835,41 @@ router.get('/:serviceEntryId/conversation', authenticateToken, async (req, res) 
   }
 });
 
+// POST /api/servicecollaboration/:serviceEntryId/conversation/open
+// "Open service chat" on an automatic task: makes the chat, or brings a hidden one back, and adds
+// the person to it.
+router.post('/:serviceEntryId/conversation/open', authenticateToken, async (req, res) => {
+  const { serviceEntryId } = req.params;
+  try {
+    if (!(await canViewService(serviceEntryId, req.user.id, req.user.role))) {
+      return res.status(403).json({ error: 'Not authorized to open this chat' });
+    }
+    const { rows } = await pool.query(
+      `SELECT s.name AS service_name, se.customer_name
+         FROM service_entries se LEFT JOIN services s ON se.category_id = s.id WHERE se.id = $1`,
+      [serviceEntryId]
+    );
+    if (!rows.length) return res.status(404).json({ error: 'Service not found' });
+    const conv = await getOrCreateServiceConversation(
+      serviceEntryId, rows[0].service_name || 'Service', rows[0].customer_name || 'Customer', req.user.id
+    );
+    if (conv.status !== 'active') {
+      await pool.query(
+        `UPDATE chat_conversations SET status = 'active', archived_at = NULL, updated_at = NOW() WHERE id = $1`, [conv.id]);
+    }
+    res.json({ id: conv.id });
+  } catch (err) {
+    console.error('Open service chat error:', err);
+    res.status(500).json({ error: "Couldn't open the service chat" });
+  }
+});
+
 // GET /api/servicecollaboration/:serviceEntryId/summary - to view service entry details in chat
 router.get('/:serviceEntryId/summary', authenticateToken, async (req, res) => {
   const { serviceEntryId } = req.params;
   try {
     // 1. Verify the staff member is allowed to view this service
-    const allowed = await canAccessService(serviceEntryId, req.user.id, req.user.role);
+    const allowed = await canViewService(serviceEntryId, req.user.id, req.user.role);
     if (!allowed) {
       return res.status(403).json({ error: 'Not authorized to view service details' });
     }
@@ -830,7 +885,8 @@ router.get('/:serviceEntryId/summary', authenticateToken, async (req, res) => {
         s.name as service_name,
         s.name as category_name,
         sub.name as subcategory_name,
-        staff.name as assigned_staff_name,
+        COALESCE(asg.id, staff.id) as assigned_staff_id, -- who handles it now, else who made the entry
+        COALESCE(asg.name, staff.name) as assigned_staff_name,
         staff.name as staff_name,
         st.id as tracking_id,
         COALESCE(st.status, se.status) as status,
@@ -845,9 +901,13 @@ router.get('/:serviceEntryId/summary', authenticateToken, async (req, res) => {
       LEFT JOIN subcategories sub ON se.subcategory_id = sub.id
       LEFT JOIN staff ON se.staff_id = staff.id
       LEFT JOIN service_tracking st ON st.service_entry_id = se.id
+      LEFT JOIN staff asg ON asg.id = st.assigned_to
       WHERE se.id = $1
+      ORDER BY (st.id = $2) DESC NULLS LAST, st.id
+      LIMIT 1
     `;
-    const result = await pool.query(query, [serviceEntryId]);
+    // ?tracking_id= : the application the task is about
+    const result = await pool.query(query, [serviceEntryId, parseInt(req.query.tracking_id, 10) || null]);
 
     if (!result.rows.length) {
       return res.status(404).json({ error: 'Service not found' });
@@ -954,6 +1014,13 @@ router.post('/:serviceEntryId/close', authenticateToken, async (req, res) => {
     const taskIds = taskRes.rows.map(r => r.id);
     if (taskIds.length) {
       await client.query(`DELETE FROM calendar_events WHERE related_task_id = ANY($1::int[])`, [taskIds]);
+      // Their cards in "Automatic tasks" chats go too
+      await client.query(
+        `UPDATE chat_messages m SET is_deleted = true
+           FROM tasks t JOIN chat_conversations c ON c.id = t.conversation_id AND c.context_type = $2
+          WHERE t.id = ANY($1::int[]) AND m.conversation_id = c.id AND m.message_type = 'task' AND m.message = t.id::text`,
+        [taskIds, AUTO_TASKS]
+      );
       await client.query(`DELETE FROM tasks WHERE id = ANY($1::int[])`, [taskIds]);
     }
 

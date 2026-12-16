@@ -18,6 +18,7 @@ import pool from "../db.js";
 import { createTask, SYSTEM_ACTOR } from "../services/taskService.js";
 import { resolveStatusList, currentStatus } from "./statusLists.js";
 import { activeStaffSql } from "./staffStatus.js";
+import { settleTaskCards } from "./autoTaskChat.js";
 
 export const FOLLOW_UP_SOURCE = "status_overdue";
 // Tasks the portal agents make (returned / closed on K-SMART…). Like follow-ups, they belong to
@@ -181,6 +182,7 @@ export async function closeFollowUps(db, trackingId) {
   );
   if (rows.length) {
     await db.query(`DELETE FROM calendar_events WHERE related_task_id = ANY($1::int[])`, [rows.map((r) => r.id)]);
+    await settleTaskCards(db, rows.map((r) => r.id));
   }
   return rows.length;
 }

@@ -32,7 +32,8 @@ function isDirectInternal(p) {
     p.participant_ids.length >= 1 &&
     p.participant_ids.length <= 2 &&
     p.context_type !== "service_entry" &&
-    p.context_type !== "customer"
+    p.context_type !== "customer" &&
+    p.context_type !== "auto_tasks"
   );
 }
 
@@ -42,7 +43,7 @@ async function findDirectConversation(db, sortedIds) {
     `SELECT c.* FROM chat_conversations c
      WHERE c.channel = 'internal'
        AND COALESCE(c.is_group, false) = false
-       AND (c.context_type IS NULL OR c.context_type NOT IN ('service_entry', 'customer'))
+       AND (c.context_type IS NULL OR c.context_type NOT IN ('service_entry', 'customer', 'auto_tasks'))
        AND c.status IN ('active', 'archived')
        AND EXISTS (SELECT 1 FROM chat_participants x WHERE x.conversation_id = c.id AND x.staff_id = $2)
        AND (

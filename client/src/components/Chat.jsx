@@ -96,6 +96,8 @@ import {
   isSameDay,
   toDate,
   formatPhone,
+  isAutoTasksChat,
+  isOpenTask,
 } from "@/components/chat/chatUtils";
 import StaffName from '@/components/staff/StaffName';
 
@@ -222,6 +224,8 @@ const Chat = ({
   assignedName = null,
   isDone = false,
   onToggleDone = null,
+  onSelectTask = null,
+  selectedTaskId = null,
 }) => {
   const navigate = useNavigate();
   const [newMessage, setNewMessage] = useState("");
@@ -262,6 +266,13 @@ const Chat = ({
   const chatInputRef = useRef(null);
 
   const currentMessages = messages[activeConversation?.id] || [];
+  // "Automatic tasks": finished ones are hidden until asked for; deleted ones always
+  const isAutoTasks = isAutoTasksChat(activeConversation);
+  const [showFinished, setShowFinished] = useState(false);
+  const autoTaskMessages = isAutoTasks ? currentMessages.filter((m) => !m.isDeleted && m.live_task_data) : [];
+  const openAutoTasks = autoTaskMessages.filter((m) => isOpenTask(m.live_task_data));
+  const finishedCount = autoTaskMessages.length - openAutoTasks.length;
+  const shownMessages = !isAutoTasks ? currentMessages : showFinished ? autoTaskMessages : openAutoTasks;
   const isWithinWindow = isWithin24Hours(lastCustomerMessageTime);
 
   // Update last customer message time whenever messages change
@@ -319,6 +330,8 @@ const Chat = ({
   }, [activeConversation?.id, currentUser.id]);
 
   // Auto-scroll
+  // In "Automatic tasks" only a new task scrolls: finishing one must not move the list away
+  const scrollKey = isAutoTasks ? currentMessages.length : currentMessages;
   useEffect(() => {
     if (messagesEndRef.current) {
       const t = setTimeout(() => {
@@ -326,7 +339,7 @@ const Chat = ({
       }, 100);
       return () => clearTimeout(t);
     }
-  }, [currentMessages, activeConversation?.id]);
+  }, [scrollKey, activeConversation?.id]);
 
   // Reset per-conversation UI state
   useEffect(() => {
@@ -846,6 +859,8 @@ const Chat = ({
         {assignedName ? ` · assigned to ${assignedName}` : ""}
       </span>
     );
+  } else if (isAutoTasks) {
+    subtitle = <span className="truncate">{openAutoTasks.length} open · only you see this chat</span>;
   } else if (isFunctionallyGroup) {
     subtitle = (
       <span className="truncate">
@@ -905,9 +920,9 @@ const Chat = ({
             name={displayName}
             photo={avatarPhoto}
             size="md"
-            color={isWhatsApp ? "bg-emerald-600" : isPortal ? "bg-sky-600" : isTeamChat ? "bg-navy-700" : activeConversation.avatarColor || getAvatarColor(activeConversation.id)}
+            color={isWhatsApp ? "bg-emerald-600" : isPortal ? "bg-sky-600" : isTeamChat || isAutoTasks ? "bg-navy-700" : activeConversation.avatarColor || getAvatarColor(activeConversation.id)}
             isGroup={isFunctionallyGroup && !isTeamChat}
-            icon={isWhatsApp ? FiSmartphone : isPortal ? FiGlobe : isTeamChat ? FiUsers : undefined}
+            icon={isWhatsApp ? FiSmartphone : isPortal ? FiGlobe : isTeamChat ? FiUsers : isAutoTasks ? FiCheckSquare : undefined}
             online={singleOther ? isParticipantOnline : undefined}
           />
           <div className="min-w-0">
@@ -959,9 +974,11 @@ const Chat = ({
               {isDone ? <FiInbox size={17} /> : <FiCheckCircle size={17} />}
             </HeaderButton>
           )}
-          <HeaderButton onClick={() => onOpenTaskModal()} title="Create task" className="hidden sm:flex">
-            <FiCheckSquare size={17} />
-          </HeaderButton>
+          {!isAutoTasks && (
+            <HeaderButton onClick={() => onOpenTaskModal()} title="Create task" className="hidden sm:flex">
+              <FiCheckSquare size={17} />
+            </HeaderButton>
+          )}
           {onAddTag && (
             <HeaderButton onClick={onAddTag} title={activeTags.length ? "Edit tags" : "Add tag"} className="hidden sm:flex">
               <FiTag size={17} />
@@ -986,8 +1003,10 @@ const Chat = ({
                   transition={{ duration: 0.12 }}
                   className="absolute top-full right-0 mt-2 w-52 bg-white rounded-xl ring-1 ring-slate-200 shadow-lg z-50 overflow-hidden py-1"
                 >
-                  <MenuItem icon={FiCheckSquare} label="Create task" className="sm:hidden" onClick={() => { setIsMoreMenuOpen(false); onOpenTaskModal(); }} />
-                  {hasTasks && (
+                  {!isAutoTasks && (
+                    <MenuItem icon={FiCheckSquare} label="Create task" className="sm:hidden" onClick={() => { setIsMoreMenuOpen(false); onOpenTaskModal(); }} />
+                  )}
+                  {hasTasks && !isAutoTasks && (
                     <MenuItem icon={FiList} label="View tasks" onClick={() => { setIsMoreMenuOpen(false); setShowTasksModal(true); }} />
                   )}
                   {onTogglePin && (
@@ -1010,15 +1029,17 @@ const Chat = ({
                   {onLeaveGroup && (
                     <MenuItem icon={FiLogOut} label="Leave group" danger onClick={() => { setIsMoreMenuOpen(false); onLeaveGroup(); }} />
                   )}
-                  <MenuItem
-                    icon={FiTrash2}
-                    label="Delete conversation"
-                    danger
-                    onClick={() => {
-                      setIsMoreMenuOpen(false);
-                      if (onDeleteConversation) onDeleteConversation(activeConversation.id);
-                    }}
-                  />
+                  {!isAutoTasks && (
+                    <MenuItem
+                      icon={FiTrash2}
+                      label="Delete conversation"
+                      danger
+                      onClick={() => {
+                        setIsMoreMenuOpen(false);
+                        if (onDeleteConversation) onDeleteConversation(activeConversation.id);
+                      }}
+                    />
+                  )}
                 </motion.div>
               )}
             </AnimatePresence>
@@ -1038,6 +1059,14 @@ const Chat = ({
             <div className="flex justify-center py-10">
               <div className="h-7 w-7 rounded-full border-2 border-slate-200 border-t-blue-800 animate-spin" />
             </div>
+          ) : isAutoTasks && shownMessages.length === 0 ? (
+            <div className="flex flex-col items-center justify-center text-center py-16">
+              <div className="h-12 w-12 rounded-full bg-white ring-1 ring-slate-200 flex items-center justify-center mb-3">
+                <FiCheckCircle className="text-emerald-500" size={20} />
+              </div>
+              <p className="text-sm font-medium text-slate-700">No open tasks</p>
+              <p className="text-xs text-slate-500 mt-1">Sahayi adds a task here when an application needs something from you.</p>
+            </div>
           ) : currentMessages.length === 0 ? (
             <div className="flex flex-col items-center justify-center text-center py-16">
               <div className="h-12 w-12 rounded-full bg-white ring-1 ring-slate-200 flex items-center justify-center mb-3">
@@ -1047,8 +1076,8 @@ const Chat = ({
               <p className="text-xs text-slate-500 mt-1">Say hello 👋</p>
             </div>
           ) : (
-            currentMessages.map((msg, index) => {
-              const prevMsg = currentMessages[index - 1];
+            shownMessages.map((msg, index) => {
+              const prevMsg = shownMessages[index - 1];
               const msgDate = toDate(msg.createdAt);
               const showDaySeparator = !prevMsg || !isSameDay(msgDate, toDate(prevMsg.createdAt));
 
@@ -1102,7 +1131,13 @@ const Chat = ({
                 // The task may have been deleted since: say so instead of leaving a gap
                 body = task ? (
                   <div className={`w-full flex ${isOwn ? "justify-end" : "justify-start"}`}>
-                    <NormalTaskMessage taskId={task.id} taskData={task} onStatusUpdate={onNormalTaskStatusUpdate} />
+                    <NormalTaskMessage
+                      taskId={task.id}
+                      taskData={task}
+                      onStatusUpdate={onNormalTaskStatusUpdate}
+                      onSelect={isAutoTasks && onSelectTask ? () => onSelectTask(task) : undefined}
+                      selected={isAutoTasks && String(selectedTaskId) === String(task.id)}
+                    />
                   </div>
                 ) : (
                   <div className={`w-full flex ${isOwn ? "justify-end" : "justify-start"}`}>
@@ -1360,8 +1395,28 @@ const Chat = ({
         </div>
       </div>
 
+      {/* "Automatic tasks" has nobody to write to: a switch for finished tasks instead of the message box */}
+      {isAutoTasks && (
+        <div
+          className="shrink-0 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-slate-200 bg-white px-4 pt-3 text-xs text-slate-500"
+          style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
+        >
+          <span>Click a task to see its service.</span>
+          {finishedCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowFinished((v) => !v)}
+              aria-pressed={showFinished}
+              className="min-h-[32px] font-semibold text-navy-700 hover:underline"
+            >
+              {showFinished ? "Hide finished" : `Show finished (${finishedCount})`}
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Composer */}
-      <div
+      {!isAutoTasks && <div
         className="shrink-0 relative bg-white border-t border-slate-200 px-2 sm:px-4 pt-3"
         style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))" }}
       >
@@ -1565,7 +1620,7 @@ const Chat = ({
             <FiSend size={18} className="-ml-0.5" />
           </motion.button>
         </div>
-      </div>
+      </div>}
 
       {/* Tasks modal */}
       {showTasksModal && serviceInfo && (

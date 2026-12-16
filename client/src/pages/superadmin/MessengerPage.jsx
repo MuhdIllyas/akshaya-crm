@@ -77,7 +77,7 @@ import StaffName from '@/components/staff/StaffName';
 import useTags from "@/hooks/useTags";
 import { TagPickerModal, TagManagerModal } from "@/components/tags/TagModals";
 import AddMembersModal from "@/components/chat/AddMembersModal";
-import { hasEditableMembers, isGroupAdmin, getConversationDisplayName } from "@/components/chat/chatUtils";
+import { hasEditableMembers, isGroupAdmin, getConversationDisplayName, isAutoTasksChat } from "@/components/chat/chatUtils";
 
 // Message types that carry an attachment (WhatsApp media + uploads)
 const FILE_TYPES = ['file', 'image', 'audio', 'video', 'document'];
@@ -595,10 +595,29 @@ const MessengerPage = ({ user }) => {
       setConversationNotes([]);
     }
 
-    if (activeConversation?.context_type === 'service_entry' && activeConversation.context_id) {
+  }, [activeConversation?.id, token, API_BASE_URL]);
+
+  // ============== THE SERVICE IN THE DETAILS PANEL ==============
+  // A service chat is about one service. In "Automatic tasks" it is the service of the clicked task.
+  const [selectedTaskId, setSelectedTaskId] = useState(null);
+  const inAutoTasks = isAutoTasksChat(activeConversation);
+  const selectedTask = inAutoTasks && selectedTaskId
+    ? (messages[activeConversation.id] || []).find(m => !m.isDeleted && String(m.live_task_data?.id) === String(selectedTaskId))?.live_task_data || null
+    : null;
+  const panelEntryId = inAutoTasks
+    ? selectedTask?.related_service_entry_id || null
+    : activeConversation?.context_type === 'service_entry' ? activeConversation.context_id : null;
+  const panelTrackingId = selectedTask?.related_tracking_id || null;
+
+  useEffect(() => { setSelectedTaskId(null); }, [activeConversation?.id]);
+
+  useEffect(() => {
+    let cancelled = false; // another task was clicked before this one's service arrived
+    setServiceDetails(null);
+    if (panelEntryId) {
       setLoadingServiceDetails(true);
       setServiceDetailsError(null);
-      fetch(`${API_BASE_URL}/api/servicecollaboration/${activeConversation.context_id}/summary`, {
+      fetch(`${API_BASE_URL}/api/servicecollaboration/${panelEntryId}/summary${panelTrackingId ? `?tracking_id=${panelTrackingId}` : ""}`, {
         headers: { Authorization: `Bearer ${token}` }
       })
         .then(async res => {
@@ -608,18 +627,52 @@ const MessengerPage = ({ user }) => {
           }
           return res.json();
         })
-        .then(data => setServiceDetails(data))
+        .then(data => { if (!cancelled) setServiceDetails(data); })
         .catch(err => {
+          if (cancelled) return;
           console.error("Failed to fetch service details", err);
           setServiceDetails(null);
           setServiceDetailsError(err.message);
         })
-        .finally(() => setLoadingServiceDetails(false));
+        .finally(() => { if (!cancelled) setLoadingServiceDetails(false); });
     } else {
-      setServiceDetails(null);
+      setLoadingServiceDetails(false);
       setServiceDetailsError(null);
     }
-  }, [activeConversation?.id, token, API_BASE_URL]);
+    return () => { cancelled = true; };
+    // the task's status: a task that closes by itself means the application moved on
+  }, [activeConversation?.id, panelEntryId, panelTrackingId, selectedTask?.status, token, API_BASE_URL]);
+
+  const handleSelectTask = (task) => {
+    setSelectedTaskId(task.id);
+    if (detailsAsColumn) setIsContactPanelOpen(true);
+    else setIsDetailsDrawerOpen(true);
+  };
+
+  // "Open service chat": the chat may be new or hidden, so it is opened once the list has it
+  const [openWhenListed, setOpenWhenListed] = useState(null);
+  useEffect(() => {
+    if (!openWhenListed) return;
+    const chat = conversations.find(c => String(c.id) === String(openWhenListed));
+    if (!chat) return;
+    setOpenWhenListed(null);
+    setActiveConversation(chat);
+  }, [openWhenListed, conversations]);
+
+  const handleOpenServiceChat = async (entryId) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/servicecollaboration/${entryId}/conversation/open`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Couldn't open the service chat");
+      await fetchConversations();
+      setOpenWhenListed(data.id);
+    } catch (err) {
+      toast.error(err.message);
+    }
+  };
 
   useEffect(() => {
     setIsDetailsDrawerOpen(false);
@@ -903,6 +956,20 @@ const MessengerPage = ({ user }) => {
       setActiveConversation(prev => prev && String(prev.id) === String(data.conversationId) ? { ...prev, ...patch } : prev);
     };
 
+    // A task was finished, closed or reopened, by someone or by itself
+    const handleTaskCardUpdated = ({ conversationId, task }) => {
+      if (!task?.id) return;
+      setMessages(prev => prev[conversationId] ? {
+        ...prev,
+        [conversationId]: prev[conversationId].map(m =>
+          m.messageType === 'task' && String(m.live_task_data?.id) === String(task.id)
+            ? { ...m, live_task_data: { ...m.live_task_data, ...task } }
+            : m
+        )
+      } : prev);
+      setTasks(prev => prev.map(t => String(t.id) === String(task.id) ? { ...t, status: task.status, completed_at: task.completed_at } : t));
+    };
+
     const handleConversationDeleted = (data) => {
       if (data?.reason === "removed") {
         const gone = conversationsRef.current.find(c => String(c.id) === String(data.conversationId));
@@ -927,6 +994,7 @@ const MessengerPage = ({ user }) => {
     socket.on("new_conversation", handleNewConversation);
     socket.on("added_to_conversation", handleAddedToConversation);
     socket.on("message_deleted", handleMessageDeleted);
+    socket.on("task_card_updated", handleTaskCardUpdated);
     socket.on("conversation_deleted", handleConversationDeleted);
     socket.on("conversation_members_updated", handleMembersUpdated);
     socket.on("conversation_contact_named", handleContactNamed);
@@ -949,6 +1017,7 @@ const MessengerPage = ({ user }) => {
       socket.off("new_conversation", handleNewConversation);
       socket.off("added_to_conversation", handleAddedToConversation);
       socket.off("message_deleted", handleMessageDeleted);
+      socket.off("task_card_updated", handleTaskCardUpdated);
       socket.off("conversation_deleted", handleConversationDeleted);
       socket.off("conversation_members_updated", handleMembersUpdated);
       socket.off("conversation_contact_named", handleContactNamed);
@@ -2277,7 +2346,8 @@ const MessengerPage = ({ user }) => {
   // The Details column needs room for folders + list + details + a readable chat;
   // below that it slides in over the chat area.
   // (folders 208 + list 300 + details 320 + chat 400+)
-  const detailsAsColumn = !isPhoneLayout && layoutWidth >= (showFoldersColumn ? 1240 : 1040);
+  // "Automatic tasks" is worked with the panel open, and its cards need less room than a chat
+  const detailsAsColumn = !isPhoneLayout && layoutWidth >= (showFoldersColumn ? 1240 : 1040) - (inAutoTasks ? 120 : 0);
   const foldersWidth = layoutWidth >= 1250 ? 232 : 208;
   const listWidth = layoutWidth >= 1400 ? 340 : 300;
   // Tasks row in the folders column: admins see what was handed back, staff what is waiting for them
@@ -2356,6 +2426,8 @@ const MessengerPage = ({ user }) => {
       onLeaveGroup={canLeaveActive ? handleLeaveGroup : undefined}
       onRenameGroup={handleRenameGroup}
       onSaveContactName={handleSaveContactName}
+      selectedTask={selectedTask}
+      onOpenServiceChat={handleOpenServiceChat}
     />
   );
 
@@ -3367,6 +3439,8 @@ const renderTasksView = () => {
                 isPinned={!!activeConversation?.pinned_at}
                 onTogglePin={() => activeConversation && handleTogglePin(activeConversation)}
                 isDone={activeConversation?.status === 'archived'}
+                onSelectTask={handleSelectTask}
+                selectedTaskId={selectedTask?.id || null}
                 onToggleDone={canToggleDone(activeConversation) ? () => handleToggleDone(activeConversation) : null}
               />
             </section>

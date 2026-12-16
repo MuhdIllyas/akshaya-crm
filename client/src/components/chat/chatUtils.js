@@ -54,9 +54,14 @@ export const CHAT_FOLDERS = [
 export const isCustomerChat = (c) =>
   c?.channel === "whatsapp" || c?.channel === "portal" || c?.context_type === "customer";
 
+// The staff member's own "Automatic tasks" chat: every task Sahayi made for them
+export const isAutoTasksChat = (c) => c?.context_type === "auto_tasks";
+
+export const isOpenTask = (t) => ["pending", "in_progress"].includes(t?.status);
+
 export const getFolderKind = (c) => {
   if (isCustomerChat(c)) return "customers";
-  if (c?.context_type === "service_entry") return "services";
+  if (c?.context_type === "service_entry" || isAutoTasksChat(c)) return "services";
   if (c?.context_type === "team") return "teams";
   return "staff";
 };

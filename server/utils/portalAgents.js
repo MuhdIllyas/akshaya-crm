@@ -23,6 +23,7 @@ import { logActivity } from "./activityLogger.js";
 import { closeFollowUps, PORTAL_TASK_SOURCE, FOLLOW_UP_SOURCE } from "./statusFollowUps.js";
 import { createTask, SYSTEM_ACTOR } from "../services/taskService.js";
 import { activeStaffSql } from "./staffStatus.js";
+import { settleTaskCards } from "./autoTaskChat.js";
 import {
   resolveStatusList, findStatus, currentStatus, statusForStage, progressFor, normalizeStage, shouldMove, STAGES,
 } from "./statusLists.js";
@@ -559,7 +560,9 @@ async function closeRecheckTasks(db, trackingId) {
       RETURNING id`,
     [trackingId, TASK_SOURCE]
   );
-  if (rows.length) await db.query(`DELETE FROM calendar_events WHERE related_task_id = ANY($1::int[])`, [rows.map((r) => r.id)]);
+  if (!rows.length) return;
+  await db.query(`DELETE FROM calendar_events WHERE related_task_id = ANY($1::int[])`, [rows.map((r) => r.id)]);
+  await settleTaskCards(db, rows.map((r) => r.id));
 }
 
 const MISSING_NUMBER_LOOKBACK_DAYS = 60;
@@ -637,6 +640,7 @@ export async function closeMissingNumberTasks() {
   if (!ids.length) return 0;
   await pool.query(`UPDATE tasks SET status = 'completed', completed_at = NOW(), updated_at = NOW() WHERE id = ANY($1::int[])`, [ids]);
   await pool.query(`DELETE FROM calendar_events WHERE related_task_id = ANY($1::int[])`, [ids]);
+  await settleTaskCards(pool, ids);
   return ids.length;
 }
 
@@ -708,6 +712,9 @@ export async function closeFileNumberTasks() {
       RETURNING t.id`,
     [TASK_SOURCE]
   );
-  if (done.length) await pool.query(`DELETE FROM calendar_events WHERE related_task_id = ANY($1::int[])`, [done.map((r) => r.id)]);
+  if (done.length) {
+    await pool.query(`DELETE FROM calendar_events WHERE related_task_id = ANY($1::int[])`, [done.map((r) => r.id)]);
+    await settleTaskCards(pool, done.map((r) => r.id));
+  }
   return done.length;
 }

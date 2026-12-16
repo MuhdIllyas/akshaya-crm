@@ -6,6 +6,7 @@
 import pool from "../db.js";
 import { io } from "../server.js";
 import { logActivity } from "../utils/activityLogger.js";
+import { settleTaskCards } from "../utils/autoTaskChat.js";
 
 /**
  * Lock and check the task before any money moves. Throws (status 400/403/404)
@@ -48,6 +49,7 @@ export async function completeServiceTask(client, task, entries) {
     [match.id, task.id]
   );
   await client.query(`DELETE FROM calendar_events WHERE related_task_id = $1`, [task.id]);
+  await settleTaskCards(client, [task.id]);
   return upd.rows[0];
 }
 
