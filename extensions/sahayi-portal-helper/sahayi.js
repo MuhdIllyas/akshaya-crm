@@ -12,6 +12,12 @@ window.addEventListener("message", (event) => {
   const NUMBERS = { edistrict: /^\d{6,15}$/, uidai: /^(S\d{27}|S\d{13}|\d{28}|\d{14}|\d{8})$/, utiitsl: /^[A-Z]\d{9}$/, civilsupplies: /^\d{7,10}$/, pearl: /^P\d{7,9}$/, fssai: /^\d{17}$/ };
   if (!NUMBERS[d.portal]?.test(String(d.applNo || "")) || typeof d.token !== "string") return;
   const url = typeof d.url === "string" ? d.url : null; // set when Sahayi wants us to open it
+  // The extension was updated, reloaded or turned off while this page was open: this copy of the
+  // script can't reach it any more, and only reloading the page brings a new one
+  if (!chrome.runtime?.id) {
+    window.postMessage({ source: "sahayi-helper", type: "helper-gone", openId: d.openId }, window.location.origin);
+    return;
+  }
   chrome.runtime.sendMessage({
     type: "remember",
     url,

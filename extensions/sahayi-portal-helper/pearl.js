@@ -79,7 +79,7 @@
     }
     if (!entry || entry.portal !== "pearl") {
       kept.set(null);
-      banner("Couldn't tell which application this is. Type the transaction ID yourself.", "error");
+      banner("Couldn't tell which application this is. Reload the Sahayi page and open it from there again.", "error");
       return;
     }
     const number = $("tokenNo");
@@ -149,6 +149,10 @@
       if (WRONG_CAPTCHA.test(status)) {
         banner(`PEARL didn't accept the CAPTCHA. Type the one shown now and click Check Status again. The status was not changed.`, "error");
         $("txtCaptcha")?.select();
+        return;
+      }
+      if (!chrome.runtime?.id) { // this copy of the script can't reach the extension any more
+        banner("The Sahayi Portal Helper was updated while this page was open, so Sahayi was not updated. Reload the Sahayi page and open the application from there again.", "error");
         return;
       }
       kept.set(null); // done: opening this page again by hand fills in nothing

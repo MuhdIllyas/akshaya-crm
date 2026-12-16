@@ -237,6 +237,7 @@ const helperReads = (portal) => (['utiitsl', 'civilsupplies', 'pearl', 'fssai'].
 function PortalLink({ data, trackingId, phone, reload, onChanged }) {
   const { link } = data;
   const [helper, setHelper] = useState(helperReads(data.portal));
+  const [helperGone, setHelperGone] = useState(false); // updated or turned off while this page was open
   // After "Open on …": watch for the extension's report, then refresh this card and the page
   // (Quick update, progress). The report lands a few seconds after the portal page loads,
   // often after staff are already back here, so keep looking for a while instead of once.
@@ -299,7 +300,9 @@ function PortalLink({ data, trackingId, phone, reload, onChanged }) {
       e.preventDefault();
       let timer = null;
       const opened = (ev) => {
-        if (ev.source !== window || ev.data?.type !== 'portal-opened' || ev.data.openId !== openId) return;
+        if (ev.source !== window || ev.data?.source !== 'sahayi-helper' || ev.data.openId !== openId) return;
+        // Opening the portal anyway would give a page that can't fill in the number or report back
+        if (ev.data.type === 'helper-gone') setHelperGone(true);
         clearTimeout(timer);
         window.removeEventListener('message', opened);
       };
@@ -342,9 +345,18 @@ function PortalLink({ data, trackingId, phone, reload, onChanged }) {
         </div>
       )}
 
-      <p className="mt-2 text-xs text-slate-500">
-        {portalHint(data, link, helper)}
-      </p>
+      {helperGone ? (
+        <div role="alert" className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          <span className="min-w-0 flex-1">The Sahayi Portal Helper was updated or turned off while this page was open. Save your changes, reload the page, then click Open on {site} again.</span>
+          <button type="button" onClick={() => window.location.reload()} className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-2.5 py-1 font-semibold text-amber-800 hover:bg-amber-100">
+            <FiRefreshCw /> Reload page
+          </button>
+        </div>
+      ) : (
+        <p className="mt-2 text-xs text-slate-500">
+          {portalHint(data, link, helper)}
+        </p>
+      )}
     </div>
   );
 }

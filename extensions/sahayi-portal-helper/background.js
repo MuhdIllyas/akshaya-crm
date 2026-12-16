@@ -91,8 +91,37 @@ function onPage(tab, url) {
   }
 }
 
+const LANDS_WITHIN_MS = 2500;
+const TRIES = 3;
+const landed = new Set(); // codes whose page has loaded
+const latest = {};        // portal → the link opened last
+const codeIn = (url) => (/#sahayi=([a-z0-9]{8,24})$/.exec(url || "") || [])[1] || null;
+
+/**
+ * On a busy PC the portal's tab sometimes stays on the previous application: the old result would
+ * then look like the new one's. So when the new page hasn't loaded, the browser loads it instead.
+ */
+async function makeSure(portal, url, id) {
+  const code = codeIn(url);
+  if (!code) return;
+  for (let i = 0; i < TRIES; i++) {
+    await new Promise((r) => setTimeout(r, LANDS_WITHIN_MS));
+    const done = await inTurn(async () => {
+      if (landed.has(code) || latest[portal] !== url) return true; // it has, or staff opened the next one
+      const tab = await chrome.tabs.get(id).catch(() => null);
+      if (!tab || !onPage(tab, url)) return true; // closed, or staff went on to something else
+      if (tab.status === "loading") return false; // a slow portal: give it time
+      await chrome.tabs.update(id, { url }).catch(() => {}); // only the code after "#" differs…
+      await chrome.tabs.reload(id).catch(() => {});          // …and that alone doesn't load the page
+      return false;
+    });
+    if (done) return;
+  }
+}
+
 async function openPortal(portal, url, from) {
   const key = `tab:${portal}`;
+  latest[portal] = url;
   const id = (await chrome.storage.session.get(key))[key];
   const old = id ? await chrome.tabs.get(id).catch(() => null) : null;
   if (old) {
@@ -107,6 +136,7 @@ async function openPortal(portal, url, from) {
         if (itself) chrome.tabs.sendMessage(id, { type: "open-here", url }).catch(() => {});
         // It didn't answer but is open: only the code after "#" changed, which doesn't load the page
         else if (!awake && !old.discarded && RELOADS_ITSELF.has(portal)) await chrome.tabs.reload(id).catch(() => {});
+        makeSure(portal, url, id).catch(() => {});
         return;
       }
     }
@@ -173,6 +203,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     const saved = remember(entry);
     if (opened) inTurn(() => saved.then(() => openPortal(entry.portal, msg.url, sender.tab))).catch(() => {});
     sendResponse({ opened });
+    return false;
+  }
+  if (msg?.type === "landed") {
+    landed.add(msg.code);
     return false;
   }
   if (msg?.type === "handoff") {

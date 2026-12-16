@@ -96,7 +96,7 @@
       if (entry) { fill(entry); return; }
       await sleep(700);
     }
-    banner("Couldn't tell which application this is. Type the number yourself.", "error");
+    banner("Couldn't tell which application this is. Reload the Sahayi page and open it from there again.", "error");
   }
   start();
 
@@ -134,6 +134,10 @@
     if (!d || d.source !== "sahayi-uidai") return;
     const number = d.number || (await numberOnPage());
     if (!number) return;
+    if (!chrome.runtime?.id) { // this copy of the script can't reach the extension any more
+      if (code) banner("The Sahayi Portal Helper was updated while this page was open, so Sahayi was not updated. Reload the Sahayi page and open the application from there again.", "error");
+      return;
+    }
     chrome.runtime.sendMessage(
       { type: "report", portal: "uidai", applNo: number, status: d.message || d.code, code: d.code, date: d.date },
       (r) => {

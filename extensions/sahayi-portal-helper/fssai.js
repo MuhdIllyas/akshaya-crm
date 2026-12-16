@@ -9,6 +9,7 @@
 (function () {
   const PAGE = "/view-application";
   const EVERY_MS = 300;
+  const DETAIL_MS = 4000;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const onStatusPage = () => location.pathname.replace(/\/+$/, "") === PAGE;
   // Every box on the form has the same id, so they are told apart by their Angular names
@@ -57,6 +58,9 @@
 
   let toFill = null; // the number to put in the form, until its result has shown or staff type another
   let filledOnce = false;
+  let lost = false; // opened from Sahayi, but the extension doesn't know for which application
+  const NOT_CONNECTED = "Couldn't tell which application this is. Reload the Sahayi page and click \"Open on FSSAI\" again. "
+    + "You can type the number here yourself, but Sahayi won't be updated from it.";
   document.addEventListener("input", (e) => {
     if (e.isTrusted && e.target === numberBox()) toFill = null; // staff are typing a number themselves
   }, true);
@@ -71,7 +75,10 @@
       });
     }
     if (entry?.portal === "fssai") toFill = entry.applNo;
-    else banner("Couldn't tell which application this is. Type the Application Reference No. yourself.", "error");
+    else {
+      lost = true;
+      banner(NOT_CONNECTED, "error");
+    }
   }
 
   /** Puts the number in, also again after the page has emptied the box (a wrong CAPTCHA, Reset). */
@@ -115,6 +122,7 @@
   }
 
   let last = null;    // what the page showed a moment ago: read only once it has stopped changing
+  let shownAt = 0;    // when the result on the page appeared
   let handled = null; // the result already dealt with, until it leaves the page
   function look() {
     if (!document.body) return;
@@ -129,21 +137,29 @@
     const now = result && JSON.stringify(result);
     const settled = now === last;
     last = now;
+    if (!settled) shownAt = Date.now();
     if (!now) {
       handled = null;
       return;
     }
     if (!settled || handled === now) return;
+    // FSSAI adds how far the inspection is a moment later: "Stage 3: Inspection [...]"
+    if (/^stage 3: inspection$/i.test(result.status || "") && Date.now() - shownAt < DETAIL_MS) return;
     handled = now;
     if (result.several) {
       banner("This page shows more than one application, so Sahayi was not updated. Change the status in Sahayi yourself.", "error");
+      return;
+    }
+    if (!chrome.runtime?.id) { // this copy of the script can't reach the extension any more
+      if (code) banner("The Sahayi Portal Helper was updated while this page was open, so Sahayi was not updated. Reload the Sahayi page and open the application from there again.", "error");
       return;
     }
     if (result.applNo === toFill) toFill = null; // done: the empty form stays empty
     chrome.runtime.sendMessage({ type: "report", portal: "fssai", ...result }, (r) => {
       if (chrome.runtime.lastError || !r) return;
       if (handled !== now) return; // staff have already moved on to another one
-      if (r.state === "none") hideBanner(); // not opened from Sahayi
+      if (r.state === "none" && lost) banner(`Sahayi was not updated for ${result.applNo}. Reload the Sahayi page and click "Open on FSSAI" again.`, "error");
+      else if (r.state === "none") hideBanner(); // not opened from Sahayi
       else banner(`${result.applNo}: ${r.message}`, r.state === "ok" ? (r.changed ? "ok" : "info") : "error");
     });
   }

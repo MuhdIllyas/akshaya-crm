@@ -81,7 +81,7 @@
       });
     }
     if (!entry) {
-      banner("Couldn't tell which application this is. Type the details yourself.", "error");
+      banner("Couldn't tell which application this is. Reload the Sahayi page and open it from there again.", "error");
       return;
     }
     const number = document.getElementById("appNo");

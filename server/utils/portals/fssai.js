@@ -42,7 +42,8 @@ const NOT_A_STATUS = /captcha|^invalid\b|no (record|data|application)s? (found|a
  * The page's "Status of Application" → a portal result.
  * Seen on real applications (2026-12-16): Registration Certificate issued, License Issued,
  * "Stage 1: Processing to be initiated", "Stage 2: Document Scrutinization", "Approval pending by
- * initial Authority for change of Authority". The others come from the centre's list of FoSCoS
+ * initial Authority for change of Authority". The page's own code also has "Stage 3: Inspection",
+ * followed by how far the inspection is in square brackets. The others come from the centre's list of FoSCoS
  * statuses, so they are matched by their main word. Anything else is shown and changes nothing.
  * extra.date is the Last Updated Date. The customer is messaged only when the certificate is issued.
  */
@@ -89,7 +90,8 @@ export function parseStatus(text, extra = {}) {
     };
   }
   if (/\binspection\b/.test(s)) {
-    if (/\b(report|submitted|completed|done)\b/.test(s)) return running;
+    // "Stage 3: Inspection [Inspection report submitted]": the visit is over. Not "report not submitted".
+    if (/\b(report|submitted|completed|done)\b/.test(s) && !/\b(not|yet|pending|to be|awaited)\b/.test(s)) return running;
     return {
       ...running,
       inform: {

@@ -39,8 +39,8 @@ function toIso(d) {
 }
 
 /**
- * The page's status word → a portal result. Seen on real applications: Received, Returned,
- * Rejected, Approved. Only exactly these count; any other wording is shown and changes nothing.
+ * The page's status word → a portal result. Seen on real applications: Received, Pending
+ * for Approval, Returned, Rejected, Approved. Only exactly these count; any other wording is shown and changes nothing.
  * extra.date is the Approved Date, the only date the page gives for a status.
  */
 export function parseStatus(text, extra = {}) {
@@ -49,7 +49,8 @@ export function parseStatus(text, extra = {}) {
   const base = { ok: true, status, stage: null, holder: null, ref: null, since: null, steps: [], closed: false };
   switch (status.toLowerCase()) {
     case "received":
-      return { ...base, outcome: "running", label: "Received", movesPending: true };
+    case "pending for approval":
+      return { ...base, outcome: "running", label: status, movesPending: true };
     case "returned":
       return { ...base, outcome: "returned", label: "Returned" };
     case "rejected":

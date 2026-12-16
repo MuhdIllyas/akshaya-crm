@@ -57,7 +57,7 @@
       });
     }
     if (!entry || entry.portal !== "civilsupplies") {
-      banner("Couldn't tell which application this is. Type the application number yourself.", "error");
+      banner("Couldn't tell which application this is. Reload the Sahayi page and open it from there again.", "error");
       return;
     }
     const number = document.getElementById("appl_id");
