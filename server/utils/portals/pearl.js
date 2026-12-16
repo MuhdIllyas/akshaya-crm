@@ -28,6 +28,10 @@ export function linkFor(number) {
   };
 }
 
+// The page shows its own messages where the status goes, such as "Correctly Enter The Characters
+// Shown" for a wrong CAPTCHA. Those say nothing about the application, so they are never saved.
+const NOT_A_STATUS = /characters\s+(as\s+)?shown|captcha|verification code|^invalid\b|does not exist|retry after|try again|session (has )?(expired|timed? ?out)/i;
+
 /**
  * The page's status → a portal result. Seen on real applications: Accepted in Office, Certificate
  * Generated (nothing to download yet), Certificate Issued (with a download link), Additional
@@ -37,6 +41,9 @@ export function linkFor(number) {
 export function parseStatus(text) {
   const status = String(text || "").replace(/\s+/g, " ").trim().slice(0, 120);
   if (!status) return { ok: false, error: "unexpected", message: "No status on the PEARL page" };
+  if (NOT_A_STATUS.test(status)) {
+    return { ok: false, error: "not_a_status", message: `PEARL showed "${status}" instead of a status, so nothing was changed. Check it again.` };
+  }
   const base = { ok: true, status, stage: null, holder: null, ref: null, since: null, steps: [], closed: false };
   switch (status.toLowerCase()) {
     case "accepted in office":

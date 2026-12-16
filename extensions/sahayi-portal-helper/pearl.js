@@ -101,6 +101,8 @@
   const BOXES = ["mesgContentNotice", "mesgContentSuccess", "mesgContent"];
   const ASKING_MS = 90_000;
   const UNKNOWN_NUMBER = /^(invalid transaction|application does not exist)/i;
+  // PEARL shows these in the same boxes as a status: "Correctly Enter The Characters Shown"
+  const WRONG_CAPTCHA = /characters\s+(as\s+)?shown|captcha|verification code/i;
 
   /** The status in a box, without the links and the explanation next to it. */
   function statusIn(box) {
@@ -142,6 +144,11 @@
       }
       if (UNKNOWN_NUMBER.test(status)) {
         banner(`PEARL doesn't know ${no}. Check the transaction ID in Sahayi. The status was not changed.`, "error");
+        return;
+      }
+      if (WRONG_CAPTCHA.test(status)) {
+        banner(`PEARL didn't accept the CAPTCHA. Type the one shown now and click Check Status again. The status was not changed.`, "error");
+        $("txtCaptcha")?.select();
         return;
       }
       kept.set(null); // done: opening this page again by hand fills in nothing

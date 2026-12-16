@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Sahayi Portal Helper",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "When you open an application on eDistrict, UIDAI, UTIITSL, Civil Supplies or PEARL from Sahayi, reads its status there and updates Sahayi.",
   "permissions": [
     "storage"
