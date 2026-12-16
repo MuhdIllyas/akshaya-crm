@@ -54,7 +54,8 @@ export async function findFollowUps(db = pool, { trackingIds = null } = {}) {
         AND ($2::int[] IS NULL OR st.id = ANY($2::int[]))
         -- a portal task ("On hold", "Returned…") already asks staff to follow this status up
         AND NOT EXISTS (SELECT 1 FROM tasks pt WHERE pt.related_tracking_id = st.id AND pt.source = '${PORTAL_TASK_SOURCE}'
-                          AND pt.status IN ('pending', 'in_progress') AND pt.follow_up_ref NOT LIKE 'portal:%:file_number:%')
+                          AND pt.status IN ('pending', 'in_progress') AND pt.follow_up_ref NOT LIKE 'portal:%:file_number:%'
+                          AND pt.follow_up_ref NOT LIKE 'portal:%:app_number')
       ORDER BY st.status_changed_at ASC`,
     [LOOKBACK_DAYS, trackingIds]
   );
@@ -157,7 +158,9 @@ export async function runStatusFollowUps({ trackingIds = null } = {}) {
 /**
  * Close the open automatic tasks of an application (follow-ups and portal tasks; never tasks
  * people made). Call it whenever its status changes (inside the caller's transaction when it
- * has one). "Get the passport file number" stays open while that number is still missing.
+ * has one). "Get the passport file number" stays open while that number is still missing, and
+ * "Add the application number" while the application is open (the portal round closes it once
+ * the number is there).
  */
 export async function closeFollowUps(db, trackingId) {
   const { rows } = await db.query(
@@ -170,6 +173,9 @@ export async function closeFollowUps(db, trackingId) {
               SELECT 1 FROM service_tracking st WHERE st.id = $1
                  AND st.status IN ('pending', 'in_progress', 'resubmit', 'rejected')
                  AND COALESCE(st.tracking_values->>'file_number', '') = ''))
+        AND NOT (COALESCE(follow_up_ref, '') LIKE 'portal:%:app_number' AND EXISTS (
+              SELECT 1 FROM service_tracking st WHERE st.id = $1
+                 AND st.status IN ('pending', 'in_progress', 'resubmit', 'rejected')))
       RETURNING id`,
     [trackingId, AUTO_SOURCES]
   );

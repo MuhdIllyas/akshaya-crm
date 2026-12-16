@@ -1,6 +1,6 @@
 # Sahayi Portal Helper (Chrome extension)
 
-eDistrict turns away servers, and UIDAI, UTIITSL and Civil Supplies ask for a CAPTCHA, so Sahayi can't check them by
+eDistrict turns away servers, and UIDAI, UTIITSL, Civil Supplies and PEARL ask for a CAPTCHA, so Sahayi can't check them by
 itself. This extension reads an application's status there **when a staff member opens it from
 Sahayi**, and updates Sahayi with it. It never opens a portal on its own.
 
@@ -72,9 +72,28 @@ extension never reads, fills in or solves the CAPTCHA.
 
 Card conversions have another result page that isn't read yet: staff change those by hand.
 
+### PEARL (encumbrance certificates and certified copies)
+
+One status page covers both. It asks for the transaction ID and a CAPTCHA on every check. The
+extension never reads, fills in or solves the CAPTCHA.
+
+1. In Sahayi, staff click **Open on PEARL**. The status page only opens from PEARL's home page, so
+   the extension opens that and clicks "Application Status / Download", then fills in the
+   transaction ID (kept in the browser's memory, not in the link).
+2. Staff type the CAPTCHA and click **Check Status**.
+3. The extension reads the status shown (not names or documents) and sends it to Sahayi:
+   - Certificate Issued, with a download link → the service's completed status (the customer gets the message)
+   - Additional Details Required → the resubmit status, plus a task to contact the Sub Registrar Office
+   - Accepted in Office, Certificate Generated → moves a pending application to in progress
+   - Anything else → shown on the application, status not changed
+
+Staff can check another number on the same page: it is reported too if it was opened from Sahayi
+in the last 2 hours. A PEARL tab that is now on another page, such as a new application being
+filled in, is left alone and a new tab is opened.
+
 ### One tab per portal
 
-The extension keeps one tab each for eDistrict, UIDAI, UTIITSL and Civil Supplies: the next application opens in the tab
+The extension keeps one tab each for eDistrict, UIDAI, UTIITSL, Civil Supplies and PEARL: the next application opens in the tab
 that portal already has. If it was closed or is now on another site, a new one is opened.
 Ctrl + click still gives a separate tab.
 If the browser is so slow that Sahayi opens the portal itself, the extension keeps that new tab and closes the earlier
@@ -97,4 +116,5 @@ change it by hand.
 - UIDAI: only the Check Enrolment / Update Status page (myaadhaar and myaadhaarbeta)
 - UTIITSL: only the Track PAN card pages
 - Civil Supplies: only the Application Status pages
+- PEARL: only the home page and the status page
 - It only sends to Sahayi's own servers (`*.akshayasahayi.com`, localhost:5000).

@@ -15,7 +15,7 @@ const apiOrigin = (api) => {
 };
 const cleanNo = (n) => String(n || "").trim().toUpperCase().replace(/[\s/-]/g, "");
 const keyFor = (portal, applNo) => `open:${portal}:${cleanNo(applNo)}`;
-const HANDOFF_MS = 30 * 60 * 1000; // a portal tab that needs the number filled in (UIDAI, UTIITSL, Civil Supplies)
+const HANDOFF_MS = 30 * 60 * 1000; // a portal tab that needs the number filled in (UIDAI, UTIITSL, Civil Supplies, PEARL)
 const HANDOFF = /^[a-z0-9]{8,24}$/;
 
 async function remember(entry) {
@@ -43,11 +43,15 @@ const ONE_TAB = {
   uidai: /^https:\/\/myaadhaar(beta)?\.uidai\.gov\.in\/CheckAadhaarStatus(\/[a-z]{2})?#sahayi=[a-z0-9]{8,24}$/,
   utiitsl: /^https:\/\/www\.trackpan\.utiitsl\.com\/PANONLINE\/forms\/TrackPan\/trackApp#sahayi=[a-z0-9]{8,24}$/,
   civilsupplies: /^https:\/\/etso\.civilsupplieskerala\.gov\.in\/index\.php\/c_check_appl_status#sahayi=[a-z0-9]{8,24}$/,
+  pearl: /^https:\/\/pearl\.registration\.kerala\.gov\.in\/#sahayi=[a-z0-9]{8,24}$/,
   edistrict: /^https:\/\/edistrict\.kerala\.gov\.in\/openSearch\.do\?[\w=&]+$/,
 };
 // Every application has the same address there (only the code after "#" differs), so the page
-// has to reload itself (uidai.js, utiitsl.js, civilsupplies.js)
-const RELOADS_ITSELF = new Set(["uidai", "utiitsl", "civilsupplies"]);
+// has to reload itself (uidai.js, utiitsl.js, civilsupplies.js, pearl.js)
+const RELOADS_ITSELF = new Set(["uidai", "utiitsl", "civilsupplies", "pearl"]);
+// PEARL is opened at its home page, and staff apply for certificates on the same site: only these
+// pages count as its status tab, so a half-filled application is never replaced or closed
+const PEARL_PAGES = new Set(["/", "/index.php", "/all_status_check.php"]);
 
 // Sahayi opens a tab itself when it hasn't heard from us after 3 s (the browser may only just be
 // starting this extension): past this, leave it to Sahayi, or there would be two
@@ -75,7 +79,9 @@ const answers = (id) => Promise.race([
 function onPage(tab, url) {
   try {
     const is = new URL(tab.url), want = new URL(url);
-    return is.origin === want.origin && is.pathname.startsWith(want.pathname);
+    if (is.origin !== want.origin) return false;
+    if (ONE_TAB.pearl.test(url)) return PEARL_PAGES.has(is.pathname);
+    return is.pathname.startsWith(want.pathname);
   } catch {
     return false;
   }

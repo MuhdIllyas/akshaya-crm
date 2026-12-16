@@ -32,10 +32,11 @@ import * as uidai from "./portals/uidai.js";
 import * as utiitsl from "./portals/utiitsl.js";
 import * as passport from "./portals/passport.js";
 import * as civilsupplies from "./portals/civilsupplies.js";
+import * as pearl from "./portals/pearl.js";
 
 // A portal with check() is checked automatically; one of kind "link" only gives staff a link that
 // opens the application on the portal (its site turns away anything but a real browser).
-export const PORTALS = { ksmart, edistrict, uidai, utiitsl, passport, civilsupplies };
+export const PORTALS = { ksmart, edistrict, uidai, utiitsl, passport, civilsupplies, pearl };
 /** An application number as a portal compares it (UIDAI: no spaces or slashes). */
 export const portalNumber = (portal, n) => (portal?.cleanNumber ? portal.cleanNumber(n) : String(n || "").trim());
 /** The number the portal knows an application by: the application number, unless the portal says otherwise. */
@@ -480,8 +481,8 @@ const MAX_RECHECK_OPEN = 10;       // open reminders per staff member; the rest 
 
 /**
  * Portals only staff can check (a CAPTCHA every time): an open application nobody has looked at
- * there for a week gets a reminder task, and again a week later if still nobody has. Not while it
- * has another automatic task, which already asks staff to look at it.
+ * there for the portal's recheckDays gets a reminder task, and again after as many days if still
+ * nobody has. Not while it has another automatic task, which already asks staff to look at it.
  * `trackingIds` limits the run to those applications (tests).
  */
 export async function runRecheckTasks({ trackingIds = null } = {}) {
@@ -549,6 +550,83 @@ async function closeRecheckTasks(db, trackingId) {
     [trackingId, TASK_SOURCE]
   );
   if (rows.length) await db.query(`DELETE FROM calendar_events WHERE related_task_id = ANY($1::int[])`, [rows.map((r) => r.id)]);
+}
+
+const MISSING_NUMBER_LOOKBACK_DAYS = 60;
+const MAX_NUMBER_TASKS = 10; // open ones per staff member; the rest come as these are done
+
+/**
+ * Portals with missingNumberDays: an open application still without a usable number that many days
+ * after the entry can't be looked up, so the assignee gets a task (once per application).
+ * `trackingIds` limits the run to those applications (tests).
+ */
+export async function runMissingNumberTasks({ trackingIds = null } = {}) {
+  const closed = await closeMissingNumberTasks();
+  let made = 0;
+  for (const [key, portal] of Object.entries(PORTALS).filter(([, p]) => p.missingNumberDays)) {
+    const { rows } = await pool.query(
+      `SELECT st.id, st.application_number, st.assigned_to, se.staff_id AS entry_staff_id, se.category_id,
+              se.id AS service_entry_id, se.customer_name, se.phone, s.name AS service_name, sub.name AS subcategory_name,
+              to_char(se.created_at, 'DD Mon YYYY') AS entry_text
+         FROM service_tracking st
+         JOIN service_entries se ON se.id = st.service_entry_id
+         JOIN services s ON s.id = se.category_id
+         LEFT JOIN subcategories sub ON sub.id = se.subcategory_id
+        WHERE s.portal = $1
+          AND st.status IN ('pending', 'in_progress', 'resubmit', 'rejected')
+          AND ($4::int[] IS NULL OR st.id = ANY($4::int[]))
+          AND se.created_at BETWEEN LOCALTIMESTAMP - make_interval(days => $3) AND LOCALTIMESTAMP - make_interval(days => $2)
+          AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.follow_up_ref = 'portal:' || st.id || ':app_number')
+        ORDER BY se.created_at DESC, st.id DESC`,
+      [key, portal.missingNumberDays, MISSING_NUMBER_LOOKBACK_DAYS, trackingIds]
+    );
+    const { rows: open } = await pool.query(
+      `SELECT assigned_to, COUNT(*)::int AS n FROM tasks
+        WHERE source = $1 AND status IN ('pending', 'in_progress') AND follow_up_ref LIKE 'portal:%:app_number'
+        GROUP BY assigned_to`,
+      [TASK_SOURCE]
+    );
+    const perStaff = new Map(open.map((r) => [Number(r.assigned_to), r.n]));
+    for (const row of rows) {
+      if (portal.numberOk(row.application_number)) continue;
+      const who = await taskOwner(row);
+      if (!who || (perStaff.get(who) || 0) >= MAX_NUMBER_TASKS) continue;
+      const typed = String(row.application_number || "").trim();
+      const wrong = typed && !/^n\/?a$/i.test(typed);
+      const ok = await staffTask(row, "app_number", {
+        title: `${wrong ? "Correct" : "Add"} the application number: ${row.customer_name || "customer"}`,
+        description: `${[row.service_name, row.subcategory_name].filter(Boolean).join(" · ")}, entered on ${row.entry_text}, `
+          + (wrong ? `has the number "${typed}", which doesn't look like a ${portal.numberHint}. ` : `has no ${portal.numberHint} yet. `)
+          + `Without it nobody can check it on ${portal.label}.\n`
+          + `Open the application (TR-${row.id}) in Service Tracking and fill in the application number.\n`
+          + "This task closes by itself soon after the number is saved.",
+        priority: "medium",
+      });
+      if (!ok) continue;
+      perStaff.set(who, (perStaff.get(who) || 0) + 1);
+      made++;
+    }
+  }
+  return { made, closed };
+}
+
+/** Closes "Add the application number" tasks once the number is there. */
+export async function closeMissingNumberTasks() {
+  const { rows } = await pool.query(
+    `SELECT t.id, st.application_number, s.portal
+       FROM tasks t
+       JOIN service_tracking st ON st.id = t.related_tracking_id
+       JOIN service_entries se ON se.id = st.service_entry_id
+       JOIN services s ON s.id = se.category_id
+      WHERE t.source = $1 AND t.status IN ('pending', 'in_progress') AND t.follow_up_ref LIKE 'portal:%:app_number'`,
+    [TASK_SOURCE]
+  );
+  // No portal any more (an admin turned it off): the number isn't needed for it either
+  const ids = rows.filter((r) => !PORTALS[r.portal]?.missingNumberDays || PORTALS[r.portal].numberOk(r.application_number)).map((r) => r.id);
+  if (!ids.length) return 0;
+  await pool.query(`UPDATE tasks SET status = 'completed', completed_at = NOW(), updated_at = NOW() WHERE id = ANY($1::int[])`, [ids]);
+  await pool.query(`DELETE FROM calendar_events WHERE related_task_id = ANY($1::int[])`, [ids]);
+  return ids.length;
 }
 
 const VISIT_GRACE_DAYS = 2;      // the acknowledgement email usually comes the same day

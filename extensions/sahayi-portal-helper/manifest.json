@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Sahayi Portal Helper",
-  "version": "1.4.1",
-  "description": "When you open an application on eDistrict, UIDAI, UTIITSL or Civil Supplies from Sahayi, reads its status there and updates Sahayi.",
+  "version": "1.5.0",
+  "description": "When you open an application on eDistrict, UIDAI, UTIITSL, Civil Supplies or PEARL from Sahayi, reads its status there and updates Sahayi.",
   "permissions": [
     "storage"
   ],
@@ -15,7 +15,8 @@
     "https://myaadhaarbeta.uidai.gov.in/*",
     "https://www.trackpan.utiitsl.com/*",
     "https://trackpan.utiitsl.com/*",
-    "https://etso.civilsupplieskerala.gov.in/*"
+    "https://etso.civilsupplieskerala.gov.in/*",
+    "https://pearl.registration.kerala.gov.in/*"
   ],
   "background": {
     "service_worker": "background.js"
@@ -40,7 +41,10 @@
         "https://myaadhaar.uidai.gov.in/CheckAadhaarStatus*",
         "https://www.trackpan.utiitsl.com/PANONLINE/forms/TrackPan/*",
         "https://trackpan.utiitsl.com/PANONLINE/forms/TrackPan/*",
-        "https://etso.civilsupplieskerala.gov.in/index.php/c_check_appl_status*"
+        "https://etso.civilsupplieskerala.gov.in/index.php/c_check_appl_status*",
+        "https://pearl.registration.kerala.gov.in/",
+        "https://pearl.registration.kerala.gov.in/index.php*",
+        "https://pearl.registration.kerala.gov.in/all_status_check.php*"
       ],
       "js": [
         "here.js"
@@ -93,6 +97,17 @@
       ],
       "js": [
         "civilsupplies.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://pearl.registration.kerala.gov.in/",
+        "https://pearl.registration.kerala.gov.in/index.php*",
+        "https://pearl.registration.kerala.gov.in/all_status_check.php*"
+      ],
+      "js": [
+        "pearl.js"
       ],
       "run_at": "document_start"
     }

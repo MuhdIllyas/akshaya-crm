@@ -6,7 +6,7 @@ import jwt from "jsonwebtoken";
 import pool from "../db.js";
 import { scheduleForEachOrg } from "../tenancy/jobs.js";
 import { currentTenant } from "../tenancy/context.js";
-import { PORTALS, PORTAL_OPTIONS, portalNumber, numberOf, missingFor, isChecked, checkApplication, reportPortalStatus, runDuePortalChecks, runMissingFileNumberTasks, closeFileNumberTasks, runRecheckTasks, lastState } from "../utils/portalAgents.js";
+import { PORTALS, PORTAL_OPTIONS, portalNumber, numberOf, missingFor, isChecked, checkApplication, reportPortalStatus, runDuePortalChecks, runMissingFileNumberTasks, closeFileNumberTasks, runRecheckTasks, runMissingNumberTasks, closeMissingNumberTasks, lastState } from "../utils/portalAgents.js";
 
 const router = express.Router();
 
@@ -177,6 +177,7 @@ scheduleForEachOrg("*/20 7-20 * * *", async () => {
     const { rows } = await pool.query(`SELECT to_regclass('public.portal_checks') IS NOT NULL AS ok`);
     if (!rows[0]?.ok) return; // migration not run yet
     await closeFileNumberTasks();
+    await closeMissingNumberTasks();
     const s = await runDuePortalChecks();
     if (s.checked) console.log(`[portal agent] checked ${s.checked}, ${s.changed} status changes, ${s.failed} failed`);
   } catch (err) {
@@ -198,7 +199,8 @@ scheduleForEachOrg("40 9 * * 1-6", async () => {
   }
 }, { timezone: "Asia/Kolkata" });
 
-// Ration cards nobody has looked at on the portal for a week: a reminder, each working morning
+// Applications nobody has looked at on a CAPTCHA portal for a while (ration cards 7 days, PEARL 3),
+// and those still without the number it needs: a task, each working morning
 // (after the 9:30 follow-ups, so an application never gets both)
 scheduleForEachOrg("50 9 * * 1-6", async () => {
   try {
@@ -206,6 +208,8 @@ scheduleForEachOrg("50 9 * * 1-6", async () => {
     if (!rows[0]?.ok) return;
     const made = await runRecheckTasks();
     if (made) console.log(`[portal agent] ${made} reminders to check a portal`);
+    const n = await runMissingNumberTasks();
+    if (n.made || n.closed) console.log(`[portal agent] application number tasks: ${n.made} made, ${n.closed} closed`);
   } catch (err) {
     console.error("[CRON] portal reminders failed:", err.message);
   }
