@@ -405,7 +405,9 @@ const sendStatusNotification = async (serviceEntryId, status, currentStep, notes
       return { success: true, data: response };
     } else {
       // Triggered if WhatsApp is disabled for the centre, or Libromi failed
-      throw new Error(response.error || response.reason);
+      // The provider answers with an object: keep its words, not "[object Object]"
+      const why = response.error || response.reason || 'unknown';
+      throw new Error(typeof why === 'string' ? why : JSON.stringify(why).slice(0, 500));
     }
 
   } catch (err) {

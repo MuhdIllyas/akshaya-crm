@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Sahayi Portal Helper",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "When you open an application on eDistrict, UIDAI, UTIITSL or Civil Supplies from Sahayi, reads its status there and updates Sahayi.",
   "permissions": [
     "storage"
@@ -9,7 +9,13 @@
   "host_permissions": [
     "https://akshayasahayi.com/*",
     "https://*.akshayasahayi.com/*",
-    "http://localhost:5000/*"
+    "http://localhost:5000/*",
+    "https://edistrict.kerala.gov.in/*",
+    "https://myaadhaar.uidai.gov.in/*",
+    "https://myaadhaarbeta.uidai.gov.in/*",
+    "https://www.trackpan.utiitsl.com/*",
+    "https://trackpan.utiitsl.com/*",
+    "https://etso.civilsupplieskerala.gov.in/*"
   ],
   "background": {
     "service_worker": "background.js"

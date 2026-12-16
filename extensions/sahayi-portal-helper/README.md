@@ -77,6 +77,8 @@ Card conversions have another result page that isn't read yet: staff change thos
 The extension keeps one tab each for eDistrict, UIDAI, UTIITSL and Civil Supplies: the next application opens in the tab
 that portal already has. If it was closed or is now on another site, a new one is opened.
 Ctrl + click still gives a separate tab.
+If the browser is so slow that Sahayi opens the portal itself, the extension keeps that new tab and closes the earlier
+one. It can see the addresses of these portals' tabs only, to know a tab again after the browser has put it to sleep.
 
 ## Install (each centre PC, once)
 

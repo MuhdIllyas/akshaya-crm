@@ -332,14 +332,24 @@ async function applyResult(row, portal, result, { manual, staffId, fresh }) {
   }
 
   const shown = applied?.item || emailGotThere;
+  let messaged = null; // what staff are told about the customer's WhatsApp message; null: none was due
   if (shown && fresh && shown.notify !== false && result.notify !== false) {
     try {
       const { notifyAfterCommit } = await import("../routes/servicetracking.js");
-      await notifyAfterCommit(updated.service_entry_id, updated.status, shown.label, result.customerNote || updated.notes,
+      const sent = await notifyAfterCommit(updated.service_entry_id, updated.status, shown.label, result.customerNote || updated.notes,
         updated.public_token, updated.application_number || number, shown.label);
+      messaged = sent?.success ? "WhatsApp message sent to the customer."
+        : /^(no_account_mapped|template_unmapped)$/.test(sent?.error || "") ? "The customer was not messaged: WhatsApp isn't set up for this centre."
+          : "The WhatsApp message to the customer failed, so tell them yourself.";
     } catch (err) {
       console.error("[portal agent] status message failed:", err.message);
+      messaged = "The WhatsApp message to the customer failed, so tell them yourself.";
     }
+    await logActivity({
+      centre_id: row.centre_id, related_type: "service_tracking", related_id: trackingId,
+      action: "Customer message", description: messaged,
+      performed_by: staffId, performed_by_role: staffId ? "staff" : "system",
+    });
   }
   if (applied?.why === "approved" && fresh && !row.customer_service_id) {
     await requestReview(row).catch((err) => console.error("[portal agent] review request failed:", err.message));
@@ -368,6 +378,7 @@ async function applyResult(row, portal, result, { manual, staffId, fresh }) {
       ? `${portal.label} shows "${result.label}". Sahayi status changed to "${applied.to}".`
         + (applied.why === "approved" && !fresh
           ? ` ${result.since ? `It was approved on ${result.since.slice(0, 10).split("-").reverse().join("-")}` : "The approval has no date"}, so the customer was not messaged.` : "")
+        + (messaged ? ` ${messaged}` : "")
       : keptWhy
         ? `${portal.label} shows "${result.label}". Sahayi keeps "${keptLabel}": ${keptWhy}.`
         : `${portal.label} shows "${result.label}". Sahayi status stays "${keptLabel}".`,

@@ -34,7 +34,7 @@ async function handoff(code) {
   const key = `handoff:${code}`;
   const entry = (await chrome.storage.session.get(key))[key];
   if (!entry || Date.now() - entry.at > HANDOFF_MS) return null;
-  return { portal: entry.portal, applNo: entry.applNo, numberKind: entry.numberKind || null, dob: entry.dob || null };
+  return entry;
 }
 
 // One tab per portal: the next application opens in the tab this extension opened before, so
@@ -52,37 +52,77 @@ const RELOADS_ITSELF = new Set(["uidai", "utiitsl", "civilsupplies"]);
 // Sahayi opens a tab itself when it hasn't heard from us after 3 s (the browser may only just be
 // starting this extension): past this, leave it to Sahayi, or there would be two
 const OPEN_WITHIN_MS = 2500;
+const ANSWER_MS = 1000; // a tab the browser has put to sleep may never answer
 
-async function openPortal(portal, url, from, clickedAt) {
-  if (!ONE_TAB[portal]?.test(url || "")) return false;
-  const late = () => Date.now() - (Number(clickedAt) || 0) > OPEN_WITHIN_MS;
-  const key = `tab:${portal}`;
-  const id = (await chrome.storage.session.get(key))[key];
-  if (id) {
-    // Answered only by our script on the portal's page: a tab that was closed, or that staff
-    // have since used for another site, is left alone and a new one is opened
-    const here = await chrome.tabs.sendMessage(id, { type: "still-here" }).then((r) => !!r?.ok, () => false);
-    if (late()) return false;
-    if (here) {
-      const itself = RELOADS_ITSELF.has(portal);
-      const tab = await chrome.tabs.update(id, itself ? { active: true } : { active: true, url }).catch(() => null);
-      if (tab?.windowId && tab.windowId !== from?.windowId) await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
-      // Not waited for: the page reloads at once, so its answer could be lost on the way
-      if (itself) chrome.tabs.sendMessage(id, { type: "open-here", url }).catch(() => {});
-      return true;
-    }
+/** Will this extension open the portal? Decided at once: opening a tab can take seconds on a busy PC. */
+const takes = (portal, url, clickedAt) =>
+  !!ONE_TAB[portal]?.test(url || "") && Date.now() - (Number(clickedAt) || 0) <= OPEN_WITHIN_MS;
+
+// Portal tabs are opened, replaced and closed one at a time, so two steps never work on an old picture
+let queue = Promise.resolve();
+const inTurn = (fn) => {
+  const run = queue.then(fn);
+  queue = run.catch(() => {});
+  return run;
+};
+
+const answers = (id) => Promise.race([
+  chrome.tabs.sendMessage(id, { type: "still-here" }).then((r) => !!r?.ok, () => false),
+  new Promise((r) => setTimeout(() => r(false), ANSWER_MS)),
+]);
+
+/** Is this tab on the portal's page, going by its address? (The address is only visible there.) */
+function onPage(tab, url) {
+  try {
+    const is = new URL(tab.url), want = new URL(url);
+    return is.origin === want.origin && is.pathname.startsWith(want.pathname);
+  } catch {
+    return false;
   }
-  if (late()) return false;
-  const place = from ? { windowId: from.windowId, index: from.index + 1, openerTabId: from.id } : {};
-  const tab = await chrome.tabs.create({ url, active: true, ...place });
-  await chrome.storage.session.set({ [key]: tab.id });
-  return true;
 }
 
-/** A portal tab Sahayi opened itself: use it for the next application if we have none yet. */
-async function adopt(portal, tab) {
+async function openPortal(portal, url, from) {
   const key = `tab:${portal}`;
-  if (tab?.id && ONE_TAB[portal] && !(await chrome.storage.session.get(key))[key]) await chrome.storage.session.set({ [key]: tab.id });
+  const id = (await chrome.storage.session.get(key))[key];
+  const old = id ? await chrome.tabs.get(id).catch(() => null) : null;
+  if (old) {
+    // A tab that staff have since used for another site is left alone and a new one is opened
+    const awake = await answers(id);
+    if (awake || onPage(old, url)) {
+      const itself = awake && RELOADS_ITSELF.has(portal);
+      const tab = await chrome.tabs.update(id, itself ? { active: true } : { active: true, url }).catch(() => null);
+      if (tab) {
+        if (tab.windowId !== from?.windowId) await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+        // Not waited for: the page reloads at once, so its answer could be lost on the way
+        if (itself) chrome.tabs.sendMessage(id, { type: "open-here", url }).catch(() => {});
+        // It didn't answer but is open: only the code after "#" changed, which doesn't load the page
+        else if (!awake && !old.discarded && RELOADS_ITSELF.has(portal)) await chrome.tabs.reload(id).catch(() => {});
+        return;
+      }
+    }
+  }
+  const place = from ? { windowId: from.windowId, index: from.index + 1, openerTabId: from.id } : {};
+  const tab = await chrome.tabs.create({ url, active: true, ...place })
+    .catch(() => chrome.tabs.create({ url, active: true })); // the Sahayi tab was moved or closed meanwhile
+  await chrome.storage.session.set({ [key]: tab.id });
+}
+
+/**
+ * A portal tab says which application it was opened for. If Sahayi opened it itself (we were too
+ * slow), it becomes the portal's tab and the earlier one is closed, so there is still only one.
+ * A tab staff opened with Ctrl + click (no replaces) is extra on purpose: nothing is closed.
+ */
+async function adopt(entry, sender) {
+  const { portal } = entry;
+  if (!sender?.id || !ONE_TAB[portal]) return;
+  const key = `tab:${portal}`;
+  const id = (await chrome.storage.session.get(key))[key];
+  if (id === sender.id) return;
+  const old = id ? await chrome.tabs.get(id).catch(() => null) : null;
+  if (old && !entry.replaces) return;
+  if (!(await chrome.tabs.get(sender.id).catch(() => null))) return; // closed meanwhile
+  await chrome.storage.session.set({ [key]: sender.id });
+  if (old && (onPage(old, entry.replaces) || await answers(id))) await chrome.tabs.remove(id).catch(() => {});
 }
 
 async function report({ portal, applNo, status, service, code, date }) {
@@ -108,17 +148,27 @@ async function report({ portal, applNo, status, service, code, date }) {
   }
 }
 
+// A tab the browser puts to sleep can come back with another id
+chrome.tabs.onReplaced.addListener((added, removed) => {
+  inTurn(async () => {
+    const all = await chrome.storage.session.get(Object.keys(ONE_TAB).map((p) => `tab:${p}`));
+    for (const [key, id] of Object.entries(all)) if (id === removed) await chrome.storage.session.set({ [key]: added });
+  }).catch(() => {});
+});
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg?.type === "remember" && msg.entry) {
-    remember(msg.entry)
-      .then(() => (msg.url ? openPortal(msg.entry.portal, msg.url, sender.tab, msg.clickedAt) : false))
-      .then((opened) => sendResponse({ opened }), () => sendResponse({ opened: false }));
-    return true; // answers later
+    const opened = takes(msg.entry.portal, msg.url, msg.clickedAt);
+    const entry = { ...msg.entry, replaces: ONE_TAB[msg.entry.portal]?.test(msg.url || "") ? msg.url : null };
+    const saved = remember(entry);
+    if (opened) inTurn(() => saved.then(() => openPortal(entry.portal, msg.url, sender.tab))).catch(() => {});
+    sendResponse({ opened });
+    return false;
   }
   if (msg?.type === "handoff") {
     handoff(msg.code).then((entry) => {
-      sendResponse(entry);
-      if (entry) adopt(entry.portal, sender.tab).catch(() => {});
+      sendResponse(entry && { portal: entry.portal, applNo: entry.applNo, numberKind: entry.numberKind || null, dob: entry.dob || null });
+      if (entry) inTurn(() => adopt(entry, sender.tab)).catch(() => {});
     });
     return true;
   }
