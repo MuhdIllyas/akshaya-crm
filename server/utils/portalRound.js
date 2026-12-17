@@ -12,7 +12,7 @@ const LOOKBACK_DAYS = 180;    // as the reminder tasks: older applications are l
 const NUMBER_LOOKBACK_DAYS = 60;
 const LONG_UNCHECKED_DAYS = 7;
 const MAX_ROUND = 60;
-const MAX_LISTED = 100;
+const MAX_LISTED = 2000; // the page filters and groups these itself, so in practice everything
 
 // Whose application it is: the assigned person, else whoever made the entry, if still active
 const OWNER = `CASE WHEN asg.id IS NOT NULL AND ${activeStaffSql("asg")} THEN asg.id
@@ -88,7 +88,7 @@ export async function checkRound(staffId) {
 export async function agentSummary(centreId = null) {
   const centres = new Map();
   const at = (id, name) => {
-    if (!centres.has(id)) centres.set(id, { id, name: name || "Centre", checksThisWeek: 0, unchecked: [], stuck: [], numbers: [], tasks: [] });
+    if (!centres.has(id)) centres.set(id, { id, name: name || "Centre", checksThisWeek: 0, checksByStaff: {}, unchecked: [], stuck: [], numbers: [], tasks: [] });
     return centres.get(id);
   };
   const { rows: cs } = await pool.query(`SELECT id, name FROM centres WHERE $1::int IS NULL OR id = $1 ORDER BY name`, [centreId]);
@@ -98,7 +98,10 @@ export async function agentSummary(centreId = null) {
     if (!centres.has(r.centre_id)) continue;
     const p = PORTALS[r.portal];
     const c = centres.get(r.centre_id);
-    const row = { trackingId: r.id, customer: r.customer_name, service: serviceOf(r), staff: r.owner_name || "Nobody", staffId: r.owner_id };
+    const row = {
+      trackingId: r.id, customer: r.customer_name, service: serviceOf(r), number: numberOf(p, r) || null,
+      portal: r.portal, portalLabel: p.label, staff: r.owner_name || "Nobody", staffId: r.owner_id,
+    };
     const missing = missingFor(p, r);
     if (missing) {
       // A passport's file number only comes after the visit, and has its own task
@@ -121,15 +124,21 @@ export async function agentSummary(centreId = null) {
     const c = centres.get(who?.centre_id);
     if (!c || a.age_days < 1) continue; // since today: nobody is late yet
     c.stuck.push({
-      trackingId: a.id, customer: a.customer_name, service: serviceOf(a), staff: who.name, staffId: who.id, days: a.age_days,
+      trackingId: a.id, customer: a.customer_name, service: serviceOf(a), number: a.application_number || null,
+      portal: a.portal || null, portalLabel: PORTALS[a.portal]?.label || null, staff: who.name, staffId: who.id, days: a.age_days,
       detail: a.reason === "late" ? `At "${a.item.label}" for ${a.age_days} days, usually ${a.item.days}` : `"${a.item.label}" for ${a.age_days} days`,
     });
   }
 
   const { rows: tasks } = await pool.query(
-    `SELECT t.id, t.title, t.related_tracking_id, s.id AS staff_id, s.name AS staff_name, s.centre_id,
+    `SELECT t.id, t.title, t.related_tracking_id, t.conversation_id, st.application_number,
+            sv.name AS service_name, sub.name AS subcategory_name, sv.portal, s.id AS staff_id, s.name AS staff_name, s.centre_id,
             ((NOW() AT TIME ZONE 'Asia/Kolkata')::date - t.due_date::date)::int AS days
        FROM tasks t JOIN staff s ON s.id = t.assigned_to
+       LEFT JOIN service_tracking st ON st.id = t.related_tracking_id
+       LEFT JOIN service_entries se ON se.id = st.service_entry_id
+       LEFT JOIN services sv ON sv.id = se.category_id
+       LEFT JOIN subcategories sub ON sub.id = se.subcategory_id
       WHERE t.source = ANY($1::text[]) AND t.status IN ('pending', 'in_progress')
         AND t.due_date::date < (NOW() AT TIME ZONE 'Asia/Kolkata')::date
         AND ($2::int IS NULL OR s.centre_id = $2)
@@ -138,7 +147,8 @@ export async function agentSummary(centreId = null) {
   );
   for (const t of tasks) {
     centres.get(t.centre_id)?.tasks.push({
-      taskId: t.id, trackingId: t.related_tracking_id, customer: t.title, service: "", staff: t.staff_name, staffId: t.staff_id, days: t.days,
+      taskId: t.id, conversationId: t.conversation_id, trackingId: t.related_tracking_id, customer: t.title, service: serviceOf(t),
+      number: t.application_number || null, portal: t.portal || null, portalLabel: PORTALS[t.portal]?.label || null, staff: t.staff_name, staffId: t.staff_id, days: t.days,
       detail: `Due ${t.days} day${t.days === 1 ? "" : "s"} ago`,
     });
   }
@@ -153,18 +163,24 @@ export async function agentSummary(centreId = null) {
   );
   checks.forEach((k) => { const c = centres.get(k.centre_id); if (c) c.checksThisWeek = k.n; });
 
+  // The ones a person did themselves (opened on the portal, or "Check now")
+  const { rows: own } = await pool.query(
+    `SELECT s.id, s.centre_id, COUNT(*)::int AS n
+       FROM portal_checks pc JOIN staff s ON s.id = pc.checked_by
+      WHERE pc.ok AND pc.created_at > NOW() - INTERVAL '7 days' AND ($1::int IS NULL OR s.centre_id = $1)
+      GROUP BY 1, 2`,
+    [centreId]
+  );
+  own.forEach((k) => { const c = centres.get(k.centre_id); if (c) c.checksByStaff[k.id] = k.n; });
+
   return [...centres.values()].map((c) => {
     const counts = {};
     const lists = {};
-    const byStaff = {}; // over everything, not only the rows listed
     for (const k of ["unchecked", "stuck", "numbers", "tasks"]) {
       counts[k] = c[k].length;
-      const per = new Map();
-      c[k].forEach((r) => per.set(r.staff, (per.get(r.staff) || 0) + 1));
-      byStaff[k] = [...per].sort((a, b) => b[1] - a[1]);
       lists[k] = c[k].sort((a, b) => b.days - a.days).slice(0, MAX_LISTED);
     }
-    return { id: c.id, name: c.name, checksThisWeek: c.checksThisWeek, counts, byStaff, lists };
+    return { id: c.id, name: c.name, checksThisWeek: c.checksThisWeek, checksByStaff: c.checksByStaff, counts, lists };
   });
 }
 

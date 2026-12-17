@@ -38,7 +38,7 @@ export async function findFollowUps(db = pool, { trackingIds = null, includeAske
             EXTRACT(EPOCH FROM st.status_changed_at)::bigint AS since_epoch,
             FLOOR(EXTRACT(EPOCH FROM (LOCALTIMESTAMP - st.status_changed_at)) / 86400)::int AS age_days,
             se.id AS entry_id, se.customer_name, se.phone, se.category_id, se.subcategory_id,
-            s.name AS service_name, sub.name AS subcategory_name,
+            s.name AS service_name, sub.name AS subcategory_name, s.portal,
             s.status_list AS service_status_list, sub.status_list AS sub_status_list,
             CASE WHEN asg.id IS NOT NULL AND ${activeStaffSql("asg")} THEN asg.id
                  WHEN own.id IS NOT NULL AND ${activeStaffSql("own")} THEN own.id END AS staff_id
