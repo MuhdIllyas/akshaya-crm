@@ -10,6 +10,7 @@ import * as XLSX from 'xlsx';
 import { toast } from 'react-toastify';
 import { FiCheckCircle, FiChevronDown, FiDownload, FiRefreshCw, FiSearch, FiX } from 'react-icons/fi';
 import CheckRoundButton from '@/components/tracking/CheckRound';
+import AgentsStartDate from '@/components/tracking/AgentsStartDate';
 import TrackingTabs from '@/components/tracking/TrackingTabs';
 import StaffName from '@/components/staff/StaffName';
 import { loadStaffDirectory, taskContext } from '@/components/staff/staffDirectory';
@@ -175,6 +176,7 @@ const Person = ({ p, most, photo, open, onToggle }) => {
 
 export default function AgentSummary({ mine = false }) {
   const [centres, setCentres] = useState(null);
+  const [start, setStart] = useState(null); // the day the agents started
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [centreId, setCentreId] = useState(null);
@@ -194,6 +196,7 @@ export default function AgentSummary({ mine = false }) {
         if (off) return;
         const list = mine ? [{ ...r.data, id: 'mine' }] : r.data.centres || [];
         setCentres(list);
+        if (!mine) setStart({ date: r.data.startDate, canChange: r.data.canSetStart });
         const most = [...list].sort((a, b) => sum(b) - sum(a))[0];
         setCentreId((id) => (list.some((c) => c.id === id) ? id : most?.id ?? null));
       })
@@ -282,6 +285,8 @@ export default function AgentSummary({ mine = false }) {
             </button>
           </div>
         </div>
+
+        {start && <AgentsStartDate {...start} onSaved={() => setReload((n) => n + 1)} />}
 
         {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</p>}
         {!centres && !error && (

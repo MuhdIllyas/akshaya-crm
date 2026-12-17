@@ -6,6 +6,7 @@ import express from "express";
 import jwt from "jsonwebtoken";
 import pool from "../db.js";
 import { scheduleForEachOrg } from "../tenancy/jobs.js";
+import { followedSql, NOT_FOLLOWED } from "../utils/agentsStart.js";
 import { seal } from "../utils/secretBox.js";
 import {
   passportPeople, passportPerson, otherEmails, suggestionFor, setNotOurs, LIST_DAYS,
@@ -176,7 +177,7 @@ router.get("/summary", staffOnly, async (req, res) => {
       `SELECT EXISTS (SELECT 1 FROM mail_accounts ma WHERE ma.purpose = 'passport' AND ${scope.sql}) AS connected,
               (SELECT COUNT(DISTINCT COALESCE(UPPER(pe.file_number), 'email:' || pe.id))::int
                  FROM passport_emails pe JOIN mail_accounts ma ON ma.id = pe.account_id
-                WHERE pe.match_state = 'review' AND (pe.file_number IS NOT NULL OR pe.applicant_name IS NOT NULL)
+                WHERE pe.match_state = 'review' AND NOT pe.for_older AND (pe.file_number IS NOT NULL OR pe.applicant_name IS NOT NULL)
                   AND COALESCE(pe.received_at, pe.created_at) > NOW() - make_interval(days => ${LIST_DAYS})
                   AND ${scope.sql}) AS "toLink"`,
       scope.params
@@ -242,7 +243,7 @@ router.get("/other", staffOnly, async (req, res) => {
 async function applicationFor(req, trackingId) {
   const { rows } = await pool.query(
     `SELECT st.id, st.status, st.status_key, st.current_step, st.tracking_values,
-            se.customer_name, se.created_at::date::text AS entered_on, sf.centre_id,
+            se.customer_name, se.created_at::date::text AS entered_on, sf.centre_id, ${followedSql()} AS followed,
             s.status_list AS service_list, sub.status_list AS sub_list, sub.name AS sub_name
        FROM service_tracking st
        JOIN service_entries se ON se.id = st.service_entry_id
@@ -261,7 +262,7 @@ async function applicationFor(req, trackingId) {
 router.get("/suggestion/:trackingId", staffOnly, async (req, res) => {
   try {
     const app = await applicationFor(req, Number(req.params.trackingId) || 0);
-    res.json({ suggestion: app ? await suggestionFor(app) : null });
+    res.json({ suggestion: app?.followed ? await suggestionFor(app) : null });
   } catch (err) {
     fail(res, err, "suggestion");
   }
@@ -313,6 +314,7 @@ router.get("/emails/:id/search", staffOnly, async (req, res) => {
          LEFT JOIN subcategories sub ON sub.id = se.subcategory_id
          LEFT JOIN staff sf ON sf.id = se.staff_id
         WHERE s.name ILIKE '%passport%'
+          AND ${followedSql()}
           AND ($1::int IS NULL OR sf.centre_id = $1)
           AND (se.customer_name ILIKE $2 OR se.phone ILIKE $2 OR st.application_number ILIKE $2)
         ORDER BY se.created_at DESC
@@ -335,6 +337,7 @@ router.post("/emails/:id/match", staffOnly, async (req, res) => {
     if (email.match_state !== "review") return res.status(409).json({ error: "Someone already dealt with this email. Reload the page." });
     const app = await applicationFor(req, trackingId);
     if (!app) return res.status(403).json({ error: "That is not a passport application of your centre" });
+    if (!app.followed) return res.status(400).json({ error: `${NOT_FOLLOWED}.` });
     const r = await applyEmail(email.id, trackingId, { matchBy: "staff", staffId: Number(req.user.id) || null });
     res.json({ ok: true, changed: r.changed, reminders: r.reminders });
   } catch (err) {

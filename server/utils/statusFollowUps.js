@@ -18,6 +18,7 @@ import pool from "../db.js";
 import { createTask, SYSTEM_ACTOR } from "../services/taskService.js";
 import { resolveStatusList, currentStatus } from "./statusLists.js";
 import { activeStaffSql } from "./staffStatus.js";
+import { followedSql } from "./agentsStart.js";
 import { settleTaskCards } from "./autoTaskChat.js";
 
 export const FOLLOW_UP_SOURCE = "status_overdue";
@@ -51,6 +52,7 @@ export async function findFollowUps(db = pool, { trackingIds = null, includeAske
       WHERE st.status IN ('pending', 'in_progress', 'resubmit', 'rejected')
         AND st.status_key IS NOT NULL
         AND st.status_changed_at IS NOT NULL
+        AND ${followedSql()}
         AND st.status_changed_at >= LOCALTIMESTAMP - make_interval(days => $1)
         AND ($2::int[] IS NULL OR st.id = ANY($2::int[]))
         -- a portal task ("On hold", "Returned…") already asks staff to follow this status up

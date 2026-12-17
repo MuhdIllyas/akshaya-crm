@@ -7,6 +7,7 @@ import pool from "../db.js";
 import { scheduleForEachOrg } from "../tenancy/jobs.js";
 import { currentTenant } from "../tenancy/context.js";
 import { PORTALS, PORTAL_OPTIONS, portalNumber, numberOf, missingFor, isChecked, checkApplication, reportPortalStatus, runDuePortalChecks, runMissingFileNumberTasks, closeFileNumberTasks, runRecheckTasks, runMissingNumberTasks, closeMissingNumberTasks, lastState, numberWarning } from "../utils/portalAgents.js";
+import { followedSql, getAgentsStart, setAgentsStart } from "../utils/agentsStart.js";
 import { ENTRY_MANAGERS } from "../utils/roles.js";
 import { checkRound, agentSummary, mySummary, sendWeeklySummary } from "../utils/portalRound.js";
 
@@ -69,6 +70,7 @@ async function applicationFor(req) {
             (st.portal_checked_at AT TIME ZONE current_setting('TimeZone')) AS portal_checked_at, (st.portal_ok_at AT TIME ZONE current_setting('TimeZone')) AS portal_ok_at,
             (st.portal_changed_at AT TIME ZONE current_setting('TimeZone')) AS portal_changed_at, (st.portal_next_check_at AT TIME ZONE current_setting('TimeZone')) AS portal_next_check_at,
             st.portal_error, st.status_key, st.tracking_values, s.portal, sf.centre_id,
+            ${followedSql()} AS followed,
             sub.name AS subcategory_name
        FROM service_tracking st
        JOIN service_entries se ON se.id = st.service_entry_id
@@ -128,10 +130,33 @@ router.get("/summary", async (req, res) => {
   if (!ENTRY_MANAGERS.includes(role(req))) return res.status(403).json({ error: "Only an admin or supervisor can see this" });
   if (role(req) !== "superadmin" && !req.user.centre_id) return res.json({ centres: [] });
   try {
-    res.json({ centres: await agentSummary(role(req) === "superadmin" ? null : Number(req.user.centre_id)) });
+    res.json({ startDate: await getAgentsStart(), canSetStart: role(req) === "superadmin", centres: await agentSummary(role(req) === "superadmin" ? null : Number(req.user.centre_id)) });
   } catch (err) {
     console.error("portal-agents summary:", err);
     res.status(500).json({ error: "Could not load the summary" });
+  }
+});
+
+/** The agents only work on applications entered from this day on (whole organization). */
+router.put("/start-date", async (req, res) => {
+  if (role(req) !== "superadmin") return res.status(403).json({ error: "Only the superadmin can change this" });
+  const date = String(req.body?.date || "");
+  const day = /^20\d{2}-\d{2}-\d{2}$/.test(date) ? new Date(`${date}T00:00:00Z`) : null;
+  if (!day || Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== date) return res.status(400).json({ error: "Choose a date" });
+  try {
+    const before = await getAgentsStart();
+    if (before !== date) {
+      await setAgentsStart(date, Number(req.user.id) || null);
+      await pool.query(
+        `INSERT INTO audit_logs (action, performed_by, details, centre_id, created_at) VALUES ($1, $2, $3, $4, NOW())`,
+        ["Agents Start Date Updated", req.user.username || String(req.user.id),
+         `Agents follow applications entered from ${date} (before: ${before || "not set"})`, req.user.centre_id || null]
+      );
+    }
+    res.json({ startDate: date });
+  } catch (err) {
+    console.error("portal-agents start date:", err);
+    res.status(500).json({ error: "Could not save" });
   }
 });
 
@@ -161,7 +186,7 @@ router.get("/tracking/:id", async (req, res) => {
   try {
     const row = await applicationFor(req);
     if (!row) return res.status(404).json({ error: "Application not found" });
-    if (!row.portal || !PORTALS[row.portal]) return res.json({ portal: null });
+    if (!row.followed || !row.portal || !PORTALS[row.portal]) return res.json({ portal: null });
     const p = PORTALS[row.portal];
     // Some sub-categories aren't on the service's portal (an Instant PAN isn't on UTIITSL)
     if (p.appliesTo && !p.appliesTo(row.subcategory_name)) return res.json({ portal: null });

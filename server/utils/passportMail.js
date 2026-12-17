@@ -12,6 +12,7 @@ import { simpleParser } from "mailparser";
 import pool from "../db.js";
 import { unseal } from "./secretBox.js";
 import { logActivity } from "./activityLogger.js";
+import { AGENTS_START_SQL, followedSql, getAgentsStart } from "./agentsStart.js";
 import { closeFollowUps } from "./statusFollowUps.js";
 import { resolveStatusList, findStatus, currentStatus, progressFor, shouldMove } from "./statusLists.js";
 import { repeatAppointmentReminders, fmtIST } from "./passportReminders.js";
@@ -24,6 +25,8 @@ const IMAP_HOST = "imap.gmail.com";
 const FIRST_LOOK_BACK_DAYS = 45; // first check of a new account
 const MAX_NEW_PER_RUN = 100;
 const AUTO_MATCH_SCORE = 0.85;
+const OLDER_SCORE = 0.6;        // a name this alike is the older application's
+const OLDER_FILES_DAYS = 90;    // police and dispatch emails of older applications stop by then
 const AUTO_MATCH_LEAD = 0.25; // the best must beat the next by this much
 
 // ── Gmail ─────────────────────────────────────────────────────────────────────
@@ -105,6 +108,7 @@ export async function readEmail(source, fallbackId) {
 
 /** Checks every active passport account of this organization (or one account). */
 export async function checkPassportMail({ accountId = null } = {}) {
+  const start = await getAgentsStart();
   const { rows: accounts } = await pool.query(
     `SELECT * FROM mail_accounts
       WHERE purpose = 'passport' AND is_active AND ($1::int IS NULL OR id = $1)
@@ -122,7 +126,7 @@ export async function checkPassportMail({ accountId = null } = {}) {
     if (!claim.rows.length) continue;
     summary.accounts++;
     try {
-      const r = await checkAccount(acc);
+      const r = await checkAccount(acc, start);
       summary.newEmails += r.newEmails;
       summary.matched += r.matched;
       summary.review += r.review;
@@ -184,8 +188,10 @@ export async function retryWaiting({ accountId = null } = {}) {
   return matched;
 }
 
-async function checkAccount(acc) {
+async function checkAccount(acc, start) {
   const result = { newEmails: 0, matched: 0, review: 0 };
+  const startsAt = start ? new Date(`${start}T00:00:00+05:30`) : null;
+  if (!startsAt || startsAt > new Date()) return result; // the agents haven't started: nothing to read yet
   const client = imapClient(acc.email, unseal(acc.app_password_enc));
   await client.connect();
   try {
@@ -194,9 +200,10 @@ async function checkAccount(acc) {
     const box = boxes.find((b) => b.specialUse === "\\All")?.path || "INBOX";
     const lock = await client.getMailboxLock(box, { readOnly: true }); // read-only: nothing is marked read
     try {
-      const since = acc.last_ok_at
+      const lookBack = acc.last_ok_at
         ? new Date(new Date(acc.last_ok_at).getTime() - 3 * 86400_000)
         : new Date(Date.now() - FIRST_LOOK_BACK_DAYS * 86400_000);
+      const since = lookBack > startsAt ? lookBack : startsAt; // emails from before are about older applications
 
       const uids = new Set();
       for (const from of PASSPORT_SENDERS) {
@@ -264,12 +271,13 @@ const CANDIDATE_SQL = `
 
 const PASSPORT_SERVICE = `s.name ILIKE '%passport%'`;
 
-/** Applications that already carry this file number. */
-async function byFileNumber(db, fileNumber, centreId) {
+/** Applications that already carry this file number (entered since the agents started, or before). */
+async function byFileNumber(db, fileNumber, centreId, { older = false } = {}) {
   if (!fileNumber) return [];
   const { rows } = await db.query(
     `${CANDIDATE_SQL}
       WHERE UPPER(COALESCE(st.tracking_values->>'file_number', '')) = $1
+        AND ${older ? "NOT " : ""}${followedSql()}
         AND ($2::int IS NULL OR sf.centre_id = $2)
       ORDER BY st.id DESC LIMIT 3`,
     [fileNumber.toUpperCase(), centreId]
@@ -281,15 +289,16 @@ async function byFileNumber(db, fileNumber, centreId) {
  * Likely applications for an email without a known file number: passport applications of the
  * account's centre with no file number yet, still open, entered from 120 days before the visit
  * up to 14 days after it (sometimes the application is entered in Sahayi only after the visit)
- * (or the email), ranked by how alike the names are.
+ * (or the email), ranked by how alike the names are. With `older`: those entered before the agents
+ * started instead, whatever their status, only to recognise whose email it is.
  */
-export async function likelyApplications(db, details, centreId) {
+export async function likelyApplications(db, details, centreId, { older = false } = {}) {
   const onDate = ymd(details.visit_date) || ymd(details.received_at) || ymd(new Date());
   const { rows } = await db.query(
     `${CANDIDATE_SQL}
       WHERE ${PASSPORT_SERVICE}
         AND COALESCE(st.tracking_values->>'file_number', '') = ''
-        AND st.status NOT IN ('completed', 'paid')
+        AND ${older ? `NOT ${followedSql()}` : `${followedSql()} AND st.status NOT IN ('completed', 'paid')`}
         AND ($1::int IS NULL OR sf.centre_id = $1)
         AND se.created_at::date BETWEEN $2::date - 120 AND $2::date + 14
       ORDER BY se.created_at DESC
@@ -317,7 +326,7 @@ export const candidateView = (c) => ({
   score: c.score,
 });
 
-/** Saves the email's details, then matches it. Returns "matched" | "review" | "ignored" | null (already read). */
+/** Saves the email's details, then matches it. Returns "matched" | "review" | "older" | "ignored" | null (already read). */
 export async function recordEmail(acc, d) {
   const ins = await pool.query(
     `INSERT INTO passport_emails
@@ -334,6 +343,32 @@ export async function recordEmail(acc, d) {
   if (!ins.rows.length) return null;
   return autoMatch(ins.rows[0], acc.centre_id);
 }
+
+/**
+ * Is this email, which fits no application followed by the agents, about one from before they
+ * started? Staff do those by hand.
+ */
+async function isForOlder(email, centreId) {
+  if (email.file_number && email.kind !== "ack") {
+    // Every file starts with its slip, so the slip tells. Without one, in the first months, the
+    // slip came before the agents started.
+    const { rows } = await pool.query(
+      `SELECT COALESCE(
+                (SELECT for_older FROM passport_emails
+                  WHERE account_id IS NOT DISTINCT FROM $1 AND UPPER(file_number) = $2 AND kind = 'ack' ORDER BY id LIMIT 1),
+                COALESCE($3::timestamptz, NOW()) < ${AGENTS_START_SQL} + ${OLDER_FILES_DAYS}) AS older`,
+      [email.account_id, email.file_number.toUpperCase(), email.received_at]
+    );
+    return rows[0].older;
+  }
+  const [best] = await likelyApplications(pool, email, centreId, { older: true });
+  return !!best && best.score >= OLDER_SCORE && best.fit >= 0;
+}
+
+const setForOlder = async (id) => {
+  await setState(id, "review", null, "About an application entered before the agents started.", true);
+  return "older";
+};
 
 async function autoMatch(email, centreId) {
   if (!email.file_number && !email.applicant_name) {
@@ -352,6 +387,7 @@ async function autoMatch(email, centreId) {
       "More than one application has this file number.");
     return "review";
   }
+  if ((await byFileNumber(pool, email.file_number, centreId, { older: true })).length) return setForOlder(email.id);
 
   // Staff said this passport file is not their customer's: its later emails don't come back either
   if (email.file_number) {
@@ -372,6 +408,7 @@ async function autoMatch(email, centreId) {
   // 2. Only the acknowledgement slip may be matched by name: it is the email that brings the file number
   const ranked = await likelyApplications(pool, email, centreId);
   const [best, next] = ranked;
+  if (!ranked.length && (await isForOlder(email, centreId))) return setForOlder(email.id);
   if (email.kind === "ack" && best && best.score >= AUTO_MATCH_SCORE && best.fit >= 0
       && (!next || best.score - next.score >= AUTO_MATCH_LEAD)) {
     await applyEmail(email.id, best.row.id, { matchBy: "name" });
@@ -386,10 +423,10 @@ async function autoMatch(email, centreId) {
   return "review";
 }
 
-async function setState(id, state, candidates, note) {
+async function setState(id, state, candidates, note, forOlder = false) {
   await pool.query(
-    `UPDATE passport_emails SET match_state = $2, candidates = $3::jsonb, note = $4 WHERE id = $1`,
-    [id, state, candidates ? JSON.stringify(candidates) : null, note]
+    `UPDATE passport_emails SET match_state = $2, candidates = $3::jsonb, note = $4, for_older = $5 WHERE id = $1`,
+    [id, state, candidates ? JSON.stringify(candidates) : null, note, forOlder]
   );
 }
 
@@ -483,7 +520,7 @@ export async function applyEmail(emailId, trackingId, { matchBy = "staff", staff
     await db.query(
       `UPDATE passport_emails
           SET tracking_id = $2, match_state = 'matched', match_by = $3, status_applied = $4,
-              resolved_by = $5, note = NULL
+              resolved_by = $5, note = NULL, for_older = FALSE
         WHERE id = $1`,
       [emailId, trackingId, matchBy, changed?.to || null, staffId]
     );

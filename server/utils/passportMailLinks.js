@@ -67,8 +67,8 @@ export async function passportPeople({ scope, view, q }) {
       WHERE pe.applicant_name ILIKE ${n} OR pe.file_number ILIKE ${n} OR y.customer_name ILIKE ${n})`);
   } else if (view === "linked") where.push(`pe.match_state = 'matched'`);
   else if (view === "ignored") where.push(`pe.match_state = 'ignored'`);
-  else if (view === "older") where.push(`pe.match_state = 'review' AND ${AGE} <= NOW() - make_interval(days => ${LIST_DAYS})`);
-  else where.push(`pe.match_state = 'review' AND ${AGE} > NOW() - make_interval(days => ${LIST_DAYS})`);
+  else if (view === "older") where.push(`pe.match_state = 'review' AND (pe.for_older OR ${AGE} <= NOW() - make_interval(days => ${LIST_DAYS}))`);
+  else where.push(`pe.match_state = 'review' AND NOT pe.for_older AND ${AGE} > NOW() - make_interval(days => ${LIST_DAYS})`);
 
   const { rows } = await pool.query(
     `SELECT * FROM (

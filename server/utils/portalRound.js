@@ -5,6 +5,7 @@
 import pool from "../db.js";
 import { activeStaffSql } from "./staffStatus.js";
 import { PORTALS, isChecked, lastState, numberOf, missingFor } from "./portalAgents.js";
+import { AGENTS_START_SQL, followedSql } from "./agentsStart.js";
 import { findFollowUps, FOLLOW_UP_SOURCE, PORTAL_TASK_SOURCE } from "./statusFollowUps.js";
 
 const ROUND_DAYS = 3;         // portals without their own recheckDays
@@ -42,6 +43,7 @@ async function openApplications({ staffId = null, centreId = null } = {}) {
         WHERE s.portal = ANY($1::text[])
           AND st.status IN ('pending', 'in_progress', 'resubmit', 'rejected')
           AND se.created_at > LOCALTIMESTAMP - make_interval(days => $2)
+          AND ${followedSql()}
      ) a
      WHERE ($3::int IS NULL OR owner_id = $3) AND ($4::int IS NULL OR centre_id = $4)
      ORDER BY days DESC, id`,
@@ -146,6 +148,7 @@ export async function agentSummary(centreId = null, staffId = null) {
        LEFT JOIN services sv ON sv.id = se.category_id
        LEFT JOIN subcategories sub ON sub.id = se.subcategory_id
       WHERE t.source = ANY($1::text[]) AND t.status IN ('pending', 'in_progress')
+        AND t.created_at >= ${AGENTS_START_SQL}
         AND t.due_date::date < (NOW() AT TIME ZONE 'Asia/Kolkata')::date
         AND ($2::int IS NULL OR s.centre_id = $2) AND ($3::int IS NULL OR s.id = $3)
       ORDER BY t.due_date, t.id`,

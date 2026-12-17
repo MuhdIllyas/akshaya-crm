@@ -23,6 +23,7 @@ import { logActivity } from "./activityLogger.js";
 import { closeFollowUps, PORTAL_TASK_SOURCE, FOLLOW_UP_SOURCE } from "./statusFollowUps.js";
 import { createTask, SYSTEM_ACTOR } from "../services/taskService.js";
 import { activeStaffSql } from "./staffStatus.js";
+import { followedSql, NOT_FOLLOWED } from "./agentsStart.js";
 import { settleTaskCards } from "./autoTaskChat.js";
 import {
   resolveStatusList, findStatus, currentStatus, statusForStage, progressFor, normalizeStage, shouldMove, STAGES,
@@ -104,6 +105,7 @@ async function loadApplication(db, trackingId, lock = false) {
   const { rows } = await db.query(
     `SELECT st.*, se.category_id, se.subcategory_id, se.customer_name, se.phone, se.staff_id AS entry_staff_id,
             se.customer_service_id, sf.centre_id, s.name AS service_name, s.portal,
+            ${followedSql()} AS followed,
             s.status_list AS service_list, sub.status_list AS sub_list,
             EXTRACT(EPOCH FROM (LOCALTIMESTAMP - st.portal_checked_at)) * 1000 AS checked_ms_ago
        FROM service_tracking st
@@ -167,6 +169,7 @@ export async function checkApplication(trackingId, { manual = false, staffId = n
   if (!row) return { ok: false, error: "Application not found" };
   const portal = PORTALS[row.portal];
   if (!portal) return { ok: false, error: "This service isn't checked on a portal" };
+  if (!row.followed) return { ok: false, error: NOT_FOLLOWED };
   if (!isChecked(row.portal)) return { ok: false, error: `${portal.label} can't be checked automatically` };
 
   if (manual && justChecked(row)) {
@@ -212,6 +215,7 @@ export async function reportPortalStatus(trackingId, { number, statusText, extra
   if (!row) return { ok: false, error: "Application not found" };
   const portal = PORTALS[row.portal];
   if (!portal?.parseStatus) return { ok: false, error: "This service isn't on a portal the extension reads" };
+  if (!row.followed) return { ok: false, error: NOT_FOLLOWED };
   const own = portalNumber(portal, row.application_number);
   if (!own || own !== portalNumber(portal, number)) {
     return { ok: false, error: `That page is for application ${number}, but this application's number is ${own || "not set"}` };
@@ -477,6 +481,7 @@ export async function runDuePortalChecks({ limit = BATCH } = {}) {
         AND COALESCE((st.portal_state->>'closed')::boolean, FALSE) = FALSE
         AND (st.portal_next_check_at IS NULL OR st.portal_next_check_at <= NOW())
         AND se.created_at > NOW() - INTERVAL '365 days'
+        AND ${followedSql()}
       ORDER BY st.portal_next_check_at NULLS FIRST, st.id
       LIMIT $2`,
     [portals, limit]
@@ -521,6 +526,7 @@ export async function runRecheckTasks({ trackingIds = null } = {}) {
           AND st.status IN ('pending', 'in_progress', 'resubmit', 'rejected')
           AND ($4::int[] IS NULL OR st.id = ANY($4::int[]))
           AND se.created_at > LOCALTIMESTAMP - make_interval(days => $3)
+          AND ${followedSql()}
           AND GREATEST(se.created_at, st.portal_checked_at) < LOCALTIMESTAMP - make_interval(days => $2)
           AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.related_tracking_id = st.id
                              AND t.source = ANY($5::text[]) AND t.status IN ('pending', 'in_progress'))
@@ -600,6 +606,7 @@ export async function runMissingNumberTasks({ trackingIds = null } = {}) {
           AND st.status IN ('pending', 'in_progress', 'resubmit', 'rejected')
           AND ($4::int[] IS NULL OR st.id = ANY($4::int[]))
           AND se.created_at BETWEEN LOCALTIMESTAMP - make_interval(days => $3) AND LOCALTIMESTAMP - make_interval(days => $2)
+          AND ${followedSql()}
           AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.follow_up_ref = 'portal:' || st.id || ':app_number')
         ORDER BY se.created_at DESC, st.id DESC`,
       [key, portal.missingNumberDays, MISSING_NUMBER_LOOKBACK_DAYS, trackingIds]
@@ -684,6 +691,7 @@ export async function runMissingFileNumberTasks() {
            JOIN scheduled_actions sa ON sa.service_entry_id = se.id AND sa.status <> 'cancelled'
            JOIN service_automation_presets p ON p.id = sa.preset_id AND COALESCE(p.default_trigger->>'anchor', '') <> ''
           WHERE s.portal = 'passport'
+            AND ${followedSql()}
             AND st.status IN ('pending', 'in_progress', 'resubmit', 'rejected')
             AND COALESCE(st.tracking_values->>'file_number', '') = ''
           GROUP BY st.id, se.id

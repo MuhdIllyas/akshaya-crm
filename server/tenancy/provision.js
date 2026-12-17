@@ -250,6 +250,15 @@ export async function createOrganization(
       )
     );
 
+    // A new organization has no older applications: the portal agents follow everything from today
+    await withClient(newUrl, (c) =>
+      c.query(
+        `INSERT INTO org_settings (key, value)
+         VALUES ('agents_start_date', to_jsonb(to_char(NOW() AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD')))
+         ON CONFLICT (key) DO NOTHING`
+      )
+    );
+
     const org = await withClient(controlUrl, async (c) => {
       const { rows } = await c.query(
         `INSERT INTO organizations

@@ -9,7 +9,7 @@ import TrackingTabs from "@/components/tracking/TrackingTabs";
 /* Passport emails Sahayi couldn't link by itself, one row per passport file. Choosing the
    customer links every email of that file. On a phone the list and the details take turns. */
 
-const VIEWS = [["link", "To link"], ["linked", "Linked"], ["ignored", "Not our customer"], ["older", "Older than 60 days"]];
+const VIEWS = [["link", "To link"], ["linked", "Linked"], ["ignored", "Not our customer"], ["older", "Older"]];
 const STATE = { review: "To link", matched: "Linked", ignored: "Not our customer" };
 const MATCHED_BY = { file_number: "by file number", name: "by name and visit date", staff: "by staff" };
 
