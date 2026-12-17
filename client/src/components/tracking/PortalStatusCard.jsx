@@ -338,6 +338,8 @@ function PortalLink({ data, trackingId, phone, reload, onChanged, autoOpen, onRe
 
   const s = data.state;
   const site = link.site || data.portalLabel;
+  // The portal still opens, but nothing can be filled in there: say so before staff click
+  const badNumber = !data.numberOk && !link.site && !link.conversion;
   return (
     <div className={phone ? 'rounded-2xl bg-white p-4 shadow-sm' : 'rounded-xl border border-gray-200 p-4'}>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -349,9 +351,11 @@ function PortalLink({ data, trackingId, phone, reload, onChanged, autoOpen, onRe
           target="_blank"
           rel="noopener noreferrer"
           onClick={handOff}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-navy-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-navy-700"
+          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold ${badNumber
+            ? 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
+            : 'border-navy-600 bg-navy-600 text-white hover:bg-navy-700'}`}
         >
-          <FiExternalLink /> Open on {site}
+          <FiExternalLink /> {badNumber ? `Open ${site} without a number` : `Open on ${site}`}
         </a>
       </div>
 
@@ -369,6 +373,10 @@ function PortalLink({ data, trackingId, phone, reload, onChanged, autoOpen, onRe
             <FiRefreshCw /> Reload page
           </button>
         </div>
+      ) : badNumber ? (
+        <p role="alert" className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          {portalHint(data, link, helper)} Until then nothing is filled in on {site}, and Sahayi isn&apos;t updated.
+        </p>
       ) : (
         <p className="mt-2 text-xs text-slate-500">
           {portalHint(data, link, helper)}
