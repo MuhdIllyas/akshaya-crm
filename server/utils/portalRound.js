@@ -156,11 +156,15 @@ export async function agentSummary(centreId = null) {
   return [...centres.values()].map((c) => {
     const counts = {};
     const lists = {};
+    const byStaff = {}; // over everything, not only the rows listed
     for (const k of ["unchecked", "stuck", "numbers", "tasks"]) {
       counts[k] = c[k].length;
+      const per = new Map();
+      c[k].forEach((r) => per.set(r.staff, (per.get(r.staff) || 0) + 1));
+      byStaff[k] = [...per].sort((a, b) => b[1] - a[1]);
       lists[k] = c[k].sort((a, b) => b.days - a.days).slice(0, MAX_LISTED);
     }
-    return { id: c.id, name: c.name, checksThisWeek: c.checksThisWeek, counts, lists };
+    return { id: c.id, name: c.name, checksThisWeek: c.checksThisWeek, counts, byStaff, lists };
   });
 }
 

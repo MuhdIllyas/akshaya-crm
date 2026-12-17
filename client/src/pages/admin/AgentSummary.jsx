@@ -42,7 +42,7 @@ export default function AgentSummary() {
   const centre = centres?.find((c) => c.id === centreId);
   const meta = GROUPS.find((g) => g.key === group);
   const rows = centre?.lists[group] || [];
-  const byStaff = Object.entries(rows.reduce((m, r) => ({ ...m, [r.staff]: (m[r.staff] || 0) + 1 }), {})).sort((a, b) => b[1] - a[1]);
+  const byStaff = centre?.byStaff?.[group] || [];
 
   return (
     <div className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6">
