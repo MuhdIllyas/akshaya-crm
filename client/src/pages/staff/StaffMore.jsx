@@ -28,7 +28,7 @@ const ITEMS = [
   { to: "/dashboard/staff/pending_payments", label: "Pending payments", icon: FiClock },
   { to: "/dashboard/staff/performance", label: "Performance", icon: FiTrendingUp },
   { to: "/dashboard/staff/track_service", label: "Track service", icon: FiSearch },
-  { to: "/dashboard/staff/my-checks", label: "My checks", icon: FiClipboard },
+  { to: "/dashboard/staff/track_service/my-checks", label: "My checks", icon: FiClipboard },
   { to: "/dashboard/staff/customers", label: "Customers", icon: FiUser },
   { to: "/dashboard/staff/token", label: "Token generator", icon: FiTag },
   { to: "/dashboard/staff/leads", label: "Leads", icon: FiTarget },

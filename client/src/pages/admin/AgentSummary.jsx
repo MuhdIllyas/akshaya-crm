@@ -1,7 +1,7 @@
 // What the portal agents and automatic tasks can't finish by themselves, person by person (admins,
 // and supervisors for their centre). Admins get a notification about it every Monday; the page
-// itself always shows how things are now. With `mine` it is "My checks": the signed-in person's own
-// applications only, with nothing about anyone else.
+// itself always shows how things are now. With `mine` it is the "My checks" tab of Service Tracking:
+// the signed-in person's own applications only, with nothing about anyone else.
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -10,6 +10,7 @@ import * as XLSX from 'xlsx';
 import { toast } from 'react-toastify';
 import { FiCheckCircle, FiChevronDown, FiDownload, FiRefreshCw, FiSearch, FiX } from 'react-icons/fi';
 import CheckRoundButton from '@/components/tracking/CheckRound';
+import TrackingTabs from '@/components/tracking/TrackingTabs';
 import StaffName from '@/components/staff/StaffName';
 import { loadStaffDirectory, taskContext } from '@/components/staff/staffDirectory';
 import ChatAvatar from '@/components/chat/ChatAvatar';
@@ -262,6 +263,7 @@ export default function AgentSummary({ mine = false }) {
   return (
     <div className="min-h-screen md:bg-gradient-to-br md:from-gray-50 md:to-indigo-50 md:p-6">
       <div className="w-full space-y-4">
+        {mine && <TrackingTabs active="checks" waiting={all.length} className="hidden md:flex" />}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="sr-only text-2xl font-bold text-slate-900 md:not-sr-only md:text-3xl">{/* the phone's top bar has it */}{mine ? 'My Checks' : 'Agent Summary'}</h1>

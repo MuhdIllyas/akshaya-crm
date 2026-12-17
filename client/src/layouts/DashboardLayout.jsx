@@ -61,6 +61,7 @@ const PHONE_TITLES = [
   [/\/service_entry|\/token\/[^/]+\/service|\/online-service\//, "Service entry"],
   [/\/all-entries/, "Entries"],
   [/\/passport-emails/, "Passport emails"],
+  [/\/my-checks/, "My checks"],
   [/\/track_service\/[^/]+/, "Application"],
   [/\/customers\/[^/]+/, "Customer"],
   [/\/pending_payments/, "Pending payments"],
@@ -75,7 +76,6 @@ const PHONE_TITLES = [
   [/\/tasks\/?$/, "Tasks"],
   [/\/expiry-review/, "Expiry review"],
   [/\/agent-summary/, "Agent summary"],
-  [/\/my-checks/, "My checks"],
   [/\/supervisor\/mywork/, "My work"],
 ];
 
@@ -458,7 +458,6 @@ const DashboardLayout = () => {
       { path: "/dashboard/staff/token", label: "Token Generator", icon: TokenGeneratorIcon },
       { path: "/dashboard/staff/campaigns", label: "Campaigns", icon: CampaignIcon },
       { path: "/dashboard/staff/track_service", label: "Track Service", icon: TrackServiceIcon },
-      { path: "/dashboard/staff/my-checks", label: "My Checks", icon: TasksIcon },
       { path: "/dashboard/staff/customers", label: "Customers Profile", icon: CustomersIcon }
     ],
     // Staff work + the centre's accounts and the settings the accounts need.
@@ -487,7 +486,6 @@ const DashboardLayout = () => {
       { path: "/dashboard/staff/token", label: "Token Generator", icon: TokenGeneratorIcon },
       { path: "/dashboard/staff/campaigns", label: "Campaigns", icon: CampaignIcon },
       { path: "/dashboard/staff/track_service", label: "Track Service", icon: TrackServiceIcon },
-      { path: "/dashboard/staff/my-checks", label: "My Checks", icon: TasksIcon },
       { path: "/dashboard/staff/customers", label: "Customers Profile", icon: CustomersIcon },
       { path: "/dashboard/supervisor/settings", label: "Settings", icon: SettingsIcon }
     ],
@@ -525,7 +523,7 @@ const DashboardLayout = () => {
     "Overview": "Main", "My Dashboard": "Main", "Team Overview": "Main", "Home": "Main",
     "Calendar": "Workspace", "My Tasks": "Workspace", "Notes": "Workspace", "Messenger": "Workspace",
     "Notifications": "Workspace", "Knowledge Hub": "Workspace",
-    "Service Entry": "Operations", "Track Service": "Operations", "My Checks": "Operations", "Service Logs": "Operations", "Agent Summary": "Operations",
+    "Service Entry": "Operations", "Track Service": "Operations", "Service Logs": "Operations", "Agent Summary": "Operations",
     "Service Management": "Operations", "Document Types": "Operations", "Token Generator": "Operations", "Pending Payments": "Operations",
     "Leads": "Operations", "Campaigns": "Operations", "Customers Profile": "Operations", "Customers": "Operations",
     "My Services": "Operations", "My Documents": "Operations", "Approvals": "Operations",
