@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react';
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -237,6 +237,7 @@ const TrackServicePage = () => {
   // The application open now: a slow reply for one staff have left must not fill in this one
   const openId = useRef(null);
   const stillOpen = (entryId) => openId.current == null || String(openId.current) === String(entryId);
+  const routeId = useRef(id); // the application in the address, if any: this page is also the list
   const listRequest = useRef(0); // only the newest list request may fill the list
   const [listLoading, setListLoading] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -789,12 +790,14 @@ const TrackServicePage = () => {
         getTrackingEntryById(entryId),
         getStaff()
       ]);
+      if (String(routeId.current) !== String(entryId)) return; // already somewhere else
       
       const staffData = Array.isArray(staffResponse) ? staffResponse : 
                       Array.isArray(staffResponse?.data) ? staffResponse.data : [];
       setStaffList(staffData);
       
       const transformed = await transformBackendData([response]);
+      if (String(routeId.current) !== String(entryId)) return;
       
       if (transformed.length > 0) {
         openId.current = transformed[0].id;
@@ -829,9 +832,9 @@ const TrackServicePage = () => {
         setIsSidebarVisible(false);
       }
     } catch (error) {
+      if (String(routeId.current) !== String(entryId)) return;
       console.error('Error fetching single tracking entry:', error);
       toast.error('Failed to load the specific application');
-      await fetchAllTrackingEntries();
     }
   };
 
@@ -928,29 +931,27 @@ const TrackServicePage = () => {
     }
   };
 
-  useEffect(() => {
-    const loadInitialData = async () => {
-      setLoading(true);
-      try {
-        if (id) {
-          await fetchSingleTrackingEntry(id);
-        } else {
-          await Promise.all([
-            fetchAllTrackingEntries(),
-            fetchStats()
-          ]);
-        }
-      } catch (error) {
-        console.error('Error loading data:', error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    loadInitialData();
-  }, []);
+  // The list and a single application are the same page, so going from one to the other (or from
+  // one application to the next) keeps its state: start afresh each time the address changes,
+  // before anything of the old one is painted
+  useLayoutEffect(() => {
+    let off = false;
+    routeId.current = id;
+    openId.current = null;
+    listRequest.current += 1; // a list still on its way must not land on the application
+    setSelectedService(null);
+    setServices([]);
+    setLoading(true);
+    if (id) {
+      setActiveTab('overview');
+      fetchSingleTrackingEntry(id).finally(() => { if (!off) setLoading(false); });
+    }
+    return () => { off = true; };
+  }, [id]);
 
   useEffect(() => {
     if (id) return;
+    let off = false;
     const reloadFilteredData = async () => {
       try {
         await Promise.all([
@@ -959,10 +960,14 @@ const TrackServicePage = () => {
         ]);
       } catch (error) {
         console.error('Filter reload error:', error);
+      } finally {
+        if (!off) setLoading(false);
       }
     };
     reloadFilteredData();
+    return () => { off = true; };
   }, [
+    id,
     currentPage,
     debouncedSearch,
     debouncedAadhaar,
