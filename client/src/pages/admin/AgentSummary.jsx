@@ -1,5 +1,7 @@
-// What the portal agents and automatic tasks can't finish by themselves, person by person. Admins
-// get a notification about it every Monday; the page itself always shows how things are now.
+// What the portal agents and automatic tasks can't finish by themselves, person by person (admins,
+// and supervisors for their centre). Admins get a notification about it every Monday; the page
+// itself always shows how things are now. With `mine` it is "My checks": the signed-in person's own
+// applications only, with nothing about anyone else.
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -7,6 +9,7 @@ import axios from 'axios';
 import * as XLSX from 'xlsx';
 import { toast } from 'react-toastify';
 import { FiCheckCircle, FiChevronDown, FiDownload, FiRefreshCw, FiSearch, FiX } from 'react-icons/fi';
+import CheckRoundButton from '@/components/tracking/CheckRound';
 import StaffName from '@/components/staff/StaffName';
 import { loadStaffDirectory, taskContext } from '@/components/staff/staffDirectory';
 import ChatAvatar from '@/components/chat/ChatAvatar';
@@ -23,6 +26,7 @@ const AGES = { a: ['1 to 14 days', 0, 14], b: ['15 to 30 days', 15, 30], c: ['31
 const NO_FILTERS = { q: '', kind: '', portal: '', age: '' };
 const FIRST = 5;
 const MORE = 20;
+const MINE_FIRST = 20;
 
 const sum = (c) => Object.values(c.counts).reduce((a, b) => a + b, 0);
 const days = (n) => `${n} day${n === 1 ? '' : 's'}`;
@@ -43,14 +47,18 @@ const Kind = ({ kind }) => (
   </span>
 );
 
-const OpenLink = ({ r }) =>
+const OpenLink = ({ r, mine }) =>
   r.trackingId ? (
     <Link to={`/dashboard/staff/track_service/${r.trackingId}`} aria-label={`Open ${r.customer || 'application'}`} className="inline-flex min-h-[44px] items-center text-sm font-semibold text-navy-700 hover:underline">
       Open
     </Link>
+  ) : mine ? (
+    <Link to="/dashboard/staff/tasks" aria-label={`Open the task ${r.customer}`} className="inline-flex min-h-[44px] items-center text-sm font-semibold text-navy-700 hover:underline">
+      My tasks
+    </Link>
   ) : null;
 
-const Rows = ({ rows }) => (
+const Rows = ({ rows, mine }) => (
   <>
     <div className="hidden overflow-x-auto rounded-xl border border-slate-200 xl:block">
       <table className="w-full text-left text-sm">
@@ -61,7 +69,7 @@ const Rows = ({ rows }) => (
             <th scope="col" className="px-4 py-2.5">Problem</th>
             <th scope="col" className="px-4 py-2.5">What happened</th>
             <th scope="col" className="px-4 py-2.5 text-right">Waiting</th>
-            <th scope="col" className="px-4 py-2.5">Staff</th>
+            {!mine && <th scope="col" className="px-4 py-2.5">Staff</th>}
             <th scope="col" className="px-4 py-2.5"><span className="sr-only">Open</span></th>
           </tr>
         </thead>
@@ -79,8 +87,8 @@ const Rows = ({ rows }) => (
               <td className="px-4 py-2.5"><Kind kind={r.kind} /></td>
               <td className="px-4 py-2.5 text-slate-600"><p className="break-words">{r.detail}</p></td>
               <td className="whitespace-nowrap px-4 py-2.5 text-right font-semibold tabular-nums text-slate-900">{days(r.days)}</td>
-              <td className="max-w-[170px] px-4 py-2.5 font-medium text-slate-900"><StaffName id={r.staffId} name={r.staff} context={contextOf(r)} showBadges={false} /></td>
-              <td className="px-4 py-1 text-right"><OpenLink r={r} /></td>
+              {!mine && <td className="max-w-[170px] px-4 py-2.5 font-medium text-slate-900"><StaffName id={r.staffId} name={r.staff} context={contextOf(r)} showBadges={false} /></td>}
+              <td className="whitespace-nowrap px-4 py-1 text-right"><OpenLink r={r} mine={mine} /></td>
             </tr>
           ))}
         </tbody>
@@ -97,9 +105,9 @@ const Rows = ({ rows }) => (
           <p className="mt-0.5 break-words text-xs text-slate-500">{[r.service, r.trackingId && `TR-${r.trackingId}`, r.number].filter(Boolean).join(' · ')}</p>
           <div className="mt-1.5"><Kind kind={r.kind} /></div>
           <p className="mt-0.5 break-words text-sm text-slate-600">{r.detail}</p>
-          <div className="mt-1 flex items-center justify-between gap-3 text-sm font-medium text-slate-900">
-            <StaffName id={r.staffId} name={r.staff} context={contextOf(r)} showBadges={false} className="min-h-[44px]" />
-            <OpenLink r={r} />
+          <div className={`mt-1 flex items-center gap-3 text-sm font-medium text-slate-900 ${mine ? 'justify-end' : 'justify-between'}`}>
+            {!mine && <StaffName id={r.staffId} name={r.staff} context={contextOf(r)} showBadges={false} className="min-h-[44px]" />}
+            <OpenLink r={r} mine={mine} />
           </div>
         </li>
       ))}
@@ -107,8 +115,23 @@ const Rows = ({ rows }) => (
   </>
 );
 
+/** The oldest few, and the rest on request. */
+const OldestFirst = ({ rows, first = FIRST, mine }) => {
+  const [shown, setShown] = useState(first);
+  return (
+    <>
+      <Rows rows={rows.slice(0, shown)} mine={mine} />
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-slate-500">
+          {rows.length > shown ? `Showing the ${shown} oldest of ${rows.length}` : `${rows.length} in all`}
+        </p>
+        {rows.length > shown && <button type="button" onClick={() => setShown((n) => n + MORE)} className={button}>Show more</button>}
+      </div>
+    </>
+  );
+};
+
 const Person = ({ p, most, photo, open, onToggle }) => {
-  const [shown, setShown] = useState(FIRST);
   const panel = `as-person-${p.key}`;
   return (
     <li className={box}>
@@ -142,20 +165,14 @@ const Person = ({ p, most, photo, open, onToggle }) => {
       </div>
       {open && (
         <div id={panel} className="px-3 pb-3 md:px-4 md:pb-4">
-          <Rows rows={p.rows.slice(0, shown)} />
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-slate-500">
-              {p.rows.length > shown ? `Showing the ${shown} oldest of ${p.rows.length}` : `${p.rows.length} in all`}
-            </p>
-            {p.rows.length > shown && <button type="button" onClick={() => setShown((n) => n + MORE)} className={button}>Show more</button>}
-          </div>
+          <OldestFirst rows={p.rows} />
         </div>
       )}
     </li>
   );
 };
 
-export default function AgentSummary() {
+export default function AgentSummary({ mine = false }) {
   const [centres, setCentres] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -169,26 +186,27 @@ export default function AgentSummary() {
     let off = false;
     setError('');
     setLoading(true);
-    axios.get(`${import.meta.env.VITE_API_URL}/api/portal-agents/summary`, {
+    axios.get(`${import.meta.env.VITE_API_URL}/api/portal-agents/${mine ? 'my-summary' : 'summary'}`, {
       headers: { Authorization: `Bearer ${localStorage.getItem('token')?.trim()}` },
     })
       .then((r) => {
         if (off) return;
-        const list = r.data.centres || [];
+        const list = mine ? [{ ...r.data, id: 'mine' }] : r.data.centres || [];
         setCentres(list);
         const most = [...list].sort((a, b) => sum(b) - sum(a))[0];
         setCentreId((id) => (list.some((c) => c.id === id) ? id : most?.id ?? null));
       })
-      .catch((e) => { if (!off) setError(e.response?.data?.error || 'Could not load the summary'); })
+      .catch((e) => { if (!off) setError(e.response?.data?.error || mine ? 'Could not load your checks' : 'Could not load the summary'); })
       .finally(() => { if (!off) setLoading(false); });
     return () => { off = true; };
-  }, [reload]);
+  }, [reload, mine]);
 
   useEffect(() => {
+    if (mine) return undefined;
     let off = false;
     loadStaffDirectory().then((m) => { if (!off) setStaff(m); });
     return () => { off = true; };
-  }, []);
+  }, [mine]);
 
   const set = (patch) => setFilters((f) => ({ ...f, ...patch }));
   const filtered = Object.values(filters).some((v) => v.trim());
@@ -207,8 +225,8 @@ export default function AgentSummary() {
     return all.filter((r) =>
       (!filters.portal || (filters.portal === 'none' ? !r.portal : r.portal === filters.portal)) &&
       (!age || (r.days >= age[1] && r.days <= age[2])) &&
-      (!q || [r.customer, r.number, r.service, r.staff, r.trackingId && `TR-${r.trackingId}`].filter(Boolean).join(' ').toLowerCase().includes(q)));
-  }, [all, filters.q, filters.portal, filters.age]);
+      (!q || [r.customer, r.number, r.service, !mine && r.staff, r.trackingId && `TR-${r.trackingId}`].filter(Boolean).join(' ').toLowerCase().includes(q)));
+  }, [all, mine, filters.q, filters.portal, filters.age]);
   const rows = useMemo(() => (filters.kind ? matching.filter((r) => r.kind === filters.kind) : matching), [matching, filters.kind]);
 
   const people = useMemo(() => {
@@ -232,12 +250,12 @@ export default function AgentSummary() {
 
   const exportExcel = () => {
     const sheet = XLSX.utils.json_to_sheet(people.flatMap((p) => p.rows.map((r) => ({
-      Staff: p.name, Customer: r.customer || '', Application: r.trackingId ? `TR-${r.trackingId}` : '', Service: r.service || '', Number: r.number || '',
+      ...(mine ? {} : { Staff: p.name }), Customer: r.customer || '', Application: r.trackingId ? `TR-${r.trackingId}` : '', Service: r.service || '', Number: r.number || '',
       Portal: r.portalLabel || '', Problem: KIND[r.kind].one, 'What happened': r.detail, 'Days waiting': r.days,
     }))));
     const book = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(book, sheet, 'Agent summary');
-    XLSX.writeFile(book, `Agent_Summary_${new Date().toLocaleDateString('en-CA')}.xlsx`);
+    XLSX.utils.book_append_sheet(book, sheet, mine ? 'My checks' : 'Agent summary');
+    XLSX.writeFile(book, `${mine ? 'My_Checks' : 'Agent_Summary'}_${new Date().toLocaleDateString('en-CA')}.xlsx`);
     toast.success('Excel file saved');
   };
 
@@ -246,13 +264,14 @@ export default function AgentSummary() {
       <div className="w-full space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="sr-only text-2xl font-bold text-slate-900 md:not-sr-only md:text-3xl">{/* the phone's top bar has it */}Agent Summary</h1>
+            <h1 className="sr-only text-2xl font-bold text-slate-900 md:not-sr-only md:text-3xl">{/* the phone's top bar has it */}{mine ? 'My Checks' : 'Agent Summary'}</h1>
             <p className="mt-1 text-sm text-slate-500">
-              Who has applications waiting, and what to ask them about.
-              {centre ? ` ${centre.checksThisWeek} portal check${centre.checksThisWeek === 1 ? '' : 's'} in the last 7 days.` : ''}
+              {mine ? 'Your applications that need something from you.' : 'Who has applications waiting, and what to ask them about.'}
+              {centre ? ` ${mine ? 'You did ' : ''}${centre.checksThisWeek} portal check${centre.checksThisWeek === 1 ? '' : 's'} in the last 7 days.` : ''}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            {mine && <CheckRoundButton refreshKey={reload} onDone={() => setReload((n) => n + 1)} className="min-h-[44px] rounded-xl px-4" />}
             <button type="button" onClick={exportExcel} disabled={!rows.length} className={`${button} disabled:cursor-not-allowed disabled:opacity-50`}>
               <FiDownload className="h-4 w-4" aria-hidden="true" /> Export
             </button>
@@ -307,7 +326,7 @@ export default function AgentSummary() {
                 <label htmlFor="as-search" className="mb-1 block text-xs font-medium text-slate-600">Search</label>
                 <div className="relative">
                   <FiSearch className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
-                  <input id="as-search" type="search" value={filters.q} onChange={(e) => set({ q: e.target.value })} placeholder="Staff, customer, number or TR" className={`${control} pl-9`} />
+                  <input id="as-search" type="search" value={filters.q} onChange={(e) => set({ q: e.target.value })} placeholder={mine ? 'Customer, number or TR' : 'Staff, customer, number or TR'} className={`${control} pl-9`} />
                 </div>
               </div>
               <div className="hidden min-w-0 flex-[1_1_140px] md:block">{/* on a phone the totals above do this */}
@@ -337,11 +356,15 @@ export default function AgentSummary() {
               )}
             </div>
 
-            <p className="sr-only" aria-live="polite">{rows.length} waiting, {people.length} staff</p>
+            <p className="sr-only" aria-live="polite">{rows.length} waiting{mine ? '' : `, ${people.length} staff`}</p>
             {people.length === 0 ? (
               <p className={`${box} flex items-center gap-2 px-4 py-8 text-sm text-slate-600`}>
                 <FiCheckCircle className="text-emerald-500" aria-hidden="true" /> {filtered ? 'Nothing matches these filters.' : 'Nothing is waiting.'}
               </p>
+            ) : mine ? (
+              <div className={`${box} p-3 md:p-4`}>
+                <OldestFirst key={JSON.stringify(filters)} rows={people[0].rows} first={MINE_FIRST} mine />
+              </div>
             ) : (
               <ul className="space-y-3">
                 {people.map((p) => (

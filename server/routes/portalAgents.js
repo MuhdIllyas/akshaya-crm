@@ -7,7 +7,8 @@ import pool from "../db.js";
 import { scheduleForEachOrg } from "../tenancy/jobs.js";
 import { currentTenant } from "../tenancy/context.js";
 import { PORTALS, PORTAL_OPTIONS, portalNumber, numberOf, missingFor, isChecked, checkApplication, reportPortalStatus, runDuePortalChecks, runMissingFileNumberTasks, closeFileNumberTasks, runRecheckTasks, runMissingNumberTasks, closeMissingNumberTasks, lastState, numberWarning } from "../utils/portalAgents.js";
-import { checkRound, agentSummary, sendWeeklySummary } from "../utils/portalRound.js";
+import { ENTRY_MANAGERS } from "../utils/roles.js";
+import { checkRound, agentSummary, mySummary, sendWeeklySummary } from "../utils/portalRound.js";
 
 const router = express.Router();
 
@@ -112,10 +113,20 @@ router.post("/number-check", async (req, res) => {
   }
 });
 
-/** What the agents can't finish by themselves, per centre (an admin: their own centre). */
+/** The signed-in person's own part of the summary ("My checks"). */
+router.get("/my-summary", async (req, res) => {
+  try {
+    res.json(await mySummary(Number(req.user.id)));
+  } catch (err) {
+    console.error("portal-agents my summary:", err);
+    res.status(500).json({ error: "Could not load your checks" });
+  }
+});
+
+/** What the agents can't finish by themselves, per centre (an admin or supervisor: their own centre). */
 router.get("/summary", async (req, res) => {
-  if (!["admin", "superadmin"].includes(role(req))) return res.status(403).json({ error: "Only an admin can see this" });
-  if (role(req) === "admin" && !req.user.centre_id) return res.json({ centres: [] });
+  if (!ENTRY_MANAGERS.includes(role(req))) return res.status(403).json({ error: "Only an admin or supervisor can see this" });
+  if (role(req) !== "superadmin" && !req.user.centre_id) return res.json({ centres: [] });
   try {
     res.json({ centres: await agentSummary(role(req) === "superadmin" ? null : Number(req.user.centre_id)) });
   } catch (err) {

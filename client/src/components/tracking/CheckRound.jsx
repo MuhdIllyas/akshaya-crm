@@ -15,7 +15,7 @@ const load = () => axios.get(`${import.meta.env.VITE_API_URL}/api/portal-agents/
 const trackPath = (id) => `/dashboard/staff/track_service/${id}`;
 
 /** Shows how many are due; nothing when none are, or on a phone (the helper only runs on a computer). */
-export default function CheckRoundButton({ className = '', refreshKey }) {
+export default function CheckRoundButton({ className = '', refreshKey, onDone }) {
   const [round, setRound] = useState(null);
   const [open, setOpen] = useState(null); // the list as it was when it was started
   const refresh = useCallback(() => load().then(setRound).catch(() => setRound(null)), []);
@@ -42,7 +42,7 @@ export default function CheckRoundButton({ className = '', refreshKey }) {
       >
         <FiPlayCircle className="h-4 w-4" /> Start checking ({round?.total ?? 0})
       </button>
-      {open && <RoundDialog round={open} onClose={() => { setOpen(null); refresh(); }} />}
+      {open && <RoundDialog round={open} onClose={() => { setOpen(null); refresh(); onDone?.(); }} />}
     </>
   );
 }

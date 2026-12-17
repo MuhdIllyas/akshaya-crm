@@ -625,6 +625,9 @@ const App = () => {
               element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><CalendarPage /></ProtectedRoute>}
             />
             {/* Tasks: a phone screen below 768 px; on a computer they live in Messenger → Tasks */}
+            {/* My checks: one person's own part of the Agent Summary */}
+            <Route path="staff/my-checks" element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><AgentSummary mine /></ProtectedRoute>} />
+            <Route path="supervisor/agent-summary" element={<ProtectedRoute allowedRoles={["supervisor"]}><AgentSummary /></ProtectedRoute>} />
             <Route
               path="staff/tasks"
               element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><TasksEntry /></ProtectedRoute>}
