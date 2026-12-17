@@ -37,6 +37,9 @@ import WalletManagement from "./pages/admin/wallet/WalletManagement";
 import WalletActivity from "./pages/admin/wallet/WalletActivity";
 import ServiceManagement from "./pages/admin/service/ServiceManagement";
 import ExpiryReview from "./pages/admin/ExpiryReview";
+import AgentSummary from "./pages/admin/AgentSummary";
+import PassportEmails from "./pages/admin/PassportEmails";
+import PassportEmailLinks from "./pages/staff/PassportEmailLinks";
 import ServiceLogs from "./pages/admin/ServiceLogs";
 import AdminTokenManagement from "./pages/admin/AdminTokenManagement";
 import AdminAttendance from './pages/admin/AdminAttendance';
@@ -143,7 +146,7 @@ const ProtectedRoute = ({ allowedRoles, children }) => {
         });
         console.log("ProtectedRoute: Token verification successful");
         // Follow the colour theme saved on the account (staff may have changed it on another computer)
-        if (role !== "customer") adoptAccountColourTheme(response.data.ui_theme);
+        if (role !== "customer") adoptAccountColourTheme(response.data);
         
         // Check role permissions
         if (allowedRoles && !allowedRoles.includes(role)) {
@@ -457,6 +460,14 @@ const App = () => {
               element={<ProtectedRoute allowedRoles={["admin", "superadmin"]}><ExpiryReview /></ProtectedRoute>}
             />
             <Route
+              path="admin/agent-summary"
+              element={<ProtectedRoute allowedRoles={["admin", "superadmin"]}><AgentSummary /></ProtectedRoute>}
+            />
+            <Route
+              path="admin/passport-emails"
+              element={<ProtectedRoute allowedRoles={["admin", "superadmin"]}><PassportEmails /></ProtectedRoute>}
+            />
+            <Route
               path="admin/servicelogs"
               element={<ProtectedRoute allowedRoles={["admin", "superadmin"]}><AdminEntriesPage /></ProtectedRoute>}
             />
@@ -614,6 +625,9 @@ const App = () => {
               element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><CalendarPage /></ProtectedRoute>}
             />
             {/* Tasks: a phone screen below 768 px; on a computer they live in Messenger → Tasks */}
+            {/* My checks (a tab of Service Tracking): one person's own part of the Agent Summary */}
+            <Route path="staff/track_service/my-checks" element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><AgentSummary mine /></ProtectedRoute>} />
+            <Route path="supervisor/agent-summary" element={<ProtectedRoute allowedRoles={["supervisor"]}><AgentSummary /></ProtectedRoute>} />
             <Route
               path="staff/tasks"
               element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><TasksEntry /></ProtectedRoute>}
@@ -688,6 +702,10 @@ const App = () => {
             <Route
               path="staff/track_service"
               element={<ProtectedRoute allowedRoles={["staff", "supervisor", "admin", "superadmin"]}><TrackService /></ProtectedRoute>}
+            />
+            <Route
+              path="staff/track_service/passport-emails"
+              element={<ProtectedRoute allowedRoles={["staff", "supervisor", "admin", "superadmin"]}><PassportEmailLinks /></ProtectedRoute>}
             />
             <Route
               path="staff/track_service/:id"

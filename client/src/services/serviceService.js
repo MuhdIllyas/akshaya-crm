@@ -93,6 +93,23 @@ export const getServices = async (searchQuery = '') => {
   return await api.get('/services', { params: { search: searchQuery } });
 };
 
+// Save the status list of a service, or of a subcategory (subcategoryId set).
+// list = array of statuses, or null for "default list" / "same as the service".
+export const saveStatusList = async (serviceId, subcategoryId, list) => {
+  const url = subcategoryId
+    ? `/services/${serviceId}/subcategories/${subcategoryId}/status-list`
+    : `/services/${serviceId}/status-list`;
+  return (await api.put(url, { status_list: list })).data;
+};
+
+// Tracking details a service asks for (date of birth, file number…); null removes them
+export const saveTrackingFields = async (serviceId, subcategoryId, list) => {
+  const url = subcategoryId
+    ? `/services/${serviceId}/subcategories/${subcategoryId}/tracking-fields`
+    : `/services/${serviceId}/tracking-fields`;
+  return (await api.put(url, { tracking_fields: list })).data;
+};
+
 // Get all workflow-required services (Operations Hub / Service Tracking only)
 export const getWorkflowServices = async (searchQuery = '') => {
   console.log('serviceService.js: Fetching workflow services with query:', searchQuery);
@@ -271,9 +288,10 @@ export const updateTrackingEntry = async (id, trackingData) => {
   return (await trackingApi.put(`/${id}`, trackingData)).data;
 };
 
-export const updateTrackingStatus = async (id, status) => {
-  console.log('serviceService.js: Updating tracking status:', { id, status });
-  return (await trackingApi.put(`/entries/${id}/update-status`, { status })).data;
+// status = a stage (e.g. a kanban drop); or pass null and { statusKey, note } for a status
+// from the service's own list
+export const updateTrackingStatus = async (id, status, extra = {}) => {
+  return (await trackingApi.put(`/entries/${id}/update-status`, { ...(status ? { status } : {}), ...extra })).data;
 };
 
 export const notifyCustomer = async (id, message) => {

@@ -419,6 +419,12 @@ router.post("/conversation", authenticateToken, async (req, res) => {
 /* ================================
    GET MESSAGES
 ================================ */
+// "Automatic tasks" chats: tasks closed over 30 days ago are left out, or the chat only grows
+const HIDE_OLD_AUTO_TASKS = `AND NOT EXISTS (
+            SELECT 1 FROM tasks ot JOIN chat_conversations oc ON oc.id = ot.conversation_id AND oc.context_type = 'auto_tasks'
+             WHERE ot.conversation_id = m.conversation_id AND m.message_type = 'task' AND ot.id::text = m.message
+               AND ot.status NOT IN ('pending', 'in_progress') AND ot.updated_at < NOW() - INTERVAL '30 days')`;
+
 router.get("/messages/:conversationId", authenticateToken, async (req, res) => {
   try {
     const { conversationId } = req.params;
@@ -489,6 +495,7 @@ router.get("/messages/:conversationId", authenticateToken, async (req, res) => {
         LEFT JOIN staff s ON m.sender_type = 'staff' AND m.sender_id = s.id
         LEFT JOIN customers cu ON m.sender_type = 'customer' AND m.sender_id = cu.id
         WHERE m.conversation_id = $1 AND m.is_deleted = false
+          ${HIDE_OLD_AUTO_TASKS}
         ORDER BY m.created_at ASC
       `;
     } else {
@@ -543,6 +550,7 @@ router.get("/messages/:conversationId", authenticateToken, async (req, res) => {
         LEFT JOIN staff s ON m.sender_type = 'staff' AND m.sender_id = s.id
         LEFT JOIN customers cu ON m.sender_type = 'customer' AND m.sender_id = cu.id
         WHERE m.conversation_id = $1 AND m.is_deleted = false
+          ${HIDE_OLD_AUTO_TASKS}
         ORDER BY m.created_at ASC
       `;
     }
@@ -658,6 +666,10 @@ router.post("/message", authenticateToken, upload.single("file"), async (req, re
     }
 
     const conversation = convRes.rows[0];
+
+    if (conversation.context_type === 'auto_tasks') {
+      return res.status(400).json({ error: "Messages can't be sent here. Open the service chat to discuss a task." });
+    }
 
     if (isInternal && !['whatsapp', 'portal'].includes(conversation.channel)) {
       return res.status(400).json({ error: "Internal notes are only for customer chats." });
@@ -1462,6 +1474,11 @@ router.delete("/conversation/:conversationId", authenticateToken, async (req, re
     const kind = await pool.query(`SELECT context_type FROM chat_conversations WHERE id = $1`, [conversationId]);
     if (kind.rows[0]?.context_type === 'team' && userRole !== 'superadmin' && userRole !== 'admin') {
       return res.status(403).json({ error: "Team chats can't be deleted. They follow the team." });
+    }
+
+    // The next automatic task would bring it back, without the open ones
+    if (kind.rows[0]?.context_type === 'auto_tasks') {
+      return res.status(400).json({ error: "This chat can't be deleted. Finished tasks leave it by themselves." });
     }
 
     // 🔥 Soft Delete: Update status to 'deleted' so it vanishes from the GET /conversations query

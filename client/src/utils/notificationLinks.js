@@ -20,6 +20,7 @@ export const getNotificationLink = (n) => {
     case 'knowledge_training':     return `${hub()}/learning`;
     case 'discussion':             return id ? `${hub()}?discussion=${id}` : hub();
     case 'lead':                   return `/dashboard/${role()}/leads`;
+    case 'agent_summary':          return '/dashboard/admin/agent-summary';
     default:                       return null;
   }
 };

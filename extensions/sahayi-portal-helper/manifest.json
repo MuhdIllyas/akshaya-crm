@@ -1,0 +1,132 @@
+{
+  "manifest_version": 3,
+  "name": "Sahayi Portal Helper",
+  "version": "1.6.2",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "description": "When you open an application on eDistrict, UIDAI, UTIITSL, Civil Supplies, PEARL or FSSAI from Sahayi, reads its status there and updates Sahayi.",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://akshayasahayi.com/*",
+    "https://*.akshayasahayi.com/*",
+    "http://localhost:5000/*",
+    "https://edistrict.kerala.gov.in/*",
+    "https://myaadhaar.uidai.gov.in/*",
+    "https://myaadhaarbeta.uidai.gov.in/*",
+    "https://www.trackpan.utiitsl.com/*",
+    "https://trackpan.utiitsl.com/*",
+    "https://etso.civilsupplieskerala.gov.in/*",
+    "https://pearl.registration.kerala.gov.in/*",
+    "https://foscos.fssai.gov.in/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://akshayasahayi.com/*",
+        "https://*.akshayasahayi.com/*",
+        "https://akshaya-crm-git-staging-muhdillyas-projects.vercel.app/*",
+        "http://localhost:5173/*"
+      ],
+      "js": [
+        "sahayi.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://edistrict.kerala.gov.in/openSearch.do*",
+        "https://myaadhaarbeta.uidai.gov.in/CheckAadhaarStatus*",
+        "https://myaadhaar.uidai.gov.in/CheckAadhaarStatus*",
+        "https://www.trackpan.utiitsl.com/PANONLINE/forms/TrackPan/*",
+        "https://trackpan.utiitsl.com/PANONLINE/forms/TrackPan/*",
+        "https://etso.civilsupplieskerala.gov.in/index.php/c_check_appl_status*",
+        "https://pearl.registration.kerala.gov.in/",
+        "https://pearl.registration.kerala.gov.in/index.php*",
+        "https://pearl.registration.kerala.gov.in/all_status_check.php*",
+        "https://foscos.fssai.gov.in/view-application*"
+      ],
+      "js": [
+        "here.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://edistrict.kerala.gov.in/openSearch.do*"
+      ],
+      "js": [
+        "edistrict.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://myaadhaarbeta.uidai.gov.in/CheckAadhaarStatus*",
+        "https://myaadhaar.uidai.gov.in/CheckAadhaarStatus*"
+      ],
+      "js": [
+        "uidai-main.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://myaadhaarbeta.uidai.gov.in/CheckAadhaarStatus*",
+        "https://myaadhaar.uidai.gov.in/CheckAadhaarStatus*"
+      ],
+      "js": [
+        "uidai.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://www.trackpan.utiitsl.com/PANONLINE/forms/TrackPan/*",
+        "https://trackpan.utiitsl.com/PANONLINE/forms/TrackPan/*"
+      ],
+      "js": [
+        "utiitsl.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://etso.civilsupplieskerala.gov.in/index.php/c_check_appl_status*"
+      ],
+      "js": [
+        "civilsupplies.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://pearl.registration.kerala.gov.in/",
+        "https://pearl.registration.kerala.gov.in/index.php*",
+        "https://pearl.registration.kerala.gov.in/all_status_check.php*"
+      ],
+      "js": [
+        "pearl.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://foscos.fssai.gov.in/view-application*"
+      ],
+      "js": [
+        "fssai.js"
+      ],
+      "run_at": "document_start"
+    }
+  ]
+}

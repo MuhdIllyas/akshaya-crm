@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react';
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -12,7 +12,7 @@ import {
   FiUpload, FiTrash2, FiEye, FiEyeOff, FiPaperclip, FiX, FiSave, FiMove, FiHash,
   FiChevronLeft, FiChevronRight, FiExternalLink, FiSliders, FiList
 } from 'react-icons/fi';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useIsPresent } from 'framer-motion';
 import { toast } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import { 
@@ -36,7 +36,14 @@ import { useParams, useNavigate } from 'react-router-dom';
 import NotesPanel from '/src/components/notes/NotesPanel';
 import ApplicationNumberField, { AppNoDisplay, cleanAppNo } from '/src/components/tracking/ApplicationNumberField';
 import CustomerPhone from "@/components/contact/CustomerPhone";
+import { currentStatus, mainPath, stageStyle, daysSince, STAGE_LABELS } from '@/utils/statusLists';
 import YearSwitcher, { ArchiveBanner } from '/src/components/YearSwitcher';
+import TrackingDetailsCard from '@/components/tracking/TrackingDetailsCard';
+import PortalStatusCard from '@/components/tracking/PortalStatusCard';
+import CheckRoundButton from '@/components/tracking/CheckRound';
+import PassportEmailSuggestion from '@/components/tracking/PassportEmailSuggestion';
+import TrackingTabs from '@/components/tracking/TrackingTabs';
+import { missingFields as missingTrackingFields, rowValues, APPLICATION_NUMBER } from '@/utils/trackingFields';
 import useArchiveYear from '/src/hooks/useArchiveYear';
 
 // Numbers typed with spaces ("2003 7006 3049") should still match the stored number
@@ -171,6 +178,55 @@ function DeliveryDateField({ value, onSave, className }) {
   );
 }
 
+/**
+ * The side panel. While it slides away it takes no clicks: they go to what is under it. Its
+ * buttons used to stay live, so a quick click on the next row could press "Pending" in the
+ * panel that was closing and change that application's status.
+ */
+function Drawer({ onClose, children }) {
+  const open = useIsPresent();
+  const still = { pointerEvents: open ? 'auto' : 'none' };
+  return (
+    <>
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        onClick={open ? onClose : undefined}
+        style={still}
+        className="fixed inset-0 bg-gray-900/30 z-40"
+      />
+      <motion.div
+        initial={{ x: '100%' }}
+        animate={{ x: 0 }}
+        exit={{ x: '100%' }}
+        transition={{ type: 'spring', damping: 32, stiffness: 320 }}
+        inert={!open}
+        style={still}
+        className="fixed inset-y-0 right-0 z-50 w-full max-w-5xl bg-gray-50 shadow-2xl flex flex-col"
+      >
+        {children}
+      </motion.div>
+    </>
+  );
+}
+
+/** [width in px, ref]: follows the element's width; 0 until it is on screen. */
+function useMeasuredWidth() {
+  const [width, setWidth] = useState(0);
+  const observer = useRef(null);
+  const ref = useCallback((node) => {
+    observer.current?.disconnect();
+    observer.current = null;
+    if (!node) return;
+    setWidth(Math.round(node.getBoundingClientRect().width));
+    if (typeof ResizeObserver === 'undefined') return;
+    observer.current = new ResizeObserver(([entry]) => setWidth(Math.round(entry.contentRect.width)));
+    observer.current.observe(node);
+  }, []);
+  return [width, ref];
+}
+
 const TrackServicePage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -178,6 +234,12 @@ const TrackServicePage = () => {
   const [services, setServices] = useState([]);
   const [entryServices, setEntryServices] = useState([]);
   const [selectedService, setSelectedService] = useState(null);
+  // The application open now: a slow reply for one staff have left must not fill in this one
+  const openId = useRef(null);
+  const stillOpen = (entryId) => openId.current == null || String(openId.current) === String(entryId);
+  const routeId = useRef(id); // the application in the address, if any: this page is also the list
+  const listRequest = useRef(0); // only the newest list request may fill the list
+  const [listLoading, setListLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [staffList, setStaffList] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -284,25 +346,15 @@ const TrackServicePage = () => {
   };
 
   const [activeTab, setActiveTab] = useState('overview');
-  // Width of the detail area (see renderServiceDetail)
-  const [detailWidth, setDetailWidth] = useState(0);
+  // Widths of the detail area (see renderServiceDetail) and of the table (renderTable)
+  const [detailWidth, detailMeasureRef] = useMeasuredWidth();
+  const [tableWidth, tableRef] = useMeasuredWidth();
   const [quickUpdateOpen, setQuickUpdateOpen] = useState(() => {
     try { return localStorage.getItem('trackQuickUpdateOpen') !== '0'; } catch { return true; }
   });
   useEffect(() => {
     try { localStorage.setItem('trackQuickUpdateOpen', quickUpdateOpen ? '1' : '0'); } catch { /* ignore */ }
   }, [quickUpdateOpen]);
-  const detailObserver = useRef(null);
-  const detailMeasureRef = useCallback((node) => {
-    detailObserver.current?.disconnect();
-    detailObserver.current = null;
-    if (!node) return;
-    setDetailWidth(Math.round(node.getBoundingClientRect().width));
-    if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(([entry]) => setDetailWidth(Math.round(entry.contentRect.width)));
-    ro.observe(node);
-    detailObserver.current = ro;
-  }, []);
   const [trackingFormData, setTrackingFormData] = useState({
     applicationNumber: '',
     currentStep: '',
@@ -371,7 +423,7 @@ const TrackServicePage = () => {
     'completed': 'Completed',
     'rejected': 'Delayed',
     'resubmit': 'Resubmit',
-    'paid': 'Paid'
+    'paid': 'Completed'
   };
 
   const reverseStatusMap = {
@@ -379,8 +431,7 @@ const TrackServicePage = () => {
     'In Progress': 'in_progress',
     'Completed': 'completed',
     'Delayed': 'rejected',
-    'Resubmit': 'resubmit',
-    'Paid': 'paid'
+    'Resubmit': 'resubmit'
   };
 
   const statusConfig = {
@@ -418,13 +469,6 @@ const TrackServicePage = () => {
       border: 'border-orange-300',
       dot: 'bg-orange-600',
       button: 'bg-orange-600 hover:bg-orange-700 text-white'
-    },
-    'Paid': { 
-      color: 'text-green-700', 
-      bg: 'bg-green-100', 
-      border: 'border-green-300',
-      dot: 'bg-green-600',
-      button: 'bg-green-600 hover:bg-green-700 text-white'
     }
   };
 
@@ -557,7 +601,17 @@ const TrackServicePage = () => {
         totalCharge: totalCharge,
         cost: totalCharge,
         status: statusMap[trackingEntry.status] || 'Pending',
-        currentStep: trackingEntry.current_step || 'Submitted',
+        stage: trackingEntry.status === 'paid' ? 'completed' : (trackingEntry.status || 'pending'),
+        statusList: trackingEntry.status_list || null,
+        statusKey: trackingEntry.status_key || null,
+        statusLabel: trackingEntry.status_label || trackingEntry.current_step || statusMap[trackingEntry.status] || 'Pending',
+        statusDays: trackingEntry.status_days || null,
+        statusChangedAt: trackingEntry.status_changed_at || null,
+        overdueInStatus: !!trackingEntry.overdue,
+        trackingFields: trackingEntry.tracking_fields || [],
+        trackingValues: trackingEntry.tracking_values || {},
+        missingFields: trackingEntry.missing_fields || [],
+        currentStep: trackingEntry.status_label || trackingEntry.current_step || 'Submitted',
         progress: calculatedProgress,
         priority: trackingEntry.priority || 'medium',
         date: dateStr, // Safely bound to creation date now
@@ -612,6 +666,28 @@ const TrackServicePage = () => {
     setGlobalStats(data || {});
   };
 
+  // Tracking details (date of birth, file number…): `changed` holds only the edited fields
+  const saveTrackingDetails = async (service, changed) => {
+    const { [APPLICATION_NUMBER]: appNo, ...rest } = changed;
+    const payload = {};
+    if (Object.keys(rest).length) payload.trackingValues = rest;
+    if (appNo !== undefined) payload.applicationNumber = appNo || null;
+    await updateTrackingEntry(service.id, payload);
+    const patch = (s) => {
+      if (s.id !== service.id) return s;
+      const trackingValues = { ...(s.trackingValues || {}) };
+      Object.entries(rest).forEach(([k, v]) => { if (v) trackingValues[k] = v; else delete trackingValues[k]; });
+      const applicationNumber = appNo !== undefined ? (appNo || '') : s.applicationNumber;
+      const missing = missingTrackingFields(s.trackingFields, { ...trackingValues, [APPLICATION_NUMBER]: applicationNumber });
+      return { ...s, trackingValues, applicationNumber, missingFields: missing.map((f) => f.label) };
+    };
+    setServices((prev) => prev.map(patch));
+    setSelectedService((prev) => (prev ? patch(prev) : prev));
+    toast.success('Details saved');
+    fetchActivityHistory(service.id);
+  };
+  const detailsValues = (service) => rowValues({ tracking_values: service.trackingValues, application_number: service.applicationNumber });
+
   const fetchActivityHistory = async (trackingId) => {
     if (!trackingId) {
       setActivityHistory([]);
@@ -622,6 +698,7 @@ const TrackServicePage = () => {
       setActivityLoading(true);
 
       const response = await getTrackingActivity(trackingId);
+      if (!stillOpen(trackingId)) return;
 
       const activities = Array.isArray(response?.activities)
         ? response.activities
@@ -630,7 +707,7 @@ const TrackServicePage = () => {
       setActivityHistory(activities);
     } catch (error) {
       console.error('Error fetching activity history:', error);
-      setActivityHistory([]);
+      if (stillOpen(trackingId)) setActivityHistory([]);
     } finally {
       setActivityLoading(false);
     }
@@ -644,10 +721,11 @@ const TrackServicePage = () => {
     try {
       setDocumentsLoading(true);
       const data = await getTrackingDocuments(trackingId);
+      if (!stillOpen(trackingId)) return;
       setDocuments(Array.isArray(data) ? data : []);
     } catch (error) {
       console.error('Error fetching documents:', error);
-      setDocuments([]);
+      if (stillOpen(trackingId)) setDocuments([]);
     } finally {
       setDocumentsLoading(false);
     }
@@ -712,14 +790,18 @@ const TrackServicePage = () => {
         getTrackingEntryById(entryId),
         getStaff()
       ]);
+      if (String(routeId.current) !== String(entryId)) return; // already somewhere else
       
       const staffData = Array.isArray(staffResponse) ? staffResponse : 
                       Array.isArray(staffResponse?.data) ? staffResponse.data : [];
       setStaffList(staffData);
       
       const transformed = await transformBackendData([response]);
+      if (String(routeId.current) !== String(entryId)) return;
       
       if (transformed.length > 0) {
+        openId.current = transformed[0].id;
+        setStatusHistory({ id: String(transformed[0].id), rows: response?.status_history || [] });
         setServices(transformed);
         setSelectedService(transformed[0]);
         await fetchActivityHistory(transformed[0].id);
@@ -740,23 +822,45 @@ const TrackServicePage = () => {
         });
         
         if (assignedStaff) {
-          setSelectedService(prev => ({
+          setSelectedService(prev => (prev?.id === transformed[0].id ? {
             ...prev,
             assignedTo: assignedStaff.name,
             assignedToId: assignedStaff.id
-          }));
+          } : prev));
         }
         
         setIsSidebarVisible(false);
       }
     } catch (error) {
+      if (String(routeId.current) !== String(entryId)) return;
       console.error('Error fetching single tracking entry:', error);
       toast.error('Failed to load the specific application');
+    }
+  };
+
+  // One application changed (a portal check moved its status): reload just that one, and update
+  // both its row in the list and the open side panel, which keeps its own copy
+  const refreshOneEntry = async (entryId) => {
+    try {
+      const full = await getTrackingEntryById(entryId);
+      const [fresh] = await transformBackendData([full]);
+      if (!fresh) return;
+      // the step times come from the status history, so it has to be fresh too
+      if (stillOpen(entryId)) setStatusHistory({ id: String(entryId), rows: full?.status_history || [] });
+      // the single-entry reply has no staff names: keep the assignee the row already shows
+      const merge = (s) => (s && s.id === fresh.id ? { ...s, ...fresh, assignedTo: s.assignedTo, assignedToId: s.assignedToId } : s);
+      setServices((prev) => prev.map(merge));
+      setSelectedService(merge);
+      if (stillOpen(fresh.id)) fetchActivityHistory(fresh.id);
+    } catch (error) {
+      console.error('Error refreshing tracking entry:', error);
       await fetchAllTrackingEntries();
     }
   };
 
   const fetchAllTrackingEntries = async () => {
+    const request = ++listRequest.current;
+    setListLoading(true);
     try {
       const apiStatus = reverseStatusMap[statusFilter] || statusFilter;
 
@@ -782,6 +886,7 @@ const TrackServicePage = () => {
         getStaff(),
         getCategories()
       ]);
+      if (request !== listRequest.current) return; // a newer search or filter is on its way
 
       if (trackingResponse && trackingResponse.pagination) {
         setTotalRecords(trackingResponse.pagination.totalRecords);
@@ -799,6 +904,7 @@ const TrackServicePage = () => {
       setCategories(categoriesData);
 
       let transformedServices = await transformBackendData(trackingData);
+      if (request !== listRequest.current) return;
 
       // Explicit local fallback for category & subcategory filtering to enforce selection
       if (serviceFilter !== 'all') {
@@ -815,36 +921,37 @@ const TrackServicePage = () => {
       setIsSidebarVisible(true);
       
     } catch (error) {
+      if (request !== listRequest.current) return;
       console.error('TrackServicePage: Error fetching data:', error);
       toast.error('Failed to fetch data');
       setStaffList([]);
       setCategories([]);
+    } finally {
+      if (request === listRequest.current) setListLoading(false);
     }
   };
 
-  useEffect(() => {
-    const loadInitialData = async () => {
-      setLoading(true);
-      try {
-        if (id) {
-          await fetchSingleTrackingEntry(id);
-        } else {
-          await Promise.all([
-            fetchAllTrackingEntries(),
-            fetchStats()
-          ]);
-        }
-      } catch (error) {
-        console.error('Error loading data:', error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    loadInitialData();
-  }, []);
+  // The list and a single application are the same page, so going from one to the other (or from
+  // one application to the next) keeps its state: start afresh each time the address changes,
+  // before anything of the old one is painted
+  useLayoutEffect(() => {
+    let off = false;
+    routeId.current = id;
+    openId.current = null;
+    listRequest.current += 1; // a list still on its way must not land on the application
+    setSelectedService(null);
+    setServices([]);
+    setLoading(true);
+    if (id) {
+      setActiveTab('overview');
+      fetchSingleTrackingEntry(id).finally(() => { if (!off) setLoading(false); });
+    }
+    return () => { off = true; };
+  }, [id]);
 
   useEffect(() => {
     if (id) return;
+    let off = false;
     const reloadFilteredData = async () => {
       try {
         await Promise.all([
@@ -853,10 +960,14 @@ const TrackServicePage = () => {
         ]);
       } catch (error) {
         console.error('Filter reload error:', error);
+      } finally {
+        if (!off) setLoading(false);
       }
     };
     reloadFilteredData();
+    return () => { off = true; };
   }, [
+    id,
     currentPage,
     debouncedSearch,
     debouncedAadhaar,
@@ -870,33 +981,50 @@ const TrackServicePage = () => {
     apiYear
   ]);
 
+  // newStatus = a stage name ("In Progress", from a kanban drop) or { statusKey } from the service's list
   const handleUpdateStatus = async (serviceId, newStatus) => {
     try {
-      const apiStatus = reverseStatusMap[newStatus] || newStatus;
       const service = services.find(s => s.id === serviceId);
-      
-      const newProgress = calculateProgress(newStatus, service.currentStep);
-      
-      if (service) {
-          service.status = newStatus;
-          service.progress = newProgress;
-      }
-
-      setServices(prevServices => prevServices.map(s =>
-        s.id === serviceId ? { ...s, status: newStatus, progress: newProgress } : s
-      ));
-      
+      const byKey = newStatus && typeof newStatus === 'object';
+      const res = byKey
+        ? await updateTrackingStatus(serviceId, null, { statusKey: newStatus.statusKey })
+        : await updateTrackingStatus(serviceId, reverseStatusMap[newStatus] || newStatus);
+      const e = res?.entry || {};
+      const patch = {
+        status: statusMap[e.status] || service?.status,
+        stage: e.status === 'paid' ? 'completed' : e.status,
+        statusKey: e.status_key,
+        statusLabel: e.status_label,
+        statusList: e.status_list || service?.statusList,
+        statusDays: e.status_days || null,
+        statusChangedAt: e.status_changed_at,
+        overdueInStatus: false,
+        currentStep: e.status_label,
+        progress: e.progress ?? service?.progress,
+        updatedAt: e.updated_at || new Date().toISOString(),
+      };
+      setServices(prev => prev.map(s => (s.id === serviceId ? { ...s, ...patch } : s)));
       if (selectedService?.id === serviceId) {
-        setSelectedService(prev => ({ ...prev, status: newStatus, progress: newProgress }));
+        // only if it is still the one open: the panel may have been closed or moved on meanwhile
+        setSelectedService(prev => (prev?.id === serviceId ? { ...prev, ...patch } : prev));
+        loadStatusHistory(serviceId);
       }
-
-      await updateTrackingStatus(serviceId, apiStatus);
       await fetchActivityHistory(serviceId);
-      toast.success(`Status updated to ${newStatus}`);
-      
+      toast.success(`Status: ${patch.statusLabel}`);
     } catch (error) {
       console.error('TrackServicePage: Error updating status:', error);
-      toast.error('Failed to update status: ' + (error.response?.data?.error || error.message));
+      toast.error('Status not changed: ' + (error.response?.data?.error || error.message));
+    }
+  };
+
+  // Status history of the open application (from the server; newest change last)
+  const [statusHistory, setStatusHistory] = useState({ id: null, rows: [] });
+  const loadStatusHistory = async (trackingId) => {
+    try {
+      const full = await getTrackingEntryById(trackingId);
+      if (stillOpen(trackingId)) setStatusHistory({ id: String(trackingId), rows: full?.status_history || [] });
+    } catch {
+      if (stillOpen(trackingId)) setStatusHistory({ id: String(trackingId), rows: [] });
     }
   };
 
@@ -914,38 +1042,13 @@ const TrackServicePage = () => {
       // (e.g. an Aadhaar saved with spaces) blocked every quick update with a 400.
       const payload = {};
       if (updates.applicationNumber !== undefined) payload.applicationNumber = updates.applicationNumber;
-      if (updates.currentStep !== undefined) payload.currentStep = updates.currentStep;
       if (updates.estimatedDelivery !== undefined) payload.estimatedDelivery = updates.estimatedDelivery || null;
       if (updates.assignedTo !== undefined) payload.assignedTo = updates.assignedTo ? parseInt(updates.assignedTo) : null;
       if (updates.priority !== undefined) payload.priority = updates.priority;
-      payload.progress = updates.currentStep ? calculateProgress(service.status, updates.currentStep) : service.progress;
-
-      // Handle Optimistic UI injection for Timeline
-      const stepOrderMap = { 'Submitted': 1, 'Initial Review': 2, 'Document Verification': 3, 'Final Approval': 4 };
-      if (updates.currentStep !== undefined && service.currentStep !== updates.currentStep) {
-          const targetOrder = stepOrderMap[updates.currentStep] || 1;
-          const nowIso = new Date().toISOString();
-          
-          if (service.steps && service.steps.length > 0) {
-              updates.steps = service.steps.map(step => {
-                  const currentOrder = stepOrderMap[step.name] || step.step_order || 1;
-                  if (currentOrder <= targetOrder) {
-                      return { 
-                          ...step, 
-                          completed: true, 
-                          // Only assign the brand new time if it's the specific step we just clicked
-                          date: (currentOrder === targetOrder) ? nowIso : (step.date || service.createdAt)
-                      };
-                  }
-                  return { ...step, completed: false };
-              });
-          }
-          updates.updatedAt = nowIso;
-      }
+      payload.progress = service.progress;
 
       Object.assign(service, updates);
       if (updates.applicationNumber !== undefined) service.applicationNumber = updates.applicationNumber;
-      if (updates.currentStep !== undefined) service.currentStep = updates.currentStep;
 
       // One merge used for both the list and the open detail, so they never disagree
       const applyUpdates = (s) => ({
@@ -963,7 +1066,7 @@ const TrackServicePage = () => {
       setServices(prevServices => prevServices.map(s => (s.id === service.id ? applyUpdates(s) : s)));
 
       if (selectedService?.id === service.id) {
-        setSelectedService(prev => applyUpdates(prev));
+        setSelectedService(prev => (prev?.id === service.id ? applyUpdates(prev) : prev));
         setTrackingFormData(prev => ({ ...prev, ...updates }));
       }
 
@@ -976,7 +1079,7 @@ const TrackServicePage = () => {
       // Undo the optimistic change so the screen shows what is really saved
       Object.assign(service, before);
       setServices(prev => prev.map(s => (s.id === before.id ? before : s)));
-      if (selectedService?.id === before.id) setSelectedService(before);
+      setSelectedService(prev => (prev?.id === before.id ? before : prev));
       toast.error('Not saved: ' + apiErrorText(error));
     }
   };
@@ -1020,11 +1123,10 @@ const TrackServicePage = () => {
         throw new Error('Please enter a valid email address');
       }
 
-      const newProgress = calculateProgress(selectedService.status, trackingFormData.currentStep);
-      
+      const newProgress = selectedService.progress;
+
       const payload = {
         applicationNumber: cleanAppNo(trackingFormData.applicationNumber) || null,
-        currentStep: trackingFormData.currentStep || null,
         estimatedDelivery: trackingFormData.estimatedDelivery || null,
         averageTime: trackingFormData.averageTime || '7 days',
         notes: trackingFormData.notes || null,
@@ -1035,25 +1137,8 @@ const TrackServicePage = () => {
         progress: newProgress
       };
       
-      // Optimitic Timeline injection
-      const stepOrderMap = { 'Submitted': 1, 'Initial Review': 2, 'Document Verification': 3, 'Final Approval': 4 };
-      const targetOrder = stepOrderMap[trackingFormData.currentStep] || 1;
       const nowIso = new Date().toISOString();
-      
-      let updatedSteps = selectedService.steps;
-      if (updatedSteps && updatedSteps.length > 0 && selectedService.currentStep !== trackingFormData.currentStep) {
-          updatedSteps = updatedSteps.map(step => {
-              const currentOrder = stepOrderMap[step.name] || step.step_order || 1;
-              if (currentOrder <= targetOrder) {
-                  return { 
-                      ...step, 
-                      completed: true, 
-                      date: (currentOrder === targetOrder) ? nowIso : (step.date || selectedService.createdAt)
-                  };
-              }
-              return { ...step, completed: false };
-          });
-      }
+      const updatedSteps = selectedService.steps;
 
       const response = await updateTrackingEntry(selectedService.id, payload);
       await fetchActivityHistory(selectedService.id);
@@ -1061,31 +1146,10 @@ const TrackServicePage = () => {
 
       toast.success('Tracking details updated successfully');
       
-      const updatedServices = services.map(service =>
-        service.id === selectedService.id ? {
-          ...service,
-          applicationNumber: trackingFormData.applicationNumber || '',
-          currentStep: trackingFormData.currentStep || 'Submitted',
-          estimatedDelivery: formatDate(trackingFormData.estimatedDelivery),
-          averageTime: trackingFormData.averageTime || '7 days',
-          notes: trackingFormData.notes || '',
-          assignedTo: staffList.find(staff => staff.id === parseInt(trackingFormData.assignedTo))?.name || trackingFormData.assignedTo || 'Unassigned',
-          assignedToId: trackingFormData.assignedTo,
-          aadhaar: trackingFormData.aadhaar || '',
-          email: trackingFormData.email || '',
-          priority: trackingFormData.priority || 'medium',
-          progress: newProgress,
-          rawEstimatedDelivery: trackingFormData.estimatedDelivery,
-          steps: updatedSteps,
-          updatedAt: (selectedService.currentStep !== trackingFormData.currentStep) ? nowIso : service.updatedAt
-        } : service
-      );
-      
-      setServices(updatedServices);
-      setSelectedService({
-        ...selectedService,
+      const savedId = selectedService.id;
+      const applySaved = (s) => (s && s.id === savedId ? {
+        ...s,
         applicationNumber: trackingFormData.applicationNumber || '',
-        currentStep: trackingFormData.currentStep || 'Submitted',
         estimatedDelivery: formatDate(trackingFormData.estimatedDelivery),
         averageTime: trackingFormData.averageTime || '7 days',
         notes: trackingFormData.notes || '',
@@ -1097,10 +1161,12 @@ const TrackServicePage = () => {
         progress: newProgress,
         rawEstimatedDelivery: trackingFormData.estimatedDelivery,
         steps: updatedSteps,
-        updatedAt: (selectedService.currentStep !== trackingFormData.currentStep) ? nowIso : selectedService.updatedAt
-      });
+        updatedAt: nowIso
+      } : s);
+      setServices((prev) => prev.map(applySaved));
+      setSelectedService(applySaved);
       
-      setActiveTab('overview');
+      if (stillOpen(savedId)) setActiveTab('overview');
     } catch (error) {
       console.error('TrackServicePage: Error updating tracking details:', error);
       toast.error('Not saved: ' + apiErrorText(error));
@@ -1108,10 +1174,10 @@ const TrackServicePage = () => {
   };
 
   const handleServiceSelect = async (service, preventNav = false) => {
+    openId.current = service.id;
     setSelectedService(service);
-    await fetchActivityHistory(service.id);
-    await fetchDocuments(service.id);
-
+    // The form goes with the application at once: filled in after the requests below, it could
+    // hold the previous application's details when staff open two quickly
     setTrackingFormData({
       applicationNumber: service.applicationNumber || '',
       currentStep: service.currentStep || 'Submitted',
@@ -1124,6 +1190,8 @@ const TrackServicePage = () => {
       priority: service.priority || 'medium',
     });
     setActiveTab('overview');
+    loadStatusHistory(service.id);
+    await Promise.all([fetchActivityHistory(service.id), fetchDocuments(service.id)]);
     
     /*if (!id && !preventNav && viewMode === 'kanban') {
       navigate(`/dashboard/staff/track_service/${service.id}`, { replace: true });
@@ -1159,14 +1227,14 @@ const TrackServicePage = () => {
     ];
   };
 
-  const StatusPill = ({ status, size = 'sm' }) => {
+  const StatusPill = ({ status, label, size = 'sm' }) => {
     const cfg = statusConfig[status] || statusConfig['Pending'];
     return (
       <span className={`inline-flex items-center gap-1.5 rounded-full font-semibold border ${cfg.bg} ${cfg.color} ${cfg.border} ${
         size === 'lg' ? 'px-3 py-1 text-xs' : 'px-2 py-0.5 text-[11px]'
-      }`}>
+      }`} title={label && label !== status ? status : undefined}>
         <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
-        {status}
+        {label || status}
       </span>
     );
   };
@@ -1194,7 +1262,12 @@ const TrackServicePage = () => {
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-xl font-bold text-gray-900 truncate">{service.customerName || 'Unknown'}</h2>
-              <StatusPill status={service.status} size="lg" />
+              <StatusPill status={service.status} label={service.statusLabel} size="lg" />
+              {service.overdueInStatus && (
+                <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full border bg-rose-50 text-rose-700 border-rose-200" title={`Usually ${service.statusDays} days in this status`}>
+                  Overdue
+                </span>
+              )}
               <span className={`px-2 py-0.5 text-[11px] font-semibold rounded-full border ${
                 service.workSource === 'online'
                   ? 'bg-green-50 text-green-700 border-green-200'
@@ -1255,61 +1328,51 @@ const TrackServicePage = () => {
   // layout = 'side' (narrow column next to the tabs) or 'top' (wide strip above the tabs,
   // used when the detail area is too narrow for a side column, e.g. the drawer or a laptop screen).
   const renderQuickUpdate = (service, { layout = 'side', cols = 1 } = {}) => {
-    const steps = stepOptions.map(s => s.value);
-    const currentOrder = STEP_ORDER[service.currentStep] || 1;
+    const list = service.statusList || [];
+    const cur = currentStatus(list, service.statusKey, service.stage, service.currentStep);
+    const since = daysSince(service.statusChangedAt);
 
     const statusBlock = (
       <>
-          {/* Status */}
-          <div>
-            <p className={`${sectionLabel} mb-2`}>Status</p>
-            <div className="grid grid-cols-2 gap-1.5">
-              {Object.keys(statusConfig).map(statusKey => {
-                const cfg = statusConfig[statusKey];
-                const active = service.status === statusKey;
-                return (
-                  <button
-                    key={statusKey}
-                    onClick={() => !active && handleUpdateStatus(service.id, statusKey)}
-                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition ${
-                      active
-                        ? `${cfg.bg} ${cfg.color} ${cfg.border} ring-2 ring-offset-1 ring-current cursor-default`
-                        : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
-                    }`}
-                  >
-                    <span className={`w-2 h-2 rounded-full ${cfg.dot}`} />
-                    {statusKey}
-                  </button>
-                );
-              })}
+          {service.trackingFields?.length > 0 && (
+            <div className="mb-3">
+              <TrackingDetailsCard
+                mode="missing"
+                fields={service.trackingFields}
+                values={detailsValues(service)}
+                idPrefix={`qd-${service.id}`}
+                onSave={(changed) => saveTrackingDetails(service, changed)}
+              />
             </div>
-          </div>
-      </>
-    );
-    const stepBlock = (
-      <>
-          {/* Step */}
+          )}
+          {/* Status: this service's own list */}
           <div>
-            <p className={`${sectionLabel} mb-2`}>Current step</p>
+            <div className="flex items-baseline justify-between gap-2 mb-2">
+              <p className={sectionLabel}>Status</p>
+              {since && (
+                <span className={`text-[11px] ${service.overdueInStatus ? 'text-rose-600 font-semibold' : 'text-gray-400'}`}>
+                  {since === 'today' ? 'since today' : `for ${since}`}{service.overdueInStatus ? ` · usually ${service.statusDays}` : ''}
+                </span>
+              )}
+            </div>
             <div className="space-y-1">
-              {steps.map((step, i) => {
-                const order = i + 1;
-                const done = order < currentOrder;
-                const current = order === currentOrder;
+              {list.map((item) => {
+                const st = stageStyle(item.stage);
+                const active = item.key === cur?.key;
                 return (
                   <button
-                    key={step}
-                    onClick={() => !current && handleInlineTrackingUpdate(service, { currentStep: step })}
-                    className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs text-left transition ${
-                      current ? 'bg-blue-50 text-navy-800 font-bold' : 'hover:bg-gray-50 text-gray-600'
+                    key={item.key}
+                    onClick={() => !active && handleUpdateStatus(service.id, { statusKey: item.key })}
+                    title={STAGE_LABELS[item.stage]}
+                    className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-left border transition ${
+                      active
+                        ? `${st.bg} ${st.color} ${st.border} font-bold cursor-default`
+                        : 'bg-white text-gray-700 border-transparent hover:bg-gray-50 hover:border-gray-200'
                     }`}
                   >
-                    <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold flex-shrink-0 ${
-                      done ? 'bg-emerald-500 text-white' : current ? 'bg-navy-700 text-white' : 'bg-gray-200 text-gray-500'
-                    }`}>
-                      {done ? <FiCheckCircle className="h-3 w-3" /> : order}
-                    </span>
-                    {step}
+                    <span className={`w-2 h-2 rounded-full flex-shrink-0 ${st.dot}`} />
+                    <span className="flex-1 truncate">{item.label}</span>
+                    {active && <FiCheckCircle className="h-3.5 w-3.5 flex-shrink-0" />}
                   </button>
                 );
               })}
@@ -1317,7 +1380,8 @@ const TrackServicePage = () => {
           </div>
       </>
     );
-    const appNoBlock = (
+    const hasAppNoField = (service.trackingFields || []).some((f) => f.key === APPLICATION_NUMBER);
+    const appNoBlock = hasAppNoField ? null : (
       <>
           {/* App number */}
           <div>
@@ -1428,14 +1492,14 @@ const TrackServicePage = () => {
           >
             {title}
             <span className="flex items-center gap-2 text-xs text-gray-500">
-              {!quickUpdateOpen && <StatusPill status={service.status} />}
+              {!quickUpdateOpen && <StatusPill status={service.status} label={service.statusLabel} />}
               <FiChevronDown className={`h-4 w-4 transition-transform ${quickUpdateOpen ? 'rotate-180' : ''}`} />
             </span>
           </button>
           {quickUpdateOpen && (
             <div className={`grid ${gridCls} gap-x-5 gap-y-4 px-4 pb-4 border-t border-gray-100 pt-4`}>
-              <div className="space-y-4 min-w-0">{statusBlock}{priorityBlock}</div>
-              <div className="min-w-0">{stepBlock}</div>
+              <div className="min-w-0">{statusBlock}</div>
+              <div className="space-y-4 min-w-0">{priorityBlock}</div>
               {cols === 2 ? (
                 <div className="col-span-2 grid grid-cols-2 gap-x-5 gap-y-4">
                   <div className="col-span-2">{appNoBlock}</div>
@@ -1460,7 +1524,6 @@ const TrackServicePage = () => {
         <div className="bg-white rounded-xl border border-gray-200 p-4 shadow-sm space-y-4">
           {title}
           {statusBlock}
-          {stepBlock}
           {appNoBlock}
           {assignedBlock}
           {deliveryBlock}
@@ -1490,7 +1553,30 @@ const TrackServicePage = () => {
 
   // Overview tab: progress, timeline, details, review
   const renderOverview = (service) => {
-    const displaySteps = getDisplaySteps(service);
+    const list = service.statusList || [];
+    const cur = currentStatus(list, service.statusKey, service.stage, service.currentStep);
+    const path = mainPath(list);
+    const curIdx = path.findIndex(s => s.key === cur?.key);
+    const history = statusHistory.id === String(service.id) ? statusHistory.rows : [];
+    const reachedAt = (key) => {
+      for (let i = history.length - 1; i >= 0; i--) if (history[i].to_key === key) return history[i].changed_at;
+      return null;
+    };
+    const offPath = cur && curIdx < 0; // e.g. "Documents to resubmit", "Delayed"
+    // Off the main path, the steps reached before it stay done: up to the last one in the history
+    // (older applications have no history, but they were at least submitted)
+    let lastIdx = -1;
+    if (offPath) {
+      for (let i = history.length - 1; i >= 0 && lastIdx < 0; i--) lastIdx = path.findIndex((s) => s.key === history[i].to_key);
+      if (lastIdx < 0) lastIdx = 0;
+    }
+    const displaySteps = path.map((item, i) => ({
+      id: item.key,
+      name: item.label,
+      completed: (offPath && i <= lastIdx) || (curIdx >= 0 && i < curIdx) || (cur?.stage === 'completed' && i <= curIdx),
+      current: i === curIdx && cur?.stage !== 'completed',
+      date: reachedAt(item.key),
+    }));
     return (
       <div className="space-y-6">
         {/* Progress stepper */}
@@ -1502,9 +1588,14 @@ const TrackServicePage = () => {
           <div className="w-full bg-gray-100 rounded-full h-2 mb-4">
             <div className="bg-navy-700 h-2 rounded-full transition-all duration-500" style={{ width: `${service.progress}%` }} />
           </div>
-          <ol className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+          {offPath && (
+            <div className={`mb-3 rounded-lg border px-3 py-2 text-xs font-semibold ${stageStyle(cur.stage).bg} ${stageStyle(cur.stage).color} ${stageStyle(cur.stage).border}`}>
+              {cur.label} · {STAGE_LABELS[cur.stage]}
+            </div>
+          )}
+          <ol className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {displaySteps.map((step, i) => {
-              const current = step.name === service.currentStep;
+              const current = step.current;
               return (
                 <li key={step.id || i} className={`rounded-lg border p-3 ${
                   current ? 'border-blue-300 bg-blue-50' : step.completed ? 'border-emerald-200 bg-emerald-50/50' : 'border-gray-200 bg-gray-50'
@@ -1518,7 +1609,7 @@ const TrackServicePage = () => {
                     <span className={`text-xs font-semibold ${step.completed || current ? 'text-gray-900' : 'text-gray-500'}`}>{step.name}</span>
                   </div>
                   <p className="text-[11px] text-gray-500 mt-1.5 pl-7">
-                    {step.completed ? (step.date ? formatTimelineDate(step.date) : 'Done') : current ? 'In this step' : 'Not started'}
+                    {step.completed ? (step.date ? formatTimelineDate(step.date) : 'Done') : current ? (step.date ? `Since ${formatTimelineDate(step.date)}` : 'Now') : 'Not yet'}
                   </p>
                 </li>
               );
@@ -1526,13 +1617,33 @@ const TrackServicePage = () => {
           </ol>
         </div>
 
+        <PassportEmailSuggestion
+          trackingId={service.id}
+          serviceName={service.serviceType}
+          fileNumber={service.trackingValues?.file_number}
+          onLinked={() => (id ? fetchSingleTrackingEntry(id) : refreshOneEntry(service.id))}
+        />
+
+        {service.trackingFields?.length > 0 && (
+          <TrackingDetailsCard
+            fields={service.trackingFields}
+            values={detailsValues(service)}
+            idPrefix={`od-${service.id}`}
+            onSave={(changed) => saveTrackingDetails(service, changed)}
+          />
+        )}
+
+        <PortalStatusCard trackingId={service.id} statusKey={service.statusKey} details={`${service.applicationNumber}|${service.trackingValues?.date_of_birth || ''}|${service.trackingValues?.file_number || ''}`} onChanged={() => (id ? fetchSingleTrackingEntry(id) : refreshOneEntry(service.id))} />
+
         {/* Details */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="rounded-xl border border-gray-200 p-4">
             <h3 className="text-sm font-bold text-gray-900 mb-2">Service details</h3>
             <dl className="divide-y divide-gray-100 text-sm">
               {[
-                ['Application no.', <AppNoDisplay value={service.applicationNumber} empty="Not added yet" />],
+                ...((service.trackingFields || []).some((f) => f.key === APPLICATION_NUMBER)
+                  ? [] // shown in Tracking details under the service's own name for it (e.g. ARN)
+                  : [['Application no.', <AppNoDisplay value={service.applicationNumber} empty="Not added yet" />]]),
                 ['Created', formatDate(service.createdAt)],
                 ['Last updated', formatDate(service.updatedAt)],
                 ['Estimated delivery', service.estimatedDelivery || 'Not set'],
@@ -1738,8 +1849,8 @@ const TrackServicePage = () => {
         'Email': s.email || 'N/A',
         'Service Type': s.serviceType || 'Unknown',
         'Subcategory': s.subcategoryName || 'N/A',
-        'Status': s.status || 'Pending',
-        'Current Step': s.currentStep || 'Submitted',
+        'Status': s.statusLabel || s.status || 'Pending',
+        'Stage': s.status || 'Pending',
         'Priority': s.priority || 'Medium',
         'Assigned To': s.assignedTo || 'Unassigned',
         'Created Date': s.date || 'N/A',
@@ -1781,7 +1892,7 @@ const TrackServicePage = () => {
       doc.setTextColor(100);
       doc.text(`Generated on: ${new Date().toLocaleDateString()} | Total Records: ${fullDataset.length}`, 14, 22);
 
-      const tableColumn = ["App No", "Customer Name", "Phone", "Service", "Status", "Step", "Assigned To", "Total"];
+      const tableColumn = ["App No", "Customer Name", "Phone", "Service", "Status", "Stage", "Assigned To", "Total"];
       const tableRows = [];
 
       fullDataset.forEach(s => {
@@ -1790,8 +1901,8 @@ const TrackServicePage = () => {
           s.customerName || 'Unknown',
           s.phone || 'N/A',
           s.serviceType || 'Unknown',
+          s.statusLabel || s.status || 'Pending',
           s.status || 'Pending',
-          s.currentStep || 'Submitted',
           s.assignedTo || 'Unassigned',
           `Rs ${s.totalCharge || 0}`
         ];
@@ -1827,7 +1938,7 @@ const TrackServicePage = () => {
     pending: services.filter(s => s.status === 'Pending').length
   };
 
-  const kanbanColumns = ['Pending', 'In Progress', 'Resubmit', 'Delayed', 'Completed', 'Paid'];
+  const kanbanColumns = ['Pending', 'In Progress', 'Resubmit', 'Delayed', 'Completed'];
 
   const servicesByStatus = useMemo(() => {
     const groups = {};
@@ -1948,8 +2059,7 @@ const TrackServicePage = () => {
     { key: 'In Progress', label: 'In Progress', count: globalStats.in_progress },
     { key: 'Resubmit', label: 'Resubmit', count: globalStats.resubmit },
     { key: 'Delayed', label: 'Delayed', count: globalStats.delayed },
-    { key: 'Completed', label: 'Completed', count: globalStats.completed },
-    { key: 'Paid', label: 'Paid', count: globalStats.paid },
+    { key: 'Completed', label: 'Completed', count: (Number(globalStats.completed) || 0) + (Number(globalStats.paid) || 0) },
   ];
 
   // Rolling periods, matching the backend (based on last activity)
@@ -2089,20 +2199,27 @@ const TrackServicePage = () => {
     </div>
   );
 
+  // Narrow table: columns fold into each other rather than cutting their text.
+  // Under 1240 px "In status" goes below the status; under 960 px the service goes below
+  // the customer and the delivery date below the staff member.
+  const foldSince = tableWidth > 0 && tableWidth < 1240;
+  const foldMore = tableWidth > 0 && tableWidth < 960;
+  const tableCols = 8 - (foldSince ? 1 : 0) - (foldMore ? 2 : 0);
+
   const renderTable = () => (
-    <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+    <div ref={tableRef} className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
       <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse min-w-[1000px]">
+        <table className={`w-full text-left border-collapse table-fixed ${foldMore ? 'min-w-[720px]' : ''}`}>
           <thead>
             <tr className="bg-gray-50 border-b border-gray-200 text-[11px] text-gray-500 uppercase tracking-wider">
               <th className="px-4 py-2.5 font-semibold">Customer</th>
-              <th className="px-4 py-2.5 font-semibold">Service</th>
-              <th className="px-4 py-2.5 font-semibold w-40">Application no.</th>
-              <th className="px-4 py-2.5 font-semibold w-36">Status</th>
-              <th className="px-4 py-2.5 font-semibold w-52">Step</th>
-              <th className="px-4 py-2.5 font-semibold w-40">Assigned</th>
-              <th className="px-4 py-2.5 font-semibold w-36">Delivery</th>
-              <th className="px-4 py-2.5 font-semibold text-right w-24"></th>
+              {!foldMore && <th className="px-4 py-2.5 font-semibold">Service</th>}
+              <th className="px-3 py-2.5 font-semibold w-[176px]">Application no.</th>
+              <th className="px-3 py-2.5 font-semibold w-[190px]">Status</th>
+              {!foldSince && <th className="px-3 py-2.5 font-semibold w-[130px]">In status</th>}
+              <th className="px-3 py-2.5 font-semibold w-[156px]">{foldMore ? 'Assigned, delivery' : 'Assigned'}</th>
+              {!foldMore && <th className="px-3 py-2.5 font-semibold w-[146px]">Delivery</th>}
+              <th className="px-2 py-2.5 font-semibold text-right w-[76px]"><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>
@@ -2111,7 +2228,7 @@ const TrackServicePage = () => {
               .map(([date, dateServices]) => (
               <React.Fragment key={date}>
                 <tr className="bg-gray-50/80">
-                  <td colSpan="8" className="px-4 py-1.5 text-[11px] font-bold text-gray-600 uppercase tracking-wider border-y border-gray-100">
+                  <td colSpan={tableCols} className="px-4 py-1.5 text-[11px] font-bold text-gray-600 uppercase tracking-wider border-y border-gray-100">
                     {date === 'Unknown Date' ? date : formatDate(date)}
                     <span className="ml-2 text-gray-400 font-medium normal-case">{dateServices.length} {dateServices.length === 1 ? 'entry' : 'entries'}</span>
                   </td>
@@ -2119,6 +2236,21 @@ const TrackServicePage = () => {
                 {dateServices.map(service => {
                   const selected = selectedService?.id === service.id;
                   const cfg = statusConfig[service.status] || statusConfig['Pending'];
+                  const since = (
+                    <span className={`text-xs ${service.overdueInStatus ? 'text-rose-600 font-semibold' : 'text-gray-500'}`}>
+                      {daysSince(service.statusChangedAt) ? (daysSince(service.statusChangedAt) === 'today' ? 'Today' : daysSince(service.statusChangedAt)) : '—'}
+                      {service.overdueInStatus ? ' · overdue' : ''}
+                    </span>
+                  );
+                  const delivery = (
+                    <input
+                      type="date"
+                      aria-label="Expected delivery"
+                      value={formatDateForInput(service.rawEstimatedDelivery)}
+                      onChange={(e) => handleInlineTrackingUpdate(service, { estimatedDelivery: e.target.value })}
+                      className={cellSelect}
+                    />
+                  );
                   return (
                     <tr
                       key={service.id}
@@ -2126,17 +2258,22 @@ const TrackServicePage = () => {
                     >
                       <td className="px-4 py-2.5">
                         <button onClick={() => handleServiceSelect(service)} className="text-left group">
-                          <div className="text-sm font-semibold text-gray-900 group-hover:text-navy-800 whitespace-nowrap">{service.customerName}</div>
+                          <div className="text-sm font-semibold text-gray-900 group-hover:text-navy-800 break-words">{service.customerName}</div>
                           <div className="text-xs text-gray-500">{service.phone || 'N/A'}</div>
+                          {foldMore && (
+                            <div className="text-xs text-gray-700 break-words">
+                              {[service.serviceType, service.subcategoryName !== 'N/A' && service.subcategoryName].filter(Boolean).join(' · ')}
+                            </div>
+                          )}
                         </button>
                       </td>
-                      <td className="px-4 py-2.5">
-                        <div className="text-sm text-gray-900 truncate max-w-[200px]" title={service.serviceType}>{service.serviceType}</div>
+                      {!foldMore && <td className="px-4 py-2.5">
+                        <div className="text-sm text-gray-900 break-words">{service.serviceType}</div>
                         {service.subcategoryName && service.subcategoryName !== 'N/A' && (
-                          <div className="text-xs text-gray-500 truncate max-w-[200px]" title={service.subcategoryName}>{service.subcategoryName}</div>
+                          <div className="text-xs text-gray-500 break-words">{service.subcategoryName}</div>
                         )}
-                      </td>
-                      <td className="px-4 py-2.5">
+                      </td>}
+                      <td className="px-3 py-2.5">
                         <ApplicationNumberField
                           variant="cell"
                           value={service.applicationNumber || ''}
@@ -2144,25 +2281,18 @@ const TrackServicePage = () => {
                           onSave={(v) => handleInlineTrackingUpdate(service, { applicationNumber: v })}
                         />
                       </td>
-                      <td className="px-4 py-2.5">
+                      <td className="px-3 py-2.5">
                         <select
-                          value={service.status}
-                          onChange={(e) => handleUpdateStatus(service.id, e.target.value)}
-                          className={`w-full text-[11px] font-bold rounded-full px-2.5 py-1 border outline-none cursor-pointer ${cfg.bg} ${cfg.color} ${cfg.border}`}
+                          value={currentStatus(service.statusList, service.statusKey, service.stage, service.currentStep)?.key || ''}
+                          onChange={(e) => handleUpdateStatus(service.id, { statusKey: e.target.value })}
+                          className={`w-full text-[11px] font-bold rounded-full pl-2 pr-0.5 py-1 border outline-none cursor-pointer ${cfg.bg} ${cfg.color} ${cfg.border}`}
                         >
-                          {Object.keys(statusConfig).map(k => <option key={k} value={k}>{k}</option>)}
+                          {(service.statusList || []).map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
                         </select>
+                        {foldSince && <div className="mt-1 pl-2">{since}</div>}
                       </td>
-                      <td className="px-4 py-2.5">
-                        <select
-                          value={service.currentStep || 'Submitted'}
-                          onChange={(e) => handleInlineTrackingUpdate(service, { currentStep: e.target.value })}
-                          className={cellSelect}
-                        >
-                          {stepOptions.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
-                        </select>
-                      </td>
-                      <td className="px-4 py-2.5">
+                      {!foldSince && <td className="px-3 py-2.5">{since}</td>}
+                      <td className="px-3 py-2.5">
                         <select
                           value={service.assignedToId || ''}
                           onChange={(e) => handleInlineTrackingUpdate(service, { assignedTo: e.target.value })}
@@ -2171,16 +2301,10 @@ const TrackServicePage = () => {
                           <option value="">Unassigned</option>
                           {staffList.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                         </select>
+                        {foldMore && <div className="mt-1.5">{delivery}</div>}
                       </td>
-                      <td className="px-4 py-2.5">
-                        <input
-                          type="date"
-                          value={formatDateForInput(service.rawEstimatedDelivery)}
-                          onChange={(e) => handleInlineTrackingUpdate(service, { estimatedDelivery: e.target.value })}
-                          className={cellSelect}
-                        />
-                      </td>
-                      <td className="px-4 py-2.5">
+                      {!foldMore && <td className="px-3 py-2.5">{delivery}</td>}
+                      <td className="px-2 py-2.5">
                         <div className="flex items-center justify-end gap-1">
                           <button
                             onClick={() => handleNotifyCustomer(service)}
@@ -2206,7 +2330,7 @@ const TrackServicePage = () => {
 
             {services.length === 0 && (
               <tr>
-                <td colSpan="8" className="text-center py-16 text-gray-500">
+                <td colSpan={tableCols} className="text-center py-16 text-gray-500">
                   <FiSearch className="mx-auto h-10 w-10 mb-3 opacity-30" />
                   <p className="text-base font-medium text-gray-900">No applications found</p>
                   <p className="text-sm mt-1">Try a different period or remove some filters.</p>
@@ -2251,23 +2375,7 @@ const TrackServicePage = () => {
   const renderDrawer = () => (
     <AnimatePresence>
       {selectedService && (
-        <>
-          <motion.div
-            key="drawer-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setSelectedService(null)}
-            className="fixed inset-0 bg-gray-900/30 z-40"
-          />
-          <motion.div
-            key="drawer"
-            initial={{ x: '100%' }}
-            animate={{ x: 0 }}
-            exit={{ x: '100%' }}
-            transition={{ type: 'spring', damping: 32, stiffness: 320 }}
-            className="fixed inset-y-0 right-0 z-50 w-full max-w-5xl bg-gray-50 shadow-2xl flex flex-col"
-          >
+        <Drawer key="drawer" onClose={() => setSelectedService(null)}>
             <div className="flex items-center justify-between gap-3 px-4 py-2.5 bg-white border-b border-gray-200">
               <div className="flex items-center gap-1">
                 <button
@@ -2310,8 +2418,7 @@ const TrackServicePage = () => {
             <div ref={detailPanelRef} className="flex-1 overflow-y-auto p-4">
               {renderServiceDetail(selectedService)}
             </div>
-          </motion.div>
-        </>
+        </Drawer>
       )}
     </AnimatePresence>
   );
@@ -2335,8 +2442,7 @@ const TrackServicePage = () => {
     { key: 'In Progress', count: statNum(gs.in_progress, gs.inProgress), bar: 'bg-blue-600' },
     { key: 'Resubmit', count: statNum(gs.resubmit), bar: 'bg-orange-500' },
     { key: 'Delayed', count: statNum(gs.delayed, gs.rejected), bar: 'bg-rose-600' },
-    { key: 'Completed', count: statNum(gs.completed), bar: 'bg-emerald-600' },
-    { key: 'Paid', count: statNum(gs.paid), bar: 'bg-green-500' },
+    { key: 'Completed', count: statNum(gs.completed) === null ? null : statNum(gs.completed) + (statNum(gs.paid) || 0), bar: 'bg-emerald-600' },
   ].filter(s => s.count !== null);
 
   const renderMetrics = () => {
@@ -2417,11 +2523,20 @@ const TrackServicePage = () => {
   const todayKey = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
   const isOverdue = (s) =>
     s.rawEstimatedDelivery &&
-    !['Completed', 'Paid'].includes(s.status) &&
+    s.status !== 'Completed' &&
     formatDateForInput(s.rawEstimatedDelivery) < todayKey;
 
   const initials = (name) =>
     (name || '?').split(' ').filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+
+  // While a search or filter is loading, the rows on screen are still the old ones: they are
+  // dimmed and take no clicks, so nobody opens the application that happened to be there
+  const listPending = listLoading || searchTerm !== debouncedSearch || aadhaarSearch !== debouncedAadhaar;
+  const listState = {
+    inert: listPending,
+    'aria-busy': listPending,
+    className: `transition-opacity ${listPending ? 'opacity-50' : ''}`,
+  };
 
   const renderQueueItem = (service) => {
     const selected = selectedService?.id === service.id;
@@ -2440,7 +2555,7 @@ const TrackServicePage = () => {
               {service.customerName}
             </p>
             <span className={`flex-shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold ${cfg.bg} ${cfg.color}`}>
-              <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} /> {service.status}
+              <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} /> {service.statusLabel || service.status}
             </span>
           </div>
           <p className="text-xs text-gray-600 truncate mt-0.5">
@@ -2504,7 +2619,7 @@ const TrackServicePage = () => {
               </span>
             )}
           </div>
-          <div className="max-h-[calc(100vh-180px)] overflow-y-auto">
+          <div {...listState} className={`max-h-[calc(100vh-180px)] overflow-y-auto ${listState.className}`}>
             {services.length === 0 ? (
               <div className="p-8 text-center">
                 <p className="text-sm font-medium text-gray-900">No applications match</p>
@@ -2645,6 +2760,7 @@ const TrackServicePage = () => {
     <ErrorBoundary>
       <div className="min-h-screen bg-gradient-to-br from-gray-50 to-indigo-50 p-4 sm:p-6">
         <div className="w-full space-y-4">
+          <TrackingTabs active="applications" />
           {/* Header */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -2652,6 +2768,7 @@ const TrackServicePage = () => {
               <p className="text-sm text-gray-500">Find an application, update it, and let the customer know.</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <CheckRoundButton />
               <div className="flex bg-white border border-gray-200 p-1 rounded-lg" role="tablist" aria-label="View">
                 {[
                   { id: 'queue', label: 'Queue', icon: FiColumns },
@@ -2714,7 +2831,9 @@ const TrackServicePage = () => {
           {renderToolbar()}
           <ArchiveBanner carryOver />
 
-          {viewMode === 'queue' ? renderQueue() : viewMode === 'grid' ? renderTable() : renderKanbanBoard()}
+          {viewMode === 'queue' ? renderQueue() : (
+            <div {...listState}>{viewMode === 'grid' ? renderTable() : renderKanbanBoard()}</div>
+          )}
         </div>
 
         {viewMode !== 'queue' && renderDrawer()}
@@ -2827,14 +2946,6 @@ const TrackingView = ({ service, formData, onFormChange, staffList, stepOptions,
             onChange={(v) => onFormChange({ target: { name: 'applicationNumber', value: v } })}
           />
         </div>
-        <FormSelect
-          label="Current Step"
-          name="currentStep"
-          value={formData.currentStep}
-          onChange={onFormChange}
-          options={stepOptions}
-          placeholder="Select current step"
-        />
         <FormField 
           label="Estimated Delivery"
           name="estimatedDelivery"

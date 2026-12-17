@@ -4,10 +4,17 @@ import { toast } from "react-toastify";
 import { FiSearch, FiChevronRight, FiSliders, FiX } from "react-icons/fi";
 import {
   getTrackingEntries, getTrackingEntryById, getTrackingActivity, updateTrackingStatus, getStaff, getCategories,
+  updateTrackingEntry,
 } from "/src/services/serviceService";
+import TrackingDetailsCard from "@/components/tracking/TrackingDetailsCard";
+import PortalStatusCard from "@/components/tracking/PortalStatusCard";
+import PassportEmailSuggestion from "@/components/tracking/PassportEmailSuggestion";
+import TrackingTabs from "@/components/tracking/TrackingTabs";
+import { rowValues, APPLICATION_NUMBER } from "@/utils/trackingFields";
 import { todayIST, addDays, monthStartIST } from "@/utils/dates";
 import { LoadError, SectionTitle } from "@/components/phone/PhoneParts";
 import { rupees, plural } from "@/utils/phoneDash";
+import { currentStatus, stageStyle, daysSince } from "@/utils/statusLists";
 
 /* Track service on a phone: a searchable list of applications and one application's
    screen (status, dates, money, history, change the status). It uses the same
@@ -25,9 +32,8 @@ const STATUSES = [
   ["resubmit", "Resubmit", "bg-orange-100 text-orange-950"],
   ["rejected", "Delayed", "bg-red-100 text-red-900"],
   ["completed", "Completed", "bg-emerald-100 text-emerald-900"],
-  ["paid", "Paid", "bg-emerald-100 text-emerald-900"],
 ];
-const statusOf = (key) => STATUSES.find(([k]) => k === key) || [key, key || "Pending", "bg-slate-200 text-slate-900"];
+const statusOf = (key) => STATUSES.find(([k]) => k === (key === "paid" ? "completed" : key)) || [key, key || "Pending", "bg-slate-200 text-slate-900"];
 const listOf = (res) => (Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : []);
 const n = (v) => Number(v) || 0;
 const day = (v) => {
@@ -145,9 +151,9 @@ const FilterSheet = ({ value, staff, services, onApply, onClose }) => {
   );
 };
 
-const StatusPill = ({ status }) => {
+const StatusPill = ({ status, label }) => {
   const [, text, tone] = statusOf(status);
-  return <span className={`inline-block rounded-lg px-2 py-0.5 text-xs font-semibold ${tone}`}>{text}</span>;
+  return <span className={`inline-block rounded-lg px-2 py-0.5 text-xs font-semibold ${tone}`}>{label || text}</span>;
 };
 
 export const PhoneTrackList = () => {
@@ -238,6 +244,7 @@ export const PhoneTrackList = () => {
 
   return (
     <div className={root}>
+      <TrackingTabs active="applications" className="mb-3" />
       <label htmlFor="tr-search" className="sr-only">Search by name, phone or application number</label>
       <div className="mb-2 flex gap-2">
         <div className="relative min-w-0 flex-1">
@@ -293,7 +300,7 @@ export const PhoneTrackList = () => {
                       {[e.application_number ? `App no. ${e.application_number}` : `TR-${e.id}`, e.estimated_delivery ? `Due ${day(e.estimated_delivery)}` : ""].filter(Boolean).join(" · ")}
                     </span>
                     <span className="block break-words text-sm text-slate-700">{e.assigned_to_name ? `Assigned to ${e.assigned_to_name}` : "Not assigned"}</span>
-                    <span className="mt-2 block"><StatusPill status={e.status} /></span>
+                    <span className="mt-2 block"><StatusPill status={e.status} label={e.status_label} />{e.overdue && <span className="ml-1.5 inline-block rounded-lg bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-900">Overdue</span>}</span>
                   </span>
                   <FiChevronRight className="h-5 w-5 shrink-0 text-slate-600" aria-hidden="true" />
                 </Link>
@@ -349,16 +356,27 @@ export const PhoneTrackDetail = ({ id }) => {
     if (!pick || saving) return;
     setSaving(true);
     try {
-      await updateTrackingStatus(id, pick);
-      setEntry((p) => ({ ...p, status: pick }));
-      toast.success(`Status changed to ${statusOf(pick)[1]}`);
+      const res = await updateTrackingStatus(id, null, { statusKey: pick });
+      const e = res?.entry || {};
+      toast.success(`Status changed to ${e.status_label || pick}`);
       setPick("");
-      loadActivity();
+      load();
     } catch (err) {
       toast.error(errText(err, "Couldn't change the status. Please try again."));
     } finally {
       setSaving(false);
     }
+  };
+
+  // Tracking details (date of birth, file number…): `changed` holds only the edited fields
+  const saveDetails = async (changed) => {
+    const { [APPLICATION_NUMBER]: appNo, ...rest } = changed;
+    const payload = {};
+    if (Object.keys(rest).length) payload.trackingValues = rest;
+    if (appNo !== undefined) payload.applicationNumber = appNo || null;
+    await updateTrackingEntry(id, payload);
+    toast.success("Details saved");
+    load();
   };
 
   if (failed) return <div className={root}><LoadError text={failed} onRetry={load} /></div>;
@@ -367,27 +385,55 @@ export const PhoneTrackDetail = ({ id }) => {
   const total = n(entry.total_charges);
   const got = n(entry.total_received);
   const due = Math.max(0, total - got);
-  const steps = Array.isArray(entry.steps) ? entry.steps : [];
+  const list = Array.isArray(entry.status_list) ? entry.status_list : [];
+  const cur = currentStatus(list, entry.status_key, entry.status, entry.current_step);
+  const history = Array.isArray(entry.status_history) ? entry.status_history : [];
+  const since = daysSince(entry.status_changed_at);
+  const pickedLabel = list.find((x) => x.key === pick)?.label;
 
   return (
     <div className={root}>
       <div className="rounded-3xl bg-navy-100 p-4 text-navy-950">
         <h2 className="break-words text-xl font-bold">{entry.customer_name || "Unknown"}</h2>
         <p className="break-words text-sm">{[entry.service_name, entry.subcategory_name].filter(Boolean).join(" · ") || "Service"}</p>
-        <p className="mt-2"><StatusPill status={entry.status} /></p>
+        <p className="mt-2">
+          <StatusPill status={entry.status} label={entry.status_label} />
+          {since && <span className={`ml-2 text-sm ${entry.overdue ? "font-semibold text-red-800" : ""}`}>{since === "today" ? "since today" : `for ${since}`}{entry.overdue ? " · overdue" : ""}</span>}
+        </p>
+      </div>
+
+      <div className="mt-4 empty:hidden">
+        <PassportEmailSuggestion trackingId={Number(id)} serviceName={entry.service_name} fileNumber={entry.tracking_values?.file_number} onLinked={load} variant="phone" />
       </div>
 
       <SectionTitle>Details</SectionTitle>
       <dl className="divide-y divide-slate-200 rounded-2xl bg-white px-4 shadow-sm">
-        <Fact label="Application no.">{entry.application_number || "Not entered"}</Fact>
+        {!(entry.tracking_fields || []).some((f) => f.key === APPLICATION_NUMBER) && (
+          <Fact label="Application no.">{entry.application_number || "Not entered"}</Fact>
+        )}
         <Fact label="Tracking no.">TR-{entry.id}</Fact>
-        {entry.current_step && <Fact label="Step">{entry.current_step}</Fact>}
         <Fact label="Expected delivery">{day(entry.estimated_delivery) || "Not set"}</Fact>
         {entry.expiry_date && <Fact label="Expires">{day(entry.expiry_date)}</Fact>}
         <Fact label="Handled by">{entry.assigned_to_name || "Nobody yet"}</Fact>
         {entry.phone && <Fact label="Customer's phone">{entry.phone}</Fact>}
         <Fact label="Entered">{day(entry.created_at) || "Unknown"}</Fact>
       </dl>
+
+      {entry.tracking_fields?.length > 0 && (
+        <div className="mt-4 rounded-2xl bg-white p-4 shadow-sm">
+          <TrackingDetailsCard
+            fields={entry.tracking_fields}
+            values={rowValues(entry)}
+            variant="phone"
+            idPrefix={`pd-${entry.id}`}
+            onSave={saveDetails}
+          />
+        </div>
+      )}
+
+      <div className="mt-4">
+        <PortalStatusCard trackingId={id} statusKey={entry.status_key} details={`${entry.application_number || ''}|${entry.tracking_values?.date_of_birth || ''}|${entry.tracking_values?.file_number || ''}`} variant="phone" onChanged={load} />
+      </div>
 
       {total > 0 && (
         <>
@@ -401,32 +447,48 @@ export const PhoneTrackDetail = ({ id }) => {
       )}
 
       <SectionTitle>Change the status</SectionTitle>
+      {entry.tracking_fields?.length > 0 && (
+        <div className="mb-3">
+          <TrackingDetailsCard
+            mode="missing"
+            fields={entry.tracking_fields}
+            values={rowValues(entry)}
+            variant="phone"
+            idPrefix={`pm-${entry.id}`}
+            onSave={saveDetails}
+          />
+        </div>
+      )}
       <div className="rounded-2xl bg-white p-4 shadow-sm">
         <fieldset>
           <legend className="sr-only">New status</legend>
           <div className="flex flex-wrap gap-2">
-            {STATUSES.filter(([k]) => k !== entry.status).map(([k, text]) => (
-              <label key={k} className="cursor-pointer">
-                <input type="radio" name="tr-new-status" checked={pick === k} onChange={() => setPick(k)} className="peer sr-only" />
-                <span className={chip}>{text}</span>
+            {list.filter((x) => x.key !== cur?.key).map((x) => (
+              <label key={x.key} className="cursor-pointer">
+                <input type="radio" name="tr-new-status" checked={pick === x.key} onChange={() => setPick(x.key)} className="peer sr-only" />
+                <span className={chip}><span className={`mr-1.5 inline-block h-2 w-2 rounded-full ${stageStyle(x.stage).dot}`} aria-hidden="true" />{x.label}</span>
               </label>
             ))}
           </div>
         </fieldset>
         <button type="button" onClick={change} disabled={!pick || saving}
           className="mt-3 min-h-[52px] w-full rounded-full bg-navy-700 text-sm font-semibold text-white disabled:opacity-60">
-          {saving ? "Saving…" : pick ? `Change to ${statusOf(pick)[1]}` : "Choose a status above"}
+          {saving ? "Saving…" : pick ? `Change to ${pickedLabel || pick}` : "Choose a status above"}
         </button>
       </div>
 
-      {steps.length > 0 && (
+      {history.length > 0 && (
         <>
-          <SectionTitle>Steps</SectionTitle>
+          <SectionTitle>Status history</SectionTitle>
           <ol className="space-y-1 rounded-2xl bg-white p-4 shadow-sm">
-            {steps.map((s, i) => (
-              <li key={s.id ?? i} className="flex items-start gap-2 text-sm text-slate-900">
-                <span className={`mt-0.5 shrink-0 rounded-lg px-2 py-0.5 text-xs font-semibold ${s.completed ? "bg-emerald-100 text-emerald-900" : "bg-slate-200 text-slate-900"}`}>{s.completed ? "Done" : "To do"}</span>
-                <span className="min-w-0 break-words">{s.name}</span>
+            {history.slice().reverse().map((h) => (
+              <li key={h.id} className="flex items-start gap-2 text-sm text-slate-900">
+                <span className={`mt-1.5 inline-block h-2 w-2 shrink-0 rounded-full ${stageStyle(h.stage).dot}`} aria-hidden="true" />
+                <span className="min-w-0 break-words">
+                  <span className="font-semibold">{h.to_label}</span>
+                  <span className="block text-slate-700">{[dayTime(h.changed_at), h.changed_by_name || (h.source !== "staff" ? h.source : "")].filter(Boolean).join(" · ")}</span>
+                  {h.note && <span className="block text-slate-800">{h.note}</span>}
+                </span>
               </li>
             ))}
           </ol>

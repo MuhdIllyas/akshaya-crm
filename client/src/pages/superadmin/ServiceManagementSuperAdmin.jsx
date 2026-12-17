@@ -6,6 +6,7 @@ import {
   FiPlus, FiSearch, FiX, FiEdit2, FiTrash2, FiChevronDown, FiExternalLink, FiFileText,
   FiClock, FiCreditCard, FiZap, FiGitBranch, FiLayers, FiCheckCircle, FiLoader, FiAlertCircle,
   FiBriefcase,
+  FiMail,
 } from "react-icons/fi";
 import {
   getServices,
@@ -19,6 +20,9 @@ import {
 import { toast } from "react-toastify";
 import DocumentPicker, { toPickedDocuments, toDocumentPayload } from "@/components/DocumentPicker";
 import ExpiryRuleField from "@/components/ExpiryRuleField";
+import StatusListSection from "@/components/tracking/StatusListSection";
+import TrackingFieldsSection from "@/components/tracking/TrackingFieldsSection";
+import PortalSection from "@/components/tracking/PortalSection";
 import { serviceRule, describeRule } from "@/utils/expiryRules";
 import "react-toastify/dist/ReactToastify.css";
 
@@ -537,6 +541,10 @@ const ServiceManagementSuperAdmin = () => {
             <FiClock className="h-4 w-4" />
             Check expiry dates
           </Link>
+          <Link to="/dashboard/admin/passport-emails" className={btnGhost}>
+            <FiMail className="h-4 w-4" />
+            Passport Gmail
+          </Link>
           <button onClick={openAddModal} className={btnPrimary}>
             <FiPlus className="h-4 w-4" />
             Add service
@@ -769,6 +777,24 @@ const ServiceManagementSuperAdmin = () => {
                             )}
                           </section>
 
+                          <StatusListSection
+                            service={service}
+                            canEdit={["admin", "superadmin"].includes(localStorage.getItem("role"))}
+                            onSaved={refetchServices}
+                          />
+
+                          <TrackingFieldsSection
+                            service={service}
+                            canEdit={["admin", "superadmin"].includes(localStorage.getItem("role"))}
+                            onSaved={refetchServices}
+                          />
+
+                          <PortalSection
+                            service={service}
+                            canEdit={["admin", "superadmin"].includes(localStorage.getItem("role"))}
+                            onSaved={refetchServices}
+                          />
+
                           {/* sub-categories */}
                           <section>
                             <div className="mb-2 flex items-center justify-between">
@@ -849,6 +875,20 @@ const ServiceManagementSuperAdmin = () => {
                                               ) : (
                                                 <p className="text-xs text-slate-500">No documents listed.</p>
                                               )}
+                                              <StatusListSection
+                                                service={service}
+                                                subcategory={subCat}
+                                                compact
+                                                canEdit={["admin", "superadmin"].includes(localStorage.getItem("role"))}
+                                                onSaved={refetchServices}
+                                              />
+                                              <TrackingFieldsSection
+                                                service={service}
+                                                subcategory={subCat}
+                                                compact
+                                                canEdit={["admin", "superadmin"].includes(localStorage.getItem("role"))}
+                                                onSaved={refetchServices}
+                                              />
                                               <div className="flex justify-end gap-2">
                                                 <button
                                                   onClick={() => openEditSubcategoryModal(service.id, subCat)}

@@ -21,6 +21,13 @@ export function periodRange(period, now = new Date()) {
   return { start: ymd(start), end: today };
 }
 
+/** A date from the server as an India day "YYYY-MM-DD": the API may send midnight in India as 18:30 UTC the day before. */
+export const indiaDay = (v) => {
+  if (!v) return "";
+  const s = String(v);
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : new Date(v).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+};
+
 export const rupees = (n) => {
   const v = Math.round(Number(n) || 0);
   return `${v < 0 ? "−" : ""}₹${Math.abs(v).toLocaleString("en-IN")}`; // a loss reads −₹6,600, not ₹-6,600

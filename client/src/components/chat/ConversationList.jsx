@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { FiGlobe, FiSearch, FiPlus, FiX, FiMessageSquare, FiSmartphone, FiUsers, FiChevronDown } from "react-icons/fi";
+import { FiGlobe, FiSearch, FiPlus, FiX, FiMessageSquare, FiSmartphone, FiUsers, FiChevronDown, FiCheckSquare } from "react-icons/fi";
 import { BsPinAngleFill } from "react-icons/bs";
 import ChatAvatar from "./ChatAvatar";
 import ChatFolders from "./ChatFolders";
@@ -11,6 +11,7 @@ import {
   formatWaiting,
   waitingIsLate,
   listSection,
+  isAutoTasksChat,
   getConversationDisplayName,
   getConversationPhoto,
   getOtherParticipants,
@@ -92,6 +93,7 @@ const ConversationList = ({
   const unreadInFolder = filtered.reduce((n, c) => n + (c.unread || 0), 0);
 
   const getPreview = (c) => {
+    if (isAutoTasksChat(c)) return "Tasks Sahayi made for you";
     const text = c.last_message || c.lastMessage || "";
     if (!text) return "No messages yet";
     if (!isNaN(text) && text.trim() !== "") return "📋 Task";
@@ -112,6 +114,7 @@ const ConversationList = ({
     const isPortal = c.channel === "portal";
     const isService = c.context_type === "service_entry";
     const isTeam = c.context_type === "team";
+    const isAutoTasks = isAutoTasksChat(c);
     const others = getOtherParticipants(c, currentUser.id);
     const isOnline =
       !isGroup && !isWhatsApp && !isPortal && !isTeam && others[0] ? onlineUsers.has(String(others[0].staff_id)) : undefined;
@@ -135,9 +138,9 @@ const ConversationList = ({
           name={name}
           photo={getConversationPhoto(c, currentUser.id)}
           size="md"
-          color={isWhatsApp ? "bg-emerald-600" : isPortal ? "bg-sky-600" : isTeam ? "bg-navy-700" : c.avatarColor || getAvatarColor(c.id)}
+          color={isWhatsApp ? "bg-emerald-600" : isPortal ? "bg-sky-600" : isTeam || isAutoTasks ? "bg-navy-700" : c.avatarColor || getAvatarColor(c.id)}
           isGroup={isGroup && !isTeam}
-          icon={isWhatsApp ? FiSmartphone : isPortal ? FiGlobe : isTeam ? FiUsers : undefined}
+          icon={isWhatsApp ? FiSmartphone : isPortal ? FiGlobe : isTeam ? FiUsers : isAutoTasks ? FiCheckSquare : undefined}
           online={isOnline === true ? true : undefined}
         />
 

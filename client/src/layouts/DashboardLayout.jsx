@@ -5,6 +5,7 @@ import { socket } from '@/services/socket';
 import { FiHome, FiList, FiMessageSquare, FiGrid, FiBookOpen, FiMapPin, FiArrowLeft, FiBell } from 'react-icons/fi';
 import { useNotifications } from '../context/NotificationContext';
 import ThemeToggle from '../components/ThemeToggle';
+import PhotoBackdrop from '../components/PhotoBackdrop';
 import QuickServiceModal from '@/components/QuickServiceModal';
 import YearRecapGate from '@/components/recap/YearRecapGate';
 import StaffChatDock, { ChatBubblesButton } from '@/components/staff/StaffChatDock';
@@ -59,6 +60,8 @@ const PHONE_OWN_HEADER = /\/(new-entry|close-day|wallet-count|scan|messenger)\/?
 const PHONE_TITLES = [
   [/\/service_entry|\/token\/[^/]+\/service|\/online-service\//, "Service entry"],
   [/\/all-entries/, "Entries"],
+  [/\/passport-emails/, "Passport emails"],
+  [/\/my-checks/, "My checks"],
   [/\/track_service\/[^/]+/, "Application"],
   [/\/customers\/[^/]+/, "Customer"],
   [/\/pending_payments/, "Pending payments"],
@@ -72,6 +75,7 @@ const PHONE_TITLES = [
   [/\/staff-phones/, "Attendance phones"],
   [/\/tasks\/?$/, "Tasks"],
   [/\/expiry-review/, "Expiry review"],
+  [/\/agent-summary/, "Agent summary"],
   [/\/supervisor\/mywork/, "My work"],
 ];
 
@@ -395,6 +399,7 @@ const DashboardLayout = () => {
       { path: "/dashboard/superadmin/walletmanagement", label: "Wallets", icon: WalletIcon },
       { path: "/dashboard/superadmin/servicemanagement", label: "Service Management", icon: ServicesIcon },
       { path: "/dashboard/superadmin/servicelogs", label: "Service Logs", icon: ServiceLogsIcon },
+      { path: "/dashboard/admin/agent-summary", label: "Agent Summary", icon: TasksIcon },
       { path: "/dashboard/superadmin/customers", label: "Customers", icon: CustomersIcon },
       { path: "/dashboard/superadmin/attendance", label: "Salary Calculations", icon: SalaryIcon },
       { path: "/dashboard/superadmin/expensemanagement", label: "Expense Management", icon: ExpenseManagementIcon },
@@ -418,6 +423,7 @@ const DashboardLayout = () => {
       { path: "/dashboard/admin/wallets", label: "Wallets", icon: WalletIcon },
       { path: "/dashboard/admin/services", label: "Service Management", icon: ServicesIcon },
       { path: "/dashboard/admin/servicelogs", label: "Service Logs", icon: ServiceLogsIcon },
+      { path: "/dashboard/admin/agent-summary", label: "Agent Summary", icon: TasksIcon },
       { path: "/dashboard/admin/customers", label: "Customers", icon: CustomersIcon },
       { path: "/dashboard/admin/token", label: "Token Generator", icon: TokenGeneratorIcon },
       { path: "/dashboard/admin/attendancemanagement", label: "Salary Calculations", icon: SalaryIcon },
@@ -460,6 +466,7 @@ const DashboardLayout = () => {
       { path: "/dashboard/supervisor/accounts", label: "Accounts", icon: ReportsIcon },
       { path: "/dashboard/supervisor/expenses", label: "Expense Approvals", icon: ExpenseManagementIcon },
       { path: "/dashboard/supervisor/entries", label: "Today's Entries", icon: ServiceLogsIcon },
+      { path: "/dashboard/supervisor/agent-summary", label: "Agent Summary", icon: TasksIcon },
       { path: "/dashboard/supervisor/mywork", label: "My Work", icon: TasksIcon },
       { path: "/dashboard/staff/calendar", label: "Calendar", icon: CalendarIcon },
       { path: "/dashboard/staff/tasks", label: "My Tasks", icon: TasksIcon },
@@ -516,7 +523,7 @@ const DashboardLayout = () => {
     "Overview": "Main", "My Dashboard": "Main", "Team Overview": "Main", "Home": "Main",
     "Calendar": "Workspace", "My Tasks": "Workspace", "Notes": "Workspace", "Messenger": "Workspace",
     "Notifications": "Workspace", "Knowledge Hub": "Workspace",
-    "Service Entry": "Operations", "Track Service": "Operations", "Service Logs": "Operations",
+    "Service Entry": "Operations", "Track Service": "Operations", "Service Logs": "Operations", "Agent Summary": "Operations",
     "Service Management": "Operations", "Document Types": "Operations", "Token Generator": "Operations", "Pending Payments": "Operations",
     "Leads": "Operations", "Campaigns": "Operations", "Customers Profile": "Operations", "Customers": "Operations",
     "My Services": "Operations", "My Documents": "Operations", "Approvals": "Operations",
@@ -529,7 +536,7 @@ const DashboardLayout = () => {
   // Supervisor: the centre's accounts pages come first, then their own work
   const isSupervisor = role === "supervisor";
   const sectionFor = (label) => {
-    if (isSupervisor && ["Dashboard", "Accounts", "Expense Approvals", "Today's Entries"].includes(label)) return "Centre";
+    if (isSupervisor && ["Dashboard", "Accounts", "Expense Approvals", "Today's Entries", "Agent Summary"].includes(label)) return "Centre";
     if (isSupervisor && label === "My Work") return "My work";
     return sectionByLabel[label] || "Main";
   };
@@ -650,7 +657,8 @@ const DashboardLayout = () => {
   useEffect(() => () => { if (baseTitleRef.current !== null) document.title = baseTitleRef.current; }, []);
 
   return (
-    <div className={`flex min-h-[100dvh] ${showStaffTabs ? "bg-navy-50" : "bg-slate-50"}`}>
+    <div className={`photo-app flex min-h-[100dvh] ${showStaffTabs ? "bg-navy-50" : "bg-slate-50"}`}>
+      <PhotoBackdrop />
       {/* Phone: dimmed backdrop behind the open drawer */}
       {isMobileOpen && (
         <div
@@ -663,7 +671,7 @@ const DashboardLayout = () => {
       {/* Sidebar with original navy blue colors (off-canvas drawer on phones) */}
       <aside 
         id="app-sidebar"
-        className={`bg-slate-50 text-slate-700 p-2 gap-2 fixed top-0 left-0 bottom-0 flex flex-col transition-all duration-300 z-50 w-64 max-w-[85vw] max-md:overflow-y-auto max-md:overscroll-contain ${
+        className={`photo-glass bg-slate-50 text-slate-700 p-2 gap-2 fixed top-0 left-0 bottom-0 flex flex-col transition-all duration-300 z-50 w-64 max-w-[85vw] max-md:overflow-y-auto max-md:overscroll-contain ${
           isMobileOpen ? "translate-x-0" : "-translate-x-full"
         } md:translate-x-0 md:max-w-none ${
           isCollapsed ? "md:w-20" : "md:w-64"
@@ -952,7 +960,7 @@ const DashboardLayout = () => {
       >
         {/* Top bar: menu button on phones, jump-to-page search, quick actions, notifications, profile */}
         {showStaffTabs && !phoneOwnHeader && (
-          <header className="sticky top-0 z-30 flex min-h-[56px] items-center gap-1 bg-navy-50 px-2 pt-[env(safe-area-inset-top)]">
+          <header className="photo-phonebar sticky top-0 z-30 flex min-h-[56px] items-center gap-1 bg-navy-50 px-2 pt-[env(safe-area-inset-top)]">
             {phoneIsTabRoot ? (
               <p className="flex min-w-0 flex-1 items-center gap-2 pl-2 text-lg font-bold text-navy-900">
                 <img src="/logo-128.png" alt="" width="32" height="32" data-hold-logo draggable={false} className="h-8 w-8 shrink-0 select-none rounded-lg bg-white object-contain p-0.5" />
@@ -990,8 +998,8 @@ const DashboardLayout = () => {
         {/* The website's top bar: computers, and anyone without the phone frame.
             Not on the phone frame: it carries the OTP and UPI strips, which stay off personal phones. */}
         {!showStaffTabs && (
-        <div className="sticky top-0 z-30 bg-slate-50 px-2 pb-2 pt-2 sm:px-4 sm:pt-4 md:px-6">
-        <header className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3 py-2 shadow-sm sm:px-4">
+        <div className="photo-glass sticky top-0 z-30 bg-slate-50 px-2 pb-2 pt-2 sm:px-4 sm:pt-4 md:px-6">
+        <header className="photo-bar flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3 py-2 shadow-sm sm:px-4">
           <button
             onClick={() => setIsMobileOpen(true)}
             className="md:hidden relative grid h-11 w-11 shrink-0 place-items-center rounded-xl text-slate-600 hover:bg-slate-100"
@@ -1122,14 +1130,14 @@ const DashboardLayout = () => {
         )}
 
         {/* Hidden scrollbar. On the phone frame pages go edge to edge: no card around them. */}
-        <main className={`flex-1 min-w-0 overflow-auto main-content-scrollbar ${showStaffTabs ? `bg-white ${phoneImmersive ? "" : "pb-[calc(4.5rem+env(safe-area-inset-bottom))]"}` : ""}`}>
+        <main className={`flex-1 min-w-0 overflow-auto main-content-scrollbar ${showStaffTabs ? `photo-phonepage bg-white ${phoneImmersive ? "" : "pb-[calc(4.5rem+env(safe-area-inset-bottom))]"}` : ""}`}>
           {showStaffTabs ? (
             <div className="min-h-full p-3">
               <Outlet />
             </div>
           ) : (
           <div className="px-2 pb-2 sm:px-4 sm:pb-4 md:px-6 md:pb-6">
-            <div className="bg-white rounded-2xl shadow-sm p-3 sm:p-5 md:p-6 min-h-full border border-slate-200">
+            <div className="photo-sheet bg-white rounded-2xl shadow-sm p-3 sm:p-5 md:p-6 min-h-full border border-slate-200">
               <Outlet />
             </div>
           </div>
@@ -1141,7 +1149,7 @@ const DashboardLayout = () => {
       {showStaffTabs && !phoneImmersive && (
         <nav
           aria-label="Main pages"
-          className="fixed inset-x-0 bottom-0 z-30 grid border-t border-navy-200 bg-navy-100 px-1 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+          className="photo-phonebar fixed inset-x-0 bottom-0 z-30 grid border-t border-navy-200 bg-navy-100 px-1 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
           style={{ gridTemplateColumns: `repeat(${phoneTabs.length}, minmax(0, 1fr))` }}
         >
           {phoneTabs.map(({ to, label, icon: TabIcon, match, badge }) => {

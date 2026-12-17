@@ -30,6 +30,7 @@ import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import NotesPanel from '/src/components/notes/NotesPanel';
 import ApplicationNumberField from '/src/components/tracking/ApplicationNumberField';
+import NumberWarning from '/src/components/tracking/NumberWarning';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 import axios from 'axios';
@@ -44,6 +45,9 @@ import ServiceFilesPopover from '@/components/files/ServiceFilesPopover';
 import StaffName from '@/components/staff/StaffName';
 import { linkToEntries, isUpiWallet } from '@/components/upi/upiApi';
 import CustomerPhone from "@/components/contact/CustomerPhone";
+import { resolveStatusList, stageStyle } from "@/utils/statusLists";
+import { resolveFields as resolveTrackingFields, missingFields as missingTrackingFields, APPLICATION_NUMBER } from "@/utils/trackingFields";
+import TrackingFieldsInputs from "@/components/tracking/TrackingFieldsInputs";
 
 // UPI payments picker: loaded only when a payment uses a wallet with UPI check on
 const UpiPaymentPicker = React.lazy(() => import('@/components/upi/UpiPaymentPicker'));
@@ -69,6 +73,8 @@ const createEmptyService = () => {
     assignedTo: currentStaffId || '', // <-- DEFAULT TO LOGGED-IN STAFF
     currentStep: 'Submitted',
     trackingStatus: 'pending',
+    trackingStatusKey: '', // a status from the service's list; '' = the list's first status
+    trackingValues: {},    // the service's tracking details (date of birth, file number…)
     aadhaar: '',
     email: '',
     customerRemarks: '',
@@ -1442,6 +1448,15 @@ const ServiceEntry = () => {
     return rule.type === 'manual' ? (svc.expiryDate || null) : null;
   };
 
+  // Tracking details the chosen service asks for (Service Management → Tracking details)
+  const [showTrackingFieldErrors, setShowTrackingFieldErrors] = useState(false);
+  const trackingFieldsFor = (svc) => {
+    const cat = categories.find(c => String(c.id) === String(svc.category));
+    const sub = cat?.subcategories?.find(x => String(x.id) === String(svc.subcategory));
+    return cat ? resolveTrackingFields(cat.tracking_fields, sub?.tracking_fields) : [];
+  };
+  const trackingValuesFor = (svc) => ({ ...(svc.trackingValues || {}), [APPLICATION_NUMBER]: svc.applicationNumber || '' });
+
   const handleCartChange = (index, field, value) => {
     if (field === 'aadhaar') {
       value = String(value).replace(/\D/g, '').slice(0, 12);
@@ -1604,6 +1619,10 @@ const ServiceEntry = () => {
       if (svc.createTask && !svc.initialNote?.trim()) errors.push(`${prefix}Write a note before converting it to a task`);
       if (svc.aadhaar && !/^\d{12}$/.test(svc.aadhaar)) errors.push(`${prefix}Aadhaar must be exactly 12 digits`);
       if (svc.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(svc.email)) errors.push(`${prefix}Please enter a valid email address`);
+      {
+        const missing = missingTrackingFields(trackingFieldsFor(svc), trackingValuesFor(svc), 'entry');
+        if (missing.length) errors.push(`${prefix}Add ${missing.map((f) => f.label).join(', ')}`);
+      }
       (svc.automations || []).forEach((draft) => {
         const preset = automationPresets.find(p => p.id === draft.presetId);
         if (!preset) return errors.push(`${prefix}Reminder type not found`);
@@ -1625,6 +1644,13 @@ const ServiceEntry = () => {
 
     if (errors.length > 0) {
       setShowAutomationErrors(true);
+      setShowTrackingFieldErrors(true);
+      // open the Service tab of the first service with a missing tracking detail
+      if (!isEditMode) {
+        const firstMissing = formData.services.findIndex((svc) =>
+          missingTrackingFields(trackingFieldsFor(svc), trackingValuesFor(svc), 'entry').length > 0);
+        if (firstMissing >= 0) handleCartChange(firstMissing, 'activeTab', 'tracking');
+      }
       errors.forEach(err => toast.error(err, { autoClose: 5000 }));
       return;
     }
@@ -1654,6 +1680,10 @@ const ServiceEntry = () => {
         taskTitle: svc.taskTitle,
         taskAssignee: svc.taskAssignee ? parseInt(svc.taskAssignee) : null,
         taskDueDate: svc.taskDueDate ? new Date(svc.taskDueDate).toLocaleDateString('en-CA') : null,
+        ...(!isEditMode ? {
+          trackingValues: svc.trackingValues || {},
+          applicationNumber: svc.applicationNumber?.trim() || null,
+        } : {}),
       })),
       payments: formData.payments.map(p => ({
         wallet: parseInt(p.wallet),
@@ -1753,8 +1783,7 @@ const ServiceEntry = () => {
                   f.estimatedDelivery ||
                   f.aadhaar || f.email || f.averageTime || f.customerRemarks ||
                   (f.priority && f.priority !== 'medium') ||
-                  (f.trackingStatus && f.trackingStatus !== 'pending') ||
-                  (f.currentStep && f.currentStep !== 'Submitted')
+                  Boolean(f.trackingStatusKey)
                 );
 
               const entryIdOf = (svc) => svc.serviceEntryId || svc.id;
@@ -1810,9 +1839,7 @@ const ServiceEntry = () => {
                         aadhaar: svcFormData.aadhaar || null,
                         email: svcFormData.email || null,
                         priority: svcFormData.priority || 'medium',
-                        currentStep: svcFormData.currentStep || 'Submitted',
-                        status: svcFormData.trackingStatus || 'pending',
-                        progress: 25
+                        ...(svcFormData.trackingStatusKey ? { statusKey: svcFormData.trackingStatusKey } : {})
                       });
                     } else {
                       console.warn(`Tracking row not found for Service Entry ${serviceEntryId}.`);
@@ -2200,16 +2227,20 @@ const ServiceEntry = () => {
                       svc.estimatedDelivery,
                       svc.averageTime,
                       svc.priority !== 'medium' ? 1 : null,
-                      svc.currentStep !== 'Submitted' ? 1 : null,
-                      svc.trackingStatus !== 'pending' ? 1 : null,
+                      svc.trackingStatusKey ? 1 : null,
                       svc.customerRemarks
                     ].filter(Boolean).length;
-                    const statusIsActive = svc.trackingStatus && svc.trackingStatus !== 'pending';
+                    const statusIsActive = Boolean(svc.trackingStatusKey);
+                    // Tracking details this service asks for (date of birth, ARN…)
+                    const tFields = isEditMode ? [] : trackingFieldsFor(svc);
+                    const tValues = trackingValuesFor(svc);
+                    const entryDetailsMissing = missingTrackingFields(tFields, tValues, 'entry');
+                    const hasAppNoField = tFields.some((f) => f.key === APPLICATION_NUMBER);
 
                     // 🔥 UI UPDATE: Hide the specific tabs during Edit mode
                     const tabDefs = [
                       { id: 'service',  label: 'Service',  icon: FiCreditCard, badge: null },
-                      ...(!isEditMode ? [{ id: 'tracking', label: 'Tracking', icon: FiPackage, badge: trackingFilledCount || null, dot: statusIsActive }] : []),
+                      ...(!isEditMode ? [{ id: 'tracking', label: 'Tracking', icon: FiPackage, badge: trackingFilledCount || null, dot: statusIsActive, warn: entryDetailsMissing.length > 0 }] : []),
                       ...(!isEditMode ? [{ id: 'notes', label: 'Notes', icon: FiMessageCircle, badge: svc.initialNote ? 1 : null }] : []),
                       ...(!isEditMode ? [{ id: 'automations', label: 'Reminders', icon: FiZap, badge: svc.automations?.length || null }] : [])
                     ];
@@ -2271,8 +2302,11 @@ const ServiceEntry = () => {
                                     {tab.badge}
                                   </span>
                                 )}
-                                {tab.dot && !tab.badge && (
+                                {tab.dot && !tab.badge && !tab.warn && (
                                   <span className="w-1.5 h-1.5 rounded-full bg-navy-500 animate-pulse"></span>
+                                )}
+                                {tab.warn && (
+                                  <span className="w-2 h-2 rounded-full bg-amber-500" title="Details needed to save" aria-label="Details needed to save"></span>
                                 )}
                               </button>
                             );
@@ -2428,6 +2462,18 @@ const ServiceEntry = () => {
                                 );
                               })()}
 
+                              {/* Details for tracking that this service needs at entry are asked in the Tracking tab */}
+                              {!isEditMode && entryDetailsMissing.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleCartChange(index, 'activeTab', 'tracking')}
+                                  className="w-full flex items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-left text-xs font-medium text-amber-900 hover:bg-amber-100"
+                                >
+                                  <span>Add {entryDetailsMissing.map((f) => f.label).join(', ')} in the Tracking tab (needed to save)</span>
+                                  <span aria-hidden="true">→</span>
+                                </button>
+                              )}
+
                               {/* Tab hint when empty */}
                               {(!isEditMode && trackingFilledCount === 0) && (
                                 <button
@@ -2445,8 +2491,30 @@ const ServiceEntry = () => {
                           {/* ---------- TRACKING TAB ---------- */}
                           {activeTab === 'tracking' && !isEditMode && (
                             <div className="space-y-3">
+                              {tFields.length > 0 && (
+                                <div className="rounded-lg border border-navy-100 bg-navy-50/40 p-3">
+                                  <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                                    <FiPackage className="h-3.5 w-3.5" /> Details for tracking
+                                    <span className="font-normal text-slate-500">· needed to follow it up on the portal</span>
+                                  </p>
+                                  <TrackingFieldsInputs
+                                    fields={tFields}
+                                    values={tValues}
+                                    requiredNow="entry"
+                                    idPrefix={`tf-${svc.id}`}
+                                    highlight={showTrackingFieldErrors ? entryDetailsMissing.map((f) => f.key) : []}
+                                    onChange={(key, value) => {
+                                      if (key === APPLICATION_NUMBER) handleCartChange(index, 'applicationNumber', value);
+                                      else handleCartChange(index, 'trackingValues', { ...(svc.trackingValues || {}), [key]: value });
+                                    }}
+                                  />
+                                  {hasAppNoField && <NumberWarning serviceId={svc.category} subcategoryId={svc.subcategory} number={svc.applicationNumber} />}
+                                </div>
+                              )}
                               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                                {/* Application No (full width so long numbers stay readable) */}
+                                {/* Application No (full width so long numbers stay readable).
+                                    Hidden when the service has its own application-number field above. */}
+                                {!hasAppNoField && (
                                 <div className="md:col-span-3">
                                   <label className="block text-[11px] font-semibold text-slate-600 mb-1 uppercase tracking-wide">Application No.</label>
                                   <ApplicationNumberField
@@ -2455,7 +2523,9 @@ const ServiceEntry = () => {
                                     placeholder="Type or paste the application number"
                                     onChange={(v) => handleCartChange(index, 'applicationNumber', v)}
                                   />
+                                  <NumberWarning serviceId={svc.category} subcategoryId={svc.subcategory} number={svc.applicationNumber} />
                                 </div>
+                                )}
 
                                 {/* Aadhaar */}
                                 <div>
@@ -2549,38 +2619,32 @@ const ServiceEntry = () => {
                                   </select>
                                 </div>
 
-                                {/* Current Step */}
-                                <div>
-                                  <label className="block text-[11px] font-semibold text-slate-600 mb-1 uppercase tracking-wide">Current Step</label>
-                                  <select value={svc.currentStep}
-                                    onChange={(e) => handleCartChange(index, 'currentStep', e.target.value)}
-                                    className="w-full px-3 py-2 text-base sm:text-xs border border-slate-300 rounded-md focus:ring-2 focus:ring-navy-500/30 bg-white shadow-sm">
-                                    <option value="Submitted">Submitted</option>
-                                    <option value="Initial Review">Initial Review</option>
-                                    <option value="Document Verification">Document Verification</option>
-                                    <option value="Final Approval">Final Approval</option>
-                                  </select>
-                                </div>
-
-                                {/* Status */}
-                                <div>
-                                  <label className="block text-[11px] font-semibold text-slate-600 mb-1 uppercase tracking-wide flex items-center gap-1">
-                                    <FiActivity className="h-3 w-3" /> Status
-                                  </label>
-                                  <div className="relative">
-                                    <span className={`absolute left-3 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full pointer-events-none z-10 ${
-                                      TRACKING_STATUS_OPTIONS.find(o => o.value === svc.trackingStatus)?.dot || 'bg-amber-500'
-                                    }`} />
-                                    <select value={svc.trackingStatus}
-                                      onChange={(e) => handleCartChange(index, 'trackingStatus', e.target.value)}
-                                      className={`w-full pl-7 pr-8 py-2 text-xs border rounded-md focus:ring-2 focus:ring-navy-500/30 shadow-sm font-medium appearance-none ${getTrackingStatusStyle(svc.trackingStatus)}`}>
-                                      {TRACKING_STATUS_OPTIONS.map(opt => (
-                                        <option key={opt.value} value={opt.value}>{opt.label}</option>
-                                      ))}
-                                    </select>
-                                    <FiChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 h-3 w-3 text-slate-400 pointer-events-none" />
-                                  </div>
-                                </div>
+                                {/* Status: this service's own list (Service Management → Statuses) */}
+                                {(() => {
+                                  const cat = categories.find(c => String(c.id) === String(svc.category));
+                                  const sub = cat?.subcategories?.find(x => String(x.id) === String(svc.subcategory));
+                                  const statusOptions = resolveStatusList(cat?.status_list, sub?.status_list);
+                                  const chosen = statusOptions.find(o => o.key === svc.trackingStatusKey) || statusOptions[0];
+                                  const st = stageStyle(chosen?.stage);
+                                  return (
+                                    <div className="md:col-span-2">
+                                      <label className="block text-[11px] font-semibold text-slate-600 mb-1 uppercase tracking-wide flex items-center gap-1">
+                                        <FiActivity className="h-3 w-3" /> Status
+                                      </label>
+                                      <div className="relative">
+                                        <span className={`absolute left-3 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full pointer-events-none z-10 ${st.dot}`} />
+                                        <select value={svc.trackingStatusKey || ''}
+                                          onChange={(e) => handleCartChange(index, 'trackingStatusKey', e.target.value)}
+                                          className={`w-full pl-7 pr-8 py-2 text-xs border rounded-md focus:ring-2 focus:ring-navy-500/30 shadow-sm font-medium appearance-none ${st.bg} ${st.color} ${st.border}`}>
+                                          {statusOptions.map((opt, oi) => (
+                                            <option key={opt.key} value={oi === 0 ? '' : opt.key}>{opt.label}</option>
+                                          ))}
+                                        </select>
+                                        <FiChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 h-3 w-3 text-slate-400 pointer-events-none" />
+                                      </div>
+                                    </div>
+                                  );
+                                })()}
                               </div>
 
                               {/* Customer Remarks */}
@@ -2601,8 +2665,7 @@ const ServiceEntry = () => {
                                   onClick={() => {
                                     ['applicationNumber','estimatedDelivery','averageTime','assignedTo','aadhaar','email','customerRemarks'].forEach(f => handleCartChange(index, f, ''));
                                     handleCartChange(index, 'priority', 'medium');
-                                    handleCartChange(index, 'currentStep', 'Submitted');
-                                    handleCartChange(index, 'trackingStatus', 'pending');
+                                    handleCartChange(index, 'trackingStatusKey', '');
                                   }}
                                   className="text-[11px] text-slate-400 hover:text-rose-600 flex items-center gap-1 transition-colors"
                                 >

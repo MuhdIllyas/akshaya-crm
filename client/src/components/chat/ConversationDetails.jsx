@@ -37,7 +37,9 @@ import {
   isGroupAdmin,
   isCustomerChat,
   formatPhone,
+  isAutoTasksChat,
 } from "./chatUtils";
+import { AskCustomerButton, askedWhen } from "@/components/tasks/AskCustomer";
 import StaffName from '@/components/staff/StaffName';
 import { useNavigate } from "react-router-dom";
 import { customersPath } from "@/utils/customersPath";
@@ -130,6 +132,9 @@ const ConversationDetails = ({
   onLeaveGroup,
   onRenameGroup,
   onSaveContactName,
+  selectedTask = null,
+  onOpenServiceChat,
+  onCustomerAsked,
 }) => {
   const navigate = useNavigate();
   const [memberMenu, setMemberMenu] = useState(null); // staff_id whose menu is open
@@ -183,6 +188,11 @@ const ConversationDetails = ({
   const isExternal = isWhatsApp || isPortal;
   const isService = conversation.context_type === "service_entry";
   const isTeam = conversation.context_type === "team";
+  // "Automatic tasks": the panel is about the task that was clicked, and the service behind it
+  const isAutoTasks = isAutoTasksChat(conversation);
+  const taskEntryId = isAutoTasks ? selectedTask?.related_service_entry_id : null;
+  const serviceName = serviceDetails?.service_name || (isAutoTasks ? null : conversation.context_name) || "Service request";
+  const trackingId = serviceDetails?.tracking_id || (isAutoTasks ? null : conversation.context_id);
   const onlineOthers = others.filter((p) => onlineUsers.has(String(p.staff_id)));
   const singleOnline = !isGroup && !isExternal ? onlineOthers.length > 0 : undefined;
 
@@ -246,8 +256,35 @@ const ConversationDetails = ({
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto" style={{ scrollbarWidth: "thin" }}>
+        {isAutoTasks && (
+          <div className="px-5 pb-5 pt-1">
+            {selectedTask ? (
+              <>
+                <p className="text-[15px] font-semibold leading-snug text-slate-900 break-words">{selectedTask.title}</p>
+                <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                  <span className={`rounded-md px-1.5 py-0.5 font-semibold capitalize ring-1 ${statusPill(selectedTask.status)}`}>
+                    {String(selectedTask.status || "pending").replace(/_/g, " ")}
+                  </span>
+                  <span className={`rounded-md px-1.5 py-0.5 font-semibold capitalize ring-1 ${priorityPill(selectedTask.priority)}`}>
+                    {selectedTask.priority || "normal"}
+                  </span>
+                  {selectedTask.due_date && <span>Due {formatShortDate(selectedTask.due_date)}</span>}
+                </div>
+                {selectedTask.description && (
+                  <p className="mt-3 whitespace-pre-line break-words text-xs leading-relaxed text-slate-600">{selectedTask.description}</p>
+                )}
+              </>
+            ) : (
+              <EmptyHint icon={FiCheckSquare} text="Click a task to see its service here" />
+            )}
+          </div>
+        )}
+        {isAutoTasks && selectedTask && !taskEntryId && (
+          <div className="px-5 pb-5"><EmptyHint icon={FiBriefcase} text="This task isn't linked to a service" /></div>
+        )}
+
         {/* Profile */}
-        <div className="px-5 pb-6 pt-1 flex flex-col items-center text-center">
+        {!isAutoTasks && <div className="px-5 pb-6 pt-1 flex flex-col items-center text-center">
           <ChatAvatar
             name={name}
             photo={getConversationPhoto(conversation, currentUser.id)}
@@ -332,10 +369,10 @@ const ConversationDetails = ({
             </p>
           )}
 
-        </div>
+        </div>}
 
         {/* Your tags */}
-        {onOpenTagPicker && (
+        {onOpenTagPicker && !isAutoTasks && (
           <Section title="Your tags">
             <div className="flex flex-wrap gap-1.5">
               {conversationTags.map((l) => (
@@ -454,11 +491,11 @@ const ConversationDetails = ({
         )}
 
         {/* Service details */}
-        {isService && (
+        {(isService || taskEntryId) && (
           <Section title="Service" icon={FiBriefcase}>
             <div className="rounded-xl ring-1 ring-slate-200 p-4">
-              <p className="text-sm font-semibold text-slate-900 truncate" title={conversation.context_name}>
-                {serviceDetails?.service_name || conversation.context_name || "Service request"}
+              <p className="text-sm font-semibold text-slate-900 truncate" title={serviceName}>
+                {serviceName}
               </p>
               {(serviceDetails?.application_number || conversation.context_identifier) && (
                 <p className="text-xs text-slate-500 mt-0.5 font-mono">
@@ -530,12 +567,31 @@ const ConversationDetails = ({
                 </p>
               )}
 
-              {onOpenTracking && (
+              {onOpenTracking && trackingId && (
                 <button
-                  onClick={() => onOpenTracking(serviceDetails?.tracking_id || conversation.context_id)}
+                  onClick={() => onOpenTracking(trackingId)}
                   className="mt-4 w-full h-9 rounded-lg bg-navy-700 hover:bg-navy-800 text-white text-sm font-medium flex items-center justify-center gap-2 transition"
                 >
                   <FiExternalLink size={14} /> Open tracking
+                </button>
+              )}
+              {isAutoTasks && (
+                <AskCustomerButton
+                  task={selectedTask}
+                  user={{ id: localStorage.getItem("id"), role: localStorage.getItem("role") }}
+                  onSent={onCustomerAsked}
+                  className="mt-2 w-full h-9 rounded-lg bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50 text-sm font-medium flex items-center justify-center gap-2 transition"
+                />
+              )}
+              {isAutoTasks && selectedTask?.customer_asked_at && (
+                <p className="mt-1.5 text-xs text-slate-500">Customer asked on {askedWhen(selectedTask.customer_asked_at)}</p>
+              )}
+              {isAutoTasks && onOpenServiceChat && serviceDetails && !serviceDetails.workspace_closed_at && (
+                <button
+                  onClick={() => onOpenServiceChat(taskEntryId)}
+                  className="mt-2 w-full h-9 rounded-lg bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50 text-sm font-medium flex items-center justify-center gap-2 transition"
+                >
+                  <FiMessageSquare size={14} /> Open service chat
                 </button>
               )}
             </div>
@@ -543,7 +599,7 @@ const ConversationDetails = ({
         )}
 
         {/* Participants */}
-        {!isWhatsApp && (
+        {!isWhatsApp && !isAutoTasks && (
           <Section
             title="Members"
             icon={FiUsers}
@@ -647,7 +703,7 @@ const ConversationDetails = ({
         )}
 
         {/* Tasks */}
-        {!isWhatsApp && (
+        {!isWhatsApp && !isAutoTasks && (
           <Section title="Tasks" icon={FiCheckSquare} count={relevantTasks.length}>
             {relevantTasks.length === 0 ? (
               <EmptyHint icon={FiCheckSquare} text="No tasks in this conversation" />
@@ -744,7 +800,7 @@ const ConversationDetails = ({
         )}
 
         {/* Notes */}
-        {!isWhatsApp && (
+        {!isWhatsApp && !isAutoTasks && (
           <Section
             title="Notes"
             icon={FiStar}

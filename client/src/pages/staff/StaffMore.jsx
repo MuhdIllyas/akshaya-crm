@@ -4,7 +4,7 @@ import {
   FiMessageSquare, FiCheckSquare, FiCalendar, FiEdit3, FiCreditCard, FiTrendingUp, FiDollarSign,
   FiClock, FiSearch, FiUsers, FiBookOpen, FiTag, FiTarget, FiBell, FiUser, FiVolume2, FiPlusCircle,
   FiChevronRight, FiBook, FiCheckCircle, FiList, FiBriefcase, FiSettings, FiCamera, FiInbox, FiSmartphone,
-  FiPenTool, FiImage, FiUploadCloud,
+  FiPenTool, FiImage, FiUploadCloud, FiClipboard,
 } from "react-icons/fi";
 import { useNotifications } from "../../context/NotificationContext";
 import MyAvatar from "@/components/phone/MyAvatar";
@@ -28,6 +28,7 @@ const ITEMS = [
   { to: "/dashboard/staff/pending_payments", label: "Pending payments", icon: FiClock },
   { to: "/dashboard/staff/performance", label: "Performance", icon: FiTrendingUp },
   { to: "/dashboard/staff/track_service", label: "Track service", icon: FiSearch },
+  { to: "/dashboard/staff/track_service/my-checks", label: "My checks", icon: FiClipboard },
   { to: "/dashboard/staff/customers", label: "Customers", icon: FiUser },
   { to: "/dashboard/staff/token", label: "Token generator", icon: FiTag },
   { to: "/dashboard/staff/leads", label: "Leads", icon: FiTarget },
@@ -42,6 +43,7 @@ const CENTRE_ITEMS = [
   { to: "/dashboard/supervisor/accounts", label: "Accounts", icon: FiBook },
   { to: "/dashboard/supervisor/expenses", label: "Expense approvals", icon: FiCheckCircle },
   { to: "/dashboard/supervisor/entries", label: "Today's entries", icon: FiList },
+  { to: "/dashboard/supervisor/agent-summary", label: "Agent summary", icon: FiClipboard },
   { to: "/dashboard/supervisor/mywork", label: "My work", icon: FiBriefcase },
   { to: "/dashboard/supervisor/staff-phones", label: "Attendance phones", icon: FiSmartphone },
   { to: "/dashboard/supervisor/settings", label: "Settings", icon: FiSettings },

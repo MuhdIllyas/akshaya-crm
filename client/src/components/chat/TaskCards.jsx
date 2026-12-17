@@ -32,17 +32,26 @@ const Pill = ({ className, children }) => (
 );
 
 // Card for a task in a chat: kind + status pills, title, one line of details, actions.
-export const TaskCardShell = ({ title, completed, meta, onComplete, completing, footer, kind = "Task", status }) => {
+export const TaskCardShell = ({ title, completed, meta, onComplete, completing, footer, kind = "Task", status, onSelect, selected = false }) => {
   const [statusLabel, statusClass] = STATUS_PILL[status || (completed ? "completed" : "pending")] || STATUS_PILL.pending;
   return (
-    <div className="w-[340px] max-w-full rounded-[14px] bg-white p-3.5 ring-1 ring-slate-200 shadow-sm">
+    <div
+      onClick={onSelect}
+      className={`w-[340px] max-w-full rounded-[14px] bg-white p-3.5 shadow-sm ${onSelect ? "cursor-pointer transition" : ""} ${
+        selected ? "ring-2 ring-navy-700" : `ring-1 ring-slate-200 ${onSelect ? "hover:ring-slate-300" : ""}`
+      }`}
+    >
       <div className="flex flex-wrap items-center gap-1.5">
         <Pill className={kind === "Service task" ? "bg-violet-100 text-violet-800" : "bg-slate-100 text-slate-700"}>{kind}</Pill>
         <Pill className={statusClass}>{statusLabel}</Pill>
       </div>
-      <h4 className={`mt-2 text-sm font-semibold leading-snug ${completed ? "line-through text-slate-400" : "text-slate-900"}`}>{title}</h4>
+      <h4 className={`mt-2 text-sm font-semibold leading-snug ${completed ? "line-through text-slate-400" : "text-slate-900"}`}>
+        {onSelect ? (
+          <button type="button" aria-pressed={selected} className="text-left hover:underline">{title}</button>
+        ) : title}
+      </h4>
       <div className="mt-1 space-y-0.5 text-xs text-slate-500">{meta}</div>
-      <div className="mt-2.5 flex justify-end">
+      <div className="mt-2.5 flex justify-end" onClick={(e) => e.stopPropagation()}>
         {footer ? footer : completed ? null : (
           <button
             onClick={onComplete}
@@ -92,7 +101,7 @@ export const TaskMessage = ({ taskId, text, taskData, onStatusUpdate }) => {
 };
 
 // Normal task shared into a chat
-export const NormalTaskMessage = ({ taskId, taskData, onStatusUpdate, onTaskChanged }) => {
+export const NormalTaskMessage = ({ taskId, taskData, onStatusUpdate, onTaskChanged, onSelect, selected }) => {
   const [completing, setCompleting] = useState(false);
   const completed = taskData?.status === "completed";
 
@@ -132,6 +141,8 @@ export const NormalTaskMessage = ({ taskId, taskData, onStatusUpdate, onTaskChan
       onComplete={handleComplete}
       footer={footer}
       kind={isServiceTask(taskData) ? "Service task" : "Task"}
+      onSelect={onSelect}
+      selected={selected}
       status={taskData.status}
       meta={
         <>

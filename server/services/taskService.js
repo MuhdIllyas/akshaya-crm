@@ -9,6 +9,7 @@ import { io } from "../server.js";
 import { logActivity } from "../utils/activityLogger.js";
 import { resolveConversation, addStaffToConversation } from "../utils/conversationService.js";
 import { getUnreadCount } from "../utils/messageRouter.js";
+import { getAutoTaskChat, announceAutoCard } from "../utils/autoTaskChat.js";
 import notificationService from "../utils/notificationService.js";
 import { notificationTemplates } from "../utils/notificationTemplates.js";
 
@@ -147,7 +148,9 @@ export async function createTask(input, externalClient = null) {
 
     const convInput = { channel: "internal", created_by: ownerId };
 
-    if (related_service_entry_id) {
+    if (isSystem) {
+      // Made by Sahayi itself: the assignee's own "Automatic tasks" chat
+    } else if (related_service_entry_id) {
       Object.assign(convInput, {
         context_type: "service_entry",
         context_id: related_service_entry_id,
@@ -169,7 +172,7 @@ export async function createTask(input, externalClient = null) {
       });
     }
 
-    conversation = await resolveConversation(convInput);
+    conversation = isSystem ? await getAutoTaskChat(client, assignedTo) : await resolveConversation(convInput);
 
     // An existing service chat may not include the assignee yet — make sure they can see it
     if (assignedTo) {
@@ -283,6 +286,11 @@ export async function createTask(input, externalClient = null) {
       } catch (e) {
         console.error("Non-fatal: task notification failed:", e.message);
       }
+    }
+
+    if (isSystem) {
+      await announceAutoCard(assignedTo, savedMsg, task).catch((e) => console.error("Non-fatal: task socket emit failed:", e.message));
+      return;
     }
 
     try {

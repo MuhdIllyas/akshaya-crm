@@ -132,7 +132,7 @@ const Login = () => {
         // Shown under the admin's name in the sidebar (needs centre_name in the login response)
         localStorage.setItem("centre_name", res.data.centre_name || "");
         // Colour theme saved on the staff account
-        adoptAccountColourTheme(res.data.ui_theme);
+        adoptAccountColourTheme(res.data);
         // "Last sign-in" in the sidebar, so staff notice if someone else used their account
         if (res.data.previous_sign_in) {
           localStorage.setItem("previous_sign_in", JSON.stringify(res.data.previous_sign_in));

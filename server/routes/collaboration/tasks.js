@@ -5,9 +5,11 @@ import { io } from "../../server.js";
 import { logActivity } from "../../utils/activityLogger.js";
 import { createTask } from "../../services/taskService.js";
 import { addStaffToConversation } from "../../utils/conversationService.js";
+import { settleTaskCards, moveAutoTaskCard } from "../../utils/autoTaskChat.js";
 import { notificationTemplates } from "../../utils/notificationTemplates.js";
 import { isStaffLike } from "../../utils/roles.js";
 import { isActiveStatus } from "../../utils/staffStatus.js";
+import { askPreview, askCustomer } from "../../utils/askCustomer.js";
 
 const router = express.Router();
 
@@ -299,6 +301,21 @@ router.get("/service-link", async (req, res) => {
 });
 
 /* ================================
+   ASK THE CUSTOMER: what would be sent, then sending it
+================================ */
+const askError = (res, err) => {
+  if (err.status) return res.status(err.status).json({ error: err.message });
+  console.error("ASK CUSTOMER ERROR:", err);
+  return res.status(500).json({ error: "Could not message the customer" });
+};
+router.get("/:id/ask-customer", async (req, res) => {
+  try { res.json(await askPreview(req.params.id, req.user)); } catch (err) { askError(res, err); }
+});
+router.post("/:id/ask-customer", async (req, res) => {
+  try { res.json(await askCustomer(req.params.id, req.user, req.body?.message, io)); } catch (err) { askError(res, err); }
+});
+
+/* ================================
    UPDATE STATUS
 ================================ */
 router.patch("/:id/status", async (req, res) => {
@@ -379,6 +396,7 @@ router.patch("/:id/status", async (req, res) => {
       );
     }
 
+    await settleTaskCards(client, [task.id]);
     await client.query("COMMIT");
 
     const action = status === 'completed' ? 'Task Completed' : `Task Status Updated to ${status}`;
@@ -484,6 +502,7 @@ router.post("/:id/close", async (req, res) => {
       [newStatus, reason, req.user.id, task.id]
     );
     await client.query(`DELETE FROM calendar_events WHERE related_task_id = $1`, [task.id]);
+    await settleTaskCards(client, [task.id]);
     await client.query("COMMIT");
 
     const who = (await pool.query(`SELECT name FROM staff WHERE id = $1`, [req.user.id])).rows[0]?.name || "Staff";
@@ -589,7 +608,8 @@ router.patch("/:id/reassign", async (req, res) => {
       [newAssignee, task.id]
     );
 
-    if (task.conversation_id) {
+    const cardMoved = await moveAutoTaskCard(client, task.id, newAssignee);
+    if (task.conversation_id && !cardMoved) {
       await addStaffToConversation(task.conversation_id, newAssignee, "collaborator", client);
     }
     if (task.due_date) {
@@ -603,6 +623,7 @@ router.patch("/:id/reassign", async (req, res) => {
       }
     }
     await client.query("COMMIT");
+    await cardMoved?.();
 
     try {
       await logActivity({

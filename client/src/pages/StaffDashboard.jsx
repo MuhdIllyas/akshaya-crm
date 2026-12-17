@@ -1346,7 +1346,7 @@ const StaffDashboard = ({ bannerSlot = null } = {}) => {
                 <button aria-pressed={statView === 'tokens'} onClick={() => setStatView('tokens')} className={`min-h-[36px] px-4 rounded-full text-sm font-bold transition-all ${statView === 'tokens' ? 'bg-white text-navy-700 shadow-sm' : 'text-stone-600 hover:text-slate-900'}`}>Walk-in Tokens</button>
               </div>
             </div>
-            <dl className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 border-y border-stone-200">
+            <dl className="photo-tiles grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 border-y border-stone-200">
               {glanceStats.map(s => (
                 <div key={s.label} className="py-5 pr-4">
                   <dd className={`text-4xl sm:text-[44px] font-extrabold tracking-tight leading-none ${s.tone}`}>{s.value}</dd>

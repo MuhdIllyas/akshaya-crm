@@ -4,6 +4,7 @@ import pool from '../db.js';
 import generateDailyBalances from './walletDailyBalanceService.js';
 import generateRecurringTasks from "../controllers/recurringTaskService.js";
 import runScheduledActions from "../controllers/scheduledActionWorker.js";
+import { runStatusFollowUps } from "../utils/statusFollowUps.js";
 
 // 👇 NEW: Automated Reports 👇
 import { getReportData } from '../routes/reports/analyticsService.js';
@@ -316,6 +317,20 @@ scheduleForEachOrg("20 0 * * *", async () => {
     console.log(`[CRON] 🗑️ Deleted ${result.rowCount} old automated chat messages (older than ${cutoffTimestamp})`);
   } catch (err) {
     console.error("[CRON] Automated chat messages cleanup failed", err);
+  }
+}, {
+  timezone: "Asia/Kolkata"
+});
+
+// Monday to Saturday at 09:30 IST - follow-up tasks for stuck applications: past
+// their status's usual days, or in a Follow-up status such as "Delayed".
+// The task closes by itself when the status changes (utils/statusFollowUps.js).
+scheduleForEachOrg("30 9 * * 1-6", async () => {
+  try {
+    const made = await runStatusFollowUps();
+    if (made) console.log(`[CRON] Created ${made} application follow-up task(s)`);
+  } catch (err) {
+    console.error("[CRON] Application follow-up tasks failed", err);
   }
 }, {
   timezone: "Asia/Kolkata"

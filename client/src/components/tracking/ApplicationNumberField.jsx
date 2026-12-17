@@ -158,6 +158,12 @@ export default function ApplicationNumberField({
 
   return (
     <div className={`relative ${variant === 'cell' ? '' : 'space-y-1.5'}`}>
+      {/* A table cell shows the whole number, on two lines when it is long; clicking it edits */}
+      {variant === 'cell' && (
+        <span aria-hidden="true" className={`block min-h-[26px] break-all border border-transparent px-2 py-1 font-mono text-xs tabular-nums tracking-wide ${focused || !draft ? 'invisible' : ''}`}>
+          {draft || placeholder}
+        </span>
+      )}
       <input
         ref={inputRef}
         id={id}
@@ -193,7 +199,7 @@ export default function ApplicationNumberField({
         className={
           inputClassName ||
           (variant === 'cell'
-            ? `${baseInput} text-xs border border-transparent hover:border-gray-200 focus:border-navy-800 rounded-md px-2 py-1 bg-transparent focus:bg-white`
+            ? `${baseInput} text-xs border border-transparent hover:border-gray-200 focus:border-navy-800 absolute inset-0 h-full rounded-md px-2 py-1 bg-transparent focus:bg-white ${focused || !draft ? '' : 'text-transparent'}`
             : `${baseInput} text-sm px-3 py-2 bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-navy-800 focus:border-navy-800`)
         }
       />
