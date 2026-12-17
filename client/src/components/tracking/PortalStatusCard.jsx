@@ -40,8 +40,10 @@ const TONE = {
  * details: the number and other details the portal needs; the card reloads when they change.
  * trackingId: service_tracking id. onChanged: called when a check changed the Sahayi status.
  * variant: 'desk' | 'phone'.
+ * autoOpen: open a CAPTCHA portal as soon as the card is ready ("Check next"), if the extension can.
+ * onRead: called when the extension has read a result after the portal was opened from this card.
  */
-export default function PortalStatusCard({ trackingId, statusKey, details, onChanged, variant = 'desk' }) {
+export default function PortalStatusCard({ trackingId, statusKey, details, onChanged, variant = 'desk', autoOpen = false, onRead }) {
   const [data, setData] = useState(null);
   const [checking, setChecking] = useState(false);
   // The application on show: a reply for one staff have already moved away from is dropped
@@ -85,7 +87,7 @@ export default function PortalStatusCard({ trackingId, statusKey, details, onCha
   }, [data, trackingId]);
 
   if (!data?.portal) return null;
-  if (data.kind === 'link') return <PortalLink data={data} trackingId={trackingId} phone={variant === 'phone'} reload={load} onChanged={onChanged} />;
+  if (data.kind === 'link') return <PortalLink data={data} trackingId={trackingId} phone={variant === 'phone'} reload={load} onChanged={onChanged} autoOpen={autoOpen} onRead={onRead} />;
 
   const checkNow = async () => {
     setChecking(true);
@@ -234,7 +236,7 @@ const helperReads = (portal) => (['utiitsl', 'civilsupplies', 'pearl', 'fssai'].
  * in. With the Sahayi Portal Helper extension installed, the status shown there is read and
  * Sahayi updated by itself; this card then shows what it read.
  */
-function PortalLink({ data, trackingId, phone, reload, onChanged }) {
+function PortalLink({ data, trackingId, phone, reload, onChanged, autoOpen, onRead }) {
   const { link } = data;
   const [helper, setHelper] = useState(helperReads(data.portal));
   const [helperGone, setHelperGone] = useState(false); // updated or turned off while this page was open
@@ -242,8 +244,8 @@ function PortalLink({ data, trackingId, phone, reload, onChanged }) {
   // (Quick update, progress). The report lands a few seconds after the portal page loads,
   // often after staff are already back here, so keep looking for a while instead of once.
   const watch = useRef(null); // { since: checkedAt when opened, until: ms }
-  const latest = useRef({ reload, onChanged, checkedAt: data.checkedAt });
-  latest.current = { reload, onChanged, checkedAt: data.checkedAt };
+  const latest = useRef({ reload, onChanged, onRead, checkedAt: data.checkedAt });
+  latest.current = { reload, onChanged, onRead, checkedAt: data.checkedAt };
 
   useEffect(() => {
     // The extension's script may run a moment after the page draws
@@ -263,6 +265,7 @@ function PortalLink({ data, trackingId, phone, reload, onChanged }) {
         if (fresh?.checkedAt && fresh.checkedAt !== w.since) {
           watch.current = null;
           latest.current.onChanged?.();
+          latest.current.onRead?.();
           latest.current.reload();
         }
       } catch { /* try again next time */ } finally {
@@ -284,20 +287,21 @@ function PortalLink({ data, trackingId, phone, reload, onChanged }) {
   // Portals where the extension fills the number in (UIDAI) get a one-time code after "#" in the
   // link: the extension fills in only the application that code was made for, never an earlier
   // one. The number itself is never put in the address.
+  // Without a click (autoOpen) there is no event, and only the extension may open the portal.
   const handOff = (e) => {
     if (!data.reportToken || !link.direct) return;
     const fills = !!link.numberKind;
     const handoff = fills ? `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}` : null;
-    if (fills) e.currentTarget.href = `${link.url}#sahayi=${handoff}`;
+    const url = fills ? `${link.url}#sahayi=${handoff}` : link.url;
+    if (e) e.currentTarget.href = url;
     if (helperReads(data.portal)) watch.current = { since: latest.current.checkedAt || null, until: Date.now() + 30 * 60_000 };
 
     // The extension opens it in the portal tab it already has. Ctrl/Shift + click still means
     // "a new tab", and so does an extension that doesn't answer (it was just updated or removed).
-    const url = e.currentTarget.href;
-    const oneTab = helperOpens(data.portal) && !e.ctrlKey && !e.metaKey && !e.shiftKey;
+    const oneTab = helperOpens(data.portal) && !e?.ctrlKey && !e?.metaKey && !e?.shiftKey;
     const openId = `${Date.now()}-${Math.random()}`;
     if (oneTab) {
-      e.preventDefault();
+      e?.preventDefault();
       let timer = null;
       const opened = (ev) => {
         if (ev.source !== window || ev.data?.source !== 'sahayi-helper' || ev.data.openId !== openId) return;
@@ -318,6 +322,19 @@ function PortalLink({ data, trackingId, phone, reload, onChanged }) {
       api: import.meta.env.VITE_API_URL, org: getOrgSlug() || null,
     }, window.location.origin);
   };
+
+  const auto = useRef({ done: false });
+  auto.current.open = handOff;
+  useEffect(() => {
+    if (!autoOpen) return undefined;
+    // The extension's script may run a moment after the page draws
+    const t = setTimeout(() => {
+      if (auto.current.done || !helperOpens(data.portal)) return;
+      auto.current.done = true;
+      auto.current.open();
+    }, 300);
+    return () => clearTimeout(t);
+  }, [autoOpen, data.portal]);
 
   const s = data.state;
   const site = link.site || data.portalLabel;

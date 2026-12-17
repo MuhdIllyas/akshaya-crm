@@ -84,6 +84,7 @@ const BlockCard = ({ m, bare }) =>
   : m.mention_type === "leave" ? <LeaveMentionCard entityId={m.entity_id} displayText={m.display_text} bare={bare} />
   : <NoteMentionCard entityId={m.entity_id} displayText={m.display_text} bare={bare} />;
 import { taskContext } from "@/components/staff/staffDirectory";
+import CheckRoundButton from "@/components/tracking/CheckRound";
 import {
   getAvatarUrl,
   getAvatarColor,
@@ -1402,16 +1403,19 @@ const Chat = ({
           style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
         >
           <span>Click a task to see its service.</span>
-          {finishedCount > 0 && (
-            <button
-              type="button"
-              onClick={() => setShowFinished((v) => !v)}
-              aria-pressed={showFinished}
-              className="min-h-[32px] font-semibold text-navy-700 hover:underline"
-            >
-              {showFinished ? "Hide finished" : `Show finished (${finishedCount})`}
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            {finishedCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowFinished((v) => !v)}
+                aria-pressed={showFinished}
+                className="min-h-[32px] font-semibold text-navy-700 hover:underline"
+              >
+                {showFinished ? "Hide finished" : `Show finished (${finishedCount})`}
+              </button>
+            )}
+            <CheckRoundButton refreshKey={openAutoTasks.length} />
+          </div>
         </div>
       )}
 

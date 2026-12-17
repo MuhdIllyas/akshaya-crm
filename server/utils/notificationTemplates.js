@@ -52,7 +52,10 @@ export const NOTIFICATION_TYPES = {
   LEAD_ENQUIRY: 'lead_enquiry',
 
   // Customer portal
-  BOOKING_NEW: 'booking_new'
+  BOOKING_NEW: 'booking_new',
+
+  // Monday summary of the portal agents, for admins
+  AGENT_SUMMARY: 'agent_summary'
 };
 
 export const notificationTemplates = {
@@ -400,6 +403,20 @@ export const notificationTemplates = {
       'Phone': data.phone,
       'Service': data.serviceName,
       ...(data.docsReady ? { 'Documents': data.docsReady } : {})
+    }
+  }),
+
+  agentSummary: (data) => ({
+    type: NOTIFICATION_TYPES.AGENT_SUMMARY,
+    category: NOTIFICATION_CATEGORIES.WORK,
+    title: 'Applications that need attention',
+    message: `${data.centreName ? `${data.centreName}: ` : ''}${data.words}. Open the agent summary to see them.`,
+    priority: 'medium',
+    metadata: {
+      'Not checked for a week': data.counts.unchecked,
+      'Stuck': data.counts.stuck,
+      'Missing numbers': data.counts.numbers,
+      'Overdue tasks': data.counts.tasks
     }
   }),
 

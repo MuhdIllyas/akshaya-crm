@@ -2428,6 +2428,12 @@ const MessengerPage = ({ user }) => {
       onSaveContactName={handleSaveContactName}
       selectedTask={selectedTask}
       onOpenServiceChat={handleOpenServiceChat}
+      onCustomerAsked={(asked) => setMessages((prev) => ({
+        ...prev,
+        [activeConversation.id]: (prev[activeConversation.id] || []).map((m) =>
+          String(m.live_task_data?.id) === String(selectedTask?.id)
+            ? { ...m, live_task_data: { ...m.live_task_data, customer_asked_at: asked?.at } } : m),
+      }))}
     />
   );
 

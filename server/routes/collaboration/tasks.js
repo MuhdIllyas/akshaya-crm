@@ -9,6 +9,7 @@ import { settleTaskCards, moveAutoTaskCard } from "../../utils/autoTaskChat.js";
 import { notificationTemplates } from "../../utils/notificationTemplates.js";
 import { isStaffLike } from "../../utils/roles.js";
 import { isActiveStatus } from "../../utils/staffStatus.js";
+import { askPreview, askCustomer } from "../../utils/askCustomer.js";
 
 const router = express.Router();
 
@@ -297,6 +298,21 @@ router.get("/service-link", async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
+});
+
+/* ================================
+   ASK THE CUSTOMER: what would be sent, then sending it
+================================ */
+const askError = (res, err) => {
+  if (err.status) return res.status(err.status).json({ error: err.message });
+  console.error("ASK CUSTOMER ERROR:", err);
+  return res.status(500).json({ error: "Could not message the customer" });
+};
+router.get("/:id/ask-customer", async (req, res) => {
+  try { res.json(await askPreview(req.params.id, req.user)); } catch (err) { askError(res, err); }
+});
+router.post("/:id/ask-customer", async (req, res) => {
+  try { res.json(await askCustomer(req.params.id, req.user, req.body?.message, io)); } catch (err) { askError(res, err); }
 });
 
 /* ================================

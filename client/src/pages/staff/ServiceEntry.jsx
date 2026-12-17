@@ -30,6 +30,7 @@ import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import NotesPanel from '/src/components/notes/NotesPanel';
 import ApplicationNumberField from '/src/components/tracking/ApplicationNumberField';
+import NumberWarning from '/src/components/tracking/NumberWarning';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 import axios from 'axios';
@@ -2507,6 +2508,7 @@ const ServiceEntry = () => {
                                       else handleCartChange(index, 'trackingValues', { ...(svc.trackingValues || {}), [key]: value });
                                     }}
                                   />
+                                  {hasAppNoField && <NumberWarning serviceId={svc.category} subcategoryId={svc.subcategory} number={svc.applicationNumber} />}
                                 </div>
                               )}
                               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -2521,6 +2523,7 @@ const ServiceEntry = () => {
                                     placeholder="Type or paste the application number"
                                     onChange={(v) => handleCartChange(index, 'applicationNumber', v)}
                                   />
+                                  <NumberWarning serviceId={svc.category} subcategoryId={svc.subcategory} number={svc.applicationNumber} />
                                 </div>
                                 )}
 

@@ -48,6 +48,17 @@ export function missingFor(portal, row) {
   if (portal.missingFor) return portal.missingFor(row);
   return portal.numberOk(numberOf(portal, row)) ? null : `Add the ${portal.label} application number to check it.`;
 }
+/**
+ * While staff type an application number: what it should look like, when it doesn't; else null.
+ * Only for portals that know an application by its application number (a passport has a file number).
+ */
+export function numberWarning(portalKey, subcategoryName, number) {
+  const p = PORTALS[portalKey];
+  const n = String(number || "").trim();
+  if (!p || p.numberFor || !p.numberHint || !n) return null;
+  if (p.appliesTo && !p.appliesTo(subcategoryName)) return null;
+  return (p.numberLooksOk || p.numberOk)(n) ? null : `This number doesn't look right for ${p.label}. Expected: ${p.numberHint}.`;
+}
 export const PORTAL_OPTIONS = Object.entries(PORTALS).map(([key, p]) => ({ key, label: p.label, kind: p.kind || "check" }));
 export const isChecked = (key) => typeof PORTALS[key]?.check === "function";
 const CHECKED_PORTALS = Object.keys(PORTALS).filter(isChecked);

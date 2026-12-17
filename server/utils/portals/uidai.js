@@ -11,6 +11,7 @@
 //   EID  14-digit enrolment number, or the 28-digit EID (enrolment number + date and time)
 
 export const label = "UIDAI";
+export const numberHint = "SID or SRN (S and 27 or 13 digits), URN (8 digits) or enrolment number (14 or 28 digits)";
 export const kind = "link"; // no check(): the CAPTCHA needs a person
 
 const PAGE = "https://myaadhaarbeta.uidai.gov.in/CheckAadhaarStatus/en";

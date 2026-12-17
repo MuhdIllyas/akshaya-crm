@@ -8,6 +8,7 @@ import {
 import { punchAttendance } from "/src/services/salaryService";
 import { getMyFlags } from "/src/services/entryFlags";
 import useWarmLocation from "/src/hooks/useWarmLocation";
+import { indiaDay } from "/src/utils/phoneDash";
 
 /* The staff home on a phone (the "staff app"): today's attendance with one-tap punch,
    quick actions, what needs attention and today's numbers. Shown instead of the
@@ -88,7 +89,7 @@ const StaffMobileHome = () => {
 
   const tasks = data?.tasks || [];
   const today = todayYmd();
-  const dueToday = tasks.filter((t) => t.due_date && String(t.due_date).slice(0, 10) <= today);
+  const dueToday = tasks.filter((t) => t.due_date && indiaDay(t.due_date) <= today);
   const summary = data?.performance?.summary;
 
   return (

@@ -102,6 +102,11 @@ export const mapDBNotificationToUI = (dbNotif) => {
     actionUrl = `/dashboard/${role}/leads`;
   }
 
+  // Monday summary of applications that need attention (admins)
+  if (dbNotif.related_entity_type === 'agent_summary') {
+    actionUrl = getNotificationLink(dbNotif);
+  }
+
   // New online booking: staff take it from their dashboard; admins see the customer
   if (dbNotif.related_entity_type === 'customer_booking' || dbNotif.type === 'booking_new') {
     actionUrl = ["admin", "superadmin"].includes(role)
@@ -737,6 +742,12 @@ const NotificationsPage = () => {
     if (action === 'view' && (notification.related_entity_type === 'lead' || notification.type.startsWith('lead_'))) {
       handleMarkRead(id);
       navigate(`/dashboard/${role}/leads`, { state: { openLeadId: notification.related_entity_id } });
+      return;
+    }
+
+    if (action === 'view' && notification.related_entity_type === 'agent_summary') {
+      handleMarkRead(id);
+      navigate(getNotificationLink(notification));
       return;
     }
 

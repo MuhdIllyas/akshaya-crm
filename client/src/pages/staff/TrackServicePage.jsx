@@ -40,6 +40,7 @@ import { currentStatus, mainPath, stageStyle, daysSince, STAGE_LABELS } from '@/
 import YearSwitcher, { ArchiveBanner } from '/src/components/YearSwitcher';
 import TrackingDetailsCard from '@/components/tracking/TrackingDetailsCard';
 import PortalStatusCard from '@/components/tracking/PortalStatusCard';
+import CheckRoundButton from '@/components/tracking/CheckRound';
 import PassportEmailSuggestion from '@/components/tracking/PassportEmailSuggestion';
 import TrackingTabs from '@/components/tracking/TrackingTabs';
 import { missingFields as missingTrackingFields, rowValues, APPLICATION_NUMBER } from '@/utils/trackingFields';
@@ -2762,6 +2763,7 @@ const TrackServicePage = () => {
               <p className="text-sm text-gray-500">Find an application, update it, and let the customer know.</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <CheckRoundButton />
               <div className="flex bg-white border border-gray-200 p-1 rounded-lg" role="tablist" aria-label="View">
                 {[
                   { id: 'queue', label: 'Queue', icon: FiColumns },

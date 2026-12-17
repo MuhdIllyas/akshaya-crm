@@ -9,6 +9,7 @@ const API = "https://api.ksmart.lsgkerala.gov.in/file-management-services/files/
 const TIMEOUT_MS = 25_000;
 
 export const label = "K-SMART";
+export const numberHint = "K-SMART application number (like CRBC-00607006-2026)";
 
 const STAGE_LABELS = {
   APPLIED: "Applied",

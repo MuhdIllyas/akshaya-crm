@@ -8,6 +8,9 @@
 // instead: for those the button opens Protean's page, and staff change the status by hand.
 
 export const label = "UTIITSL";
+export const numberHint = "UTIITSL coupon number (a letter and 9 digits) or Protean number (15 digits)";
+/** A number staff may rightly save, though only coupon numbers can be opened on UTIITSL. */
+export const numberLooksOk = (n) => numberOk(n) || isProtean(n);
 export const kind = "link"; // no check(): the CAPTCHA needs a person
 
 const PAGE = "https://www.trackpan.utiitsl.com/PANONLINE/forms/TrackPan/trackApp";

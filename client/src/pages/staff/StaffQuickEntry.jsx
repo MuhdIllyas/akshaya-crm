@@ -6,6 +6,7 @@ import { effectiveRule, isAuto, computeExpiry } from "@/utils/expiryRules";
 import { todayIST } from "@/utils/dates";
 import { resolveFields, missingFields, APPLICATION_NUMBER } from "@/utils/trackingFields";
 import TrackingFieldsInputs from "@/components/tracking/TrackingFieldsInputs";
+import NumberWarning from "@/components/tracking/NumberWarning";
 
 /* /dashboard/staff/new-entry — the entry form for a phone: one customer, one service,
    how they paid. It saves through the same POST /entry as the desk form, so wallets,
@@ -237,6 +238,7 @@ const StaffQuickEntry = () => {
                 setErrors((x) => ({ ...x, details: "", form: "" }));
               }}
             />
+            <NumberWarning serviceId={form.category} subcategoryId={form.subcategory} number={form.details[APPLICATION_NUMBER]} phone />
             <Err>{errors.details}</Err>
           </div>
         )}

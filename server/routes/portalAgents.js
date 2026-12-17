@@ -6,7 +6,8 @@ import jwt from "jsonwebtoken";
 import pool from "../db.js";
 import { scheduleForEachOrg } from "../tenancy/jobs.js";
 import { currentTenant } from "../tenancy/context.js";
-import { PORTALS, PORTAL_OPTIONS, portalNumber, numberOf, missingFor, isChecked, checkApplication, reportPortalStatus, runDuePortalChecks, runMissingFileNumberTasks, closeFileNumberTasks, runRecheckTasks, runMissingNumberTasks, closeMissingNumberTasks, lastState } from "../utils/portalAgents.js";
+import { PORTALS, PORTAL_OPTIONS, portalNumber, numberOf, missingFor, isChecked, checkApplication, reportPortalStatus, runDuePortalChecks, runMissingFileNumberTasks, closeFileNumberTasks, runRecheckTasks, runMissingNumberTasks, closeMissingNumberTasks, lastState, numberWarning } from "../utils/portalAgents.js";
+import { checkRound, agentSummary, sendWeeklySummary } from "../utils/portalRound.js";
 
 const router = express.Router();
 
@@ -83,6 +84,45 @@ async function applicationFor(req) {
 }
 
 router.get("/portals", (req, res) => res.json({ portals: PORTAL_OPTIONS }));
+
+/** "Check next": the signed-in person's applications due for a look on a portal. */
+router.get("/round", async (req, res) => {
+  try {
+    res.json(await checkRound(Number(req.user.id)));
+  } catch (err) {
+    console.error("portal-agents round:", err);
+    res.status(500).json({ error: "Could not load the applications to check" });
+  }
+});
+
+/** While an application number is typed at service entry. A POST, so the number isn't in an address. */
+router.post("/number-check", async (req, res) => {
+  try {
+    const service = Number(req.body?.serviceId);
+    const sub = Number(req.body?.subcategoryId) || null;
+    if (!Number.isInteger(service) || service <= 0) return res.json({ warning: null });
+    const { rows } = await pool.query(
+      `SELECT s.portal, (SELECT name FROM subcategories WHERE id = $2 AND service_id = s.id) AS sub FROM services s WHERE s.id = $1`,
+      [service, sub]
+    );
+    res.json({ warning: rows[0]?.portal ? numberWarning(rows[0].portal, rows[0].sub, String(req.body?.number || "").slice(0, 60)) : null });
+  } catch (err) {
+    console.error("portal-agents number check:", err);
+    res.status(500).json({ error: "Could not check the number" });
+  }
+});
+
+/** What the agents can't finish by themselves, per centre (an admin: their own centre). */
+router.get("/summary", async (req, res) => {
+  if (!["admin", "superadmin"].includes(role(req))) return res.status(403).json({ error: "Only an admin can see this" });
+  if (role(req) === "admin" && !req.user.centre_id) return res.json({ centres: [] });
+  try {
+    res.json({ centres: await agentSummary(role(req) === "superadmin" ? null : Number(req.user.centre_id)) });
+  } catch (err) {
+    console.error("portal-agents summary:", err);
+    res.status(500).json({ error: "Could not load the summary" });
+  }
+});
 
 /** Which portal a service is checked on (admins). */
 router.put("/services/:id", async (req, res) => {
@@ -212,6 +252,18 @@ scheduleForEachOrg("50 9 * * 1-6", async () => {
     if (n.made || n.closed) console.log(`[portal agent] application number tasks: ${n.made} made, ${n.closed} closed`);
   } catch (err) {
     console.error("[CRON] portal reminders failed:", err.message);
+  }
+}, { timezone: "Asia/Kolkata" });
+
+// Monday 10:00, after the morning's tasks are made: admins hear what needs attention
+scheduleForEachOrg("0 10 * * 1", async () => {
+  try {
+    const { rows } = await pool.query(`SELECT to_regclass('public.portal_checks') IS NOT NULL AS ok`);
+    if (!rows[0]?.ok) return;
+    const n = await sendWeeklySummary();
+    if (n) console.log(`[portal agent] weekly summary sent to ${n}`);
+  } catch (err) {
+    console.error("[CRON] weekly agent summary failed:", err.message);
   }
 }, { timezone: "Asia/Kolkata" });
 

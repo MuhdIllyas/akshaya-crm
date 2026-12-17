@@ -7,6 +7,7 @@
 // there is read in their browser and reported back (parseStatus, POST /api/portal-agents/report).
 
 export const label = "eDistrict";
+export const numberHint = "eDistrict application number (6 to 15 digits)";
 export const kind = "link"; // no check(): staff open the status page and update Sahayi themselves
 
 const TRACK_PAGE = "https://edistrict.kerala.gov.in/openSearch.do?openStat=openSearch&lang=en";

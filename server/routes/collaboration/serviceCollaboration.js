@@ -673,18 +673,25 @@ router.patch('/:serviceEntryId/tasks/:taskId', authenticateToken, async (req, re
     await client.query('BEGIN');
 
     const allowed = await canAccessService(serviceEntryId, req.user.id, req.user.role);
-    if (!allowed) {
-      return bail(client, res, 403, { error: 'Not authorized to update tasks' });
-    }
 
     const taskRes = await client.query(
       `SELECT * FROM tasks WHERE id = $1 AND related_service_entry_id = $2`,
       [taskId, serviceEntryId]
     );
-    if (!taskRes.rows.length) {
+    const task = taskRes.rows[0];
+
+    // A task can be given to someone who isn't in the workspace: they may start, finish or
+    // re-open their own task (the tick in the service chat), and change nothing else
+    const onlyStatus = ['pending', 'in_progress', 'completed'].includes(status)
+      && [title, description, assigned_to, due_date, priority].every((v) => v === undefined);
+    const ownTask = task && Number(task.assigned_to) === Number(req.user.id)
+      && ['pending', 'in_progress', 'completed'].includes(task.status);
+    if (!allowed && !(ownTask && onlyStatus)) {
+      return bail(client, res, 403, { error: 'Not authorized to update tasks' });
+    }
+    if (!task) {
       return bail(client, res, 404, { error: 'Task not found' });
     }
-    const task = taskRes.rows[0];
 
     const updates = [];
     const values = [];

@@ -7,6 +7,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
+import { AskCustomerButton, canAskCustomer } from './AskCustomer';
 import { FiBriefcase, FiPlayCircle, FiCornerUpLeft, FiXCircle, FiUserPlus, FiMessageSquare } from 'react-icons/fi';
 
 const API = import.meta.env.VITE_API_URL;
@@ -192,6 +193,7 @@ export const startServiceEntry = (navigate, task) =>
  * Buttons for a task card. Shows what the current user may do:
  *  - assignee of an open service task: Start entry, Hand back
  *  - assignee (any open task) or admin: Cancel with note
+ *  - assignee or admin, on an open task about a service entry: Ask customer
  *  - admin on a handed-back / cancelled task: Reassign
  */
 export function TaskActionButtons({ task, currentUser, staffList = [], onChanged, compact = false }) {
@@ -207,7 +209,9 @@ export function TaskActionButtons({ task, currentUser, staffList = [], onChanged
   const canCancel = open && (isAssignee || isAdmin);
   const canReassign = isAdmin && isClosedTask(task);
 
-  if (!canStart && !canDecline && !canCancel && !canReassign) return null;
+  const canAsk = canAskCustomer(task, currentUser);
+
+  if (!canStart && !canDecline && !canCancel && !canReassign && !canAsk) return null;
 
   const btn = `inline-flex items-center gap-1 rounded-md border font-semibold transition ${compact ? 'text-[10px] px-1.5 py-0.5' : 'text-xs px-2 py-1'}`;
   const stop = (fn) => (e) => { e.stopPropagation(); fn(); };
@@ -221,6 +225,7 @@ export function TaskActionButtons({ task, currentUser, staffList = [], onChanged
             <FiPlayCircle size={11} /> Start entry
           </button>
         )}
+        <AskCustomerButton task={task} user={currentUser} iconSize={11} className={`${btn} bg-white border-emerald-300 text-emerald-700 hover:bg-emerald-50`} />
         {canDecline && (
           <button type="button" onClick={stop(() => setDialog('decline'))}
                   className={`${btn} bg-white border-amber-300 text-amber-700 hover:bg-amber-50`}>

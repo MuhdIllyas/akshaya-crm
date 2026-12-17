@@ -31,8 +31,8 @@ const MAX_PER_STAFF = 10;
 const todayIST = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-/** Applications that need a follow-up task now, oldest stay first. */
-export async function findFollowUps(db = pool, { trackingIds = null } = {}) {
+/** Applications that need a follow-up task now, oldest stay first. includeAsked: also those a portal task already asks about. */
+export async function findFollowUps(db = pool, { trackingIds = null, includeAsked = false } = {}) {
   const { rows } = await db.query(
     `SELECT st.id, st.status, st.status_key, st.current_step, st.application_number,
             EXTRACT(EPOCH FROM st.status_changed_at)::bigint AS since_epoch,
@@ -54,11 +54,11 @@ export async function findFollowUps(db = pool, { trackingIds = null } = {}) {
         AND st.status_changed_at >= LOCALTIMESTAMP - make_interval(days => $1)
         AND ($2::int[] IS NULL OR st.id = ANY($2::int[]))
         -- a portal task ("On hold", "Returned…") already asks staff to follow this status up
-        AND NOT EXISTS (SELECT 1 FROM tasks pt WHERE pt.related_tracking_id = st.id AND pt.source = '${PORTAL_TASK_SOURCE}'
+        AND ($3::boolean OR NOT EXISTS (SELECT 1 FROM tasks pt WHERE pt.related_tracking_id = st.id AND pt.source = '${PORTAL_TASK_SOURCE}'
                           AND pt.status IN ('pending', 'in_progress') AND pt.follow_up_ref NOT LIKE 'portal:%:file_number:%'
-                          AND pt.follow_up_ref NOT LIKE 'portal:%:app_number')
+                          AND pt.follow_up_ref NOT LIKE 'portal:%:app_number'))
       ORDER BY st.status_changed_at ASC`,
-    [LOOKBACK_DAYS, trackingIds]
+    [LOOKBACK_DAYS, trackingIds, includeAsked]
   );
 
   const due = [];

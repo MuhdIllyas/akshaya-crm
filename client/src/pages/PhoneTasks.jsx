@@ -9,7 +9,8 @@ import {
   fetchServiceTitle, ServiceTaskFields,
 } from "/src/components/tasks/ServiceTaskBits";
 import { LoadError } from "@/components/phone/PhoneParts";
-import { plural } from "@/utils/phoneDash";
+import { indiaDay as ymd, plural } from "@/utils/phoneDash";
+import { AskCustomerButton } from "@/components/tasks/AskCustomer";
 
 /* Tasks on a phone, for every role: /dashboard/<role>/tasks below 768 px.
    One list at a time (To do, Doing, Done, Closed) instead of the board, with the same
@@ -42,7 +43,6 @@ const QUICK_REASONS = {
 };
 
 const todayYmd = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
-const ymd = (v) => (v ? String(v).slice(0, 10) : "");
 const dayText = (v) => {
   const [y, m, d] = ymd(v).split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
@@ -320,6 +320,7 @@ const PhoneTasks = () => {
                 <FiCornerUpLeft className="h-5 w-5" aria-hidden="true" /> Hand back
               </button>
             )}
+            <AskCustomerButton task={t} user={{ id: myId, role: isAdmin ? "admin" : "staff" }} iconSize={20} className={`${big} border border-slate-500 bg-white text-slate-900`} />
             {open && (mine || isAdmin) && (
               <button type="button" onClick={() => setSheet({ kind: "cancel", task: t })} className={`${big} border border-red-700 bg-white text-red-800`}>
                 <FiXCircle className="h-5 w-5" aria-hidden="true" /> Cancel

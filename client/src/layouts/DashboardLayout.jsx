@@ -74,6 +74,7 @@ const PHONE_TITLES = [
   [/\/staff-phones/, "Attendance phones"],
   [/\/tasks\/?$/, "Tasks"],
   [/\/expiry-review/, "Expiry review"],
+  [/\/agent-summary/, "Agent summary"],
   [/\/supervisor\/mywork/, "My work"],
 ];
 
@@ -397,6 +398,7 @@ const DashboardLayout = () => {
       { path: "/dashboard/superadmin/walletmanagement", label: "Wallets", icon: WalletIcon },
       { path: "/dashboard/superadmin/servicemanagement", label: "Service Management", icon: ServicesIcon },
       { path: "/dashboard/superadmin/servicelogs", label: "Service Logs", icon: ServiceLogsIcon },
+      { path: "/dashboard/admin/agent-summary", label: "Agent Summary", icon: TasksIcon },
       { path: "/dashboard/superadmin/customers", label: "Customers", icon: CustomersIcon },
       { path: "/dashboard/superadmin/attendance", label: "Salary Calculations", icon: SalaryIcon },
       { path: "/dashboard/superadmin/expensemanagement", label: "Expense Management", icon: ExpenseManagementIcon },
@@ -420,6 +422,7 @@ const DashboardLayout = () => {
       { path: "/dashboard/admin/wallets", label: "Wallets", icon: WalletIcon },
       { path: "/dashboard/admin/services", label: "Service Management", icon: ServicesIcon },
       { path: "/dashboard/admin/servicelogs", label: "Service Logs", icon: ServiceLogsIcon },
+      { path: "/dashboard/admin/agent-summary", label: "Agent Summary", icon: TasksIcon },
       { path: "/dashboard/admin/customers", label: "Customers", icon: CustomersIcon },
       { path: "/dashboard/admin/token", label: "Token Generator", icon: TokenGeneratorIcon },
       { path: "/dashboard/admin/attendancemanagement", label: "Salary Calculations", icon: SalaryIcon },
@@ -518,7 +521,7 @@ const DashboardLayout = () => {
     "Overview": "Main", "My Dashboard": "Main", "Team Overview": "Main", "Home": "Main",
     "Calendar": "Workspace", "My Tasks": "Workspace", "Notes": "Workspace", "Messenger": "Workspace",
     "Notifications": "Workspace", "Knowledge Hub": "Workspace",
-    "Service Entry": "Operations", "Track Service": "Operations", "Service Logs": "Operations",
+    "Service Entry": "Operations", "Track Service": "Operations", "Service Logs": "Operations", "Agent Summary": "Operations",
     "Service Management": "Operations", "Document Types": "Operations", "Token Generator": "Operations", "Pending Payments": "Operations",
     "Leads": "Operations", "Campaigns": "Operations", "Customers Profile": "Operations", "Customers": "Operations",
     "My Services": "Operations", "My Documents": "Operations", "Approvals": "Operations",

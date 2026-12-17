@@ -2,7 +2,7 @@ import React from "react";
 import { Link } from "react-router-dom";
 import {
   FiCalendar, FiEdit3, FiUsers, FiMonitor, FiCreditCard, FiLayers, FiList, FiUser, FiTag, FiDollarSign,
-  FiFileText, FiBell, FiTarget, FiMessageSquare, FiBookOpen, FiVolume2, FiBarChart2, FiTrendingUp, FiSettings, FiMapPin, FiSmartphone, FiCheckSquare,
+  FiFileText, FiBell, FiTarget, FiMessageSquare, FiBookOpen, FiVolume2, FiBarChart2, FiTrendingUp, FiSettings, FiMapPin, FiSmartphone, FiCheckSquare, FiClipboard,
 } from "react-icons/fi";
 import { useNotifications } from "../context/NotificationContext";
 import MyAvatar from "@/components/phone/MyAvatar";
@@ -23,6 +23,7 @@ const ITEMS = {
     { to: admin("wallets"), label: "Wallets", icon: FiCreditCard },
     { to: admin("services"), label: "Services", icon: FiLayers },
     { to: admin("servicelogs"), label: "Service logs", icon: FiList },
+    { to: admin("agent-summary"), label: "Agent summary", icon: FiClipboard },
     { to: admin("customers"), label: "Customers", icon: FiUser },
     { to: admin("token"), label: "Token generator", icon: FiTag },
     { to: admin("attendancemanagement"), label: "Salary", icon: FiDollarSign },
@@ -48,6 +49,7 @@ const ITEMS = {
     { to: sa("walletmanagement"), label: "Wallets", icon: FiCreditCard },
     { to: sa("servicemanagement"), label: "Services", icon: FiLayers },
     { to: sa("servicelogs"), label: "Service logs", icon: FiList },
+    { to: admin("agent-summary"), label: "Agent summary", icon: FiClipboard },
     { to: sa("customers"), label: "Customers", icon: FiUser },
     { to: sa("attendance"), label: "Salary", icon: FiDollarSign },
     { to: sa("expensemanagement"), label: "Expenses", icon: FiFileText },

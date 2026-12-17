@@ -8,6 +8,7 @@
 // card conversion hasn't been seen yet, so those only get a link: staff change the status by hand.
 
 export const label = "Civil Supplies";
+export const numberHint = "Civil Supplies application number (usually 8 digits)";
 export const kind = "link"; // no check(): the CAPTCHA needs a person
 export const recheckDays = 7; // not looked at for this long: staff get a reminder task
 export const quietWhenOld = true; // an approval found days later doesn't message the customer

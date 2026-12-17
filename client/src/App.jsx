@@ -37,6 +37,7 @@ import WalletManagement from "./pages/admin/wallet/WalletManagement";
 import WalletActivity from "./pages/admin/wallet/WalletActivity";
 import ServiceManagement from "./pages/admin/service/ServiceManagement";
 import ExpiryReview from "./pages/admin/ExpiryReview";
+import AgentSummary from "./pages/admin/AgentSummary";
 import PassportEmails from "./pages/admin/PassportEmails";
 import PassportEmailLinks from "./pages/staff/PassportEmailLinks";
 import ServiceLogs from "./pages/admin/ServiceLogs";
@@ -457,6 +458,10 @@ const App = () => {
             <Route
               path="admin/expiry-review"
               element={<ProtectedRoute allowedRoles={["admin", "superadmin"]}><ExpiryReview /></ProtectedRoute>}
+            />
+            <Route
+              path="admin/agent-summary"
+              element={<ProtectedRoute allowedRoles={["admin", "superadmin"]}><AgentSummary /></ProtectedRoute>}
             />
             <Route
               path="admin/passport-emails"

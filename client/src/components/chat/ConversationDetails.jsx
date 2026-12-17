@@ -39,6 +39,7 @@ import {
   formatPhone,
   isAutoTasksChat,
 } from "./chatUtils";
+import { AskCustomerButton, askedWhen } from "@/components/tasks/AskCustomer";
 import StaffName from '@/components/staff/StaffName';
 import { useNavigate } from "react-router-dom";
 import { customersPath } from "@/utils/customersPath";
@@ -133,6 +134,7 @@ const ConversationDetails = ({
   onSaveContactName,
   selectedTask = null,
   onOpenServiceChat,
+  onCustomerAsked,
 }) => {
   const navigate = useNavigate();
   const [memberMenu, setMemberMenu] = useState(null); // staff_id whose menu is open
@@ -572,6 +574,17 @@ const ConversationDetails = ({
                 >
                   <FiExternalLink size={14} /> Open tracking
                 </button>
+              )}
+              {isAutoTasks && (
+                <AskCustomerButton
+                  task={selectedTask}
+                  user={{ id: localStorage.getItem("id"), role: localStorage.getItem("role") }}
+                  onSent={onCustomerAsked}
+                  className="mt-2 w-full h-9 rounded-lg bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50 text-sm font-medium flex items-center justify-center gap-2 transition"
+                />
+              )}
+              {isAutoTasks && selectedTask?.customer_asked_at && (
+                <p className="mt-1.5 text-xs text-slate-500">Customer asked on {askedWhen(selectedTask.customer_asked_at)}</p>
               )}
               {isAutoTasks && onOpenServiceChat && serviceDetails && !serviceDetails.workspace_closed_at && (
                 <button
