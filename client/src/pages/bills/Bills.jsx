@@ -1,0 +1,408 @@
+// Bills & Renewals: the bills saved from service entries, in the order the work is done. Look up a
+// new bill, tell the customer, wait for them to come; an entry for the same bill closes it.
+// For Customer Relations staff, and the centre's supervisors and admins.
+
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { FiPhone, FiRefreshCw } from "react-icons/fi";
+import CustomerPhone from "@/components/contact/CustomerPhone";
+import { billAction, billError, getBill, listBills, updateBillAccount } from "@/services/billsApi";
+import { billNumber, digits10, longDate, lowerFirst, monthsText, shortDate } from "@/utils/bills";
+import { todayIST } from "@/utils/dates";
+
+const VIEWS = [
+  ["fetch", "To fetch", "A new bill should be out. Look it up and save the amount. The oldest comes first."],
+  ["ready", "Ready to remind", "The date is near and the customer has not been told."],
+  ["sent", "Reminded", "Waiting for the customer to come. An entry for the same bill closes it."],
+  ["missing", "Details missing", "Add the missing detail when the customer comes or calls."],
+  ["later", "Later", "Nothing to do yet. These move to the other lists when their time comes."],
+];
+const ACTION = { fetch: "Enter amount", ready: "Tell customer", sent: "Open", missing: "Add details", later: "Open" };
+const PAST = { elsewhere: "Paid somewhere else", skipped: "Not reminded", lapsed: "Not paid here" };
+
+const card = "rounded-2xl border border-slate-200 bg-white";
+const control =
+  "min-h-[44px] rounded-xl border border-slate-400 bg-white px-3 text-base text-slate-900 focus:border-navy-600 focus:outline-none focus:ring-2 focus:ring-navy-500/30 sm:text-sm";
+const button =
+  "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-60";
+const primary =
+  "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-navy-700 px-4 text-sm font-semibold text-white hover:bg-navy-800 disabled:opacity-60";
+const labelCls = "mb-1 block text-sm font-medium text-slate-800";
+const rupees = (n) => `₹${Number(n).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+
+const useMedia = (query) => {
+  const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const m = window.matchMedia(query);
+    const on = () => setMatches(m.matches);
+    on();
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, [query]);
+  return matches;
+};
+
+/** The two lines at the right of a row: what matters first, then why. */
+function headline(b) {
+  const today = todayIST();
+  if (b.view === "missing") {
+    const gone = b.fields.filter((f) => !b.details?.[f.key]);
+    return [gone.length === 1 ? `No ${lowerFirst(gone[0].label)}` : `${gone.length} details missing`, b.due_date ? `Due ${shortDate(b.due_date)}` : `Next bill ${shortDate(b.expected_on)}`];
+  }
+  const told = b.reminded_on ? `, told ${shortDate(b.reminded_on)}` : "";
+  if (b.due.type === "after_bill") {
+    if (!b.due_date) return [b.view === "fetch" ? "New bill expected" : `Expected ${shortDate(b.expected_on)}`, b.last_bill_date ? `Last bill ${shortDate(b.last_bill_date)}` : `Since ${shortDate(b.expected_on)}`];
+    return [rupees(b.amount), `${b.due_date < today ? "Was due" : "Due"} ${shortDate(b.due_date)}${told}`];
+  }
+  const date = b.due_date || b.expected_on;
+  return [`${date < today ? "Ended" : "Paid until"} ${shortDate(date)}`, `${b.period_months && b.due.type === "period" ? `Paid for ${monthsText(b.period_months)}` : b.due.type === "yearly" ? "Every year" : ""}${told}`];
+}
+
+export default function Bills() {
+  const navigate = useNavigate();
+  const phone = useMedia("(max-width: 767px)");
+  const wide = useMedia("(min-width: 1024px)"); // the open bill stands beside the list, else under its row
+  const role = localStorage.getItem("role");
+  const [view, setView] = useState("fetch");
+  const [typed, setTyped] = useState("");
+  const [q, setQ] = useState("");
+  const [serviceId, setServiceId] = useState("");
+  const [list, setList] = useState(null); // { items, counts, types, view }
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [current, setCurrent] = useState(null); // id of the open period shown at the side
+  const [bill, setBill] = useState(null);
+  const [notice, setNotice] = useState(null); // { text, undo: id }
+  const request = useRef(0);
+  const opened = useRef(false);
+
+  useEffect(() => {
+    const t = setTimeout(() => setQ(typed.trim()), 300);
+    return () => clearTimeout(t);
+  }, [typed]);
+
+  const load = useCallback(async (offset = 0) => {
+    const mine = ++request.current;
+    setLoading(true);
+    try {
+      const d = await listBills({ view, q, serviceId: serviceId || null, offset });
+      if (mine !== request.current) return;
+      setError("");
+      setList((old) => (offset ? { ...d, items: [...old.items, ...d.items] } : d));
+      // the first time, open the first list that has something in it
+      if (!opened.current) {
+        opened.current = true;
+        const first = VIEWS.find(([k]) => d.counts[k] > 0)?.[0];
+        if (first && !d.counts[view]) setView(first);
+      }
+    } catch (err) {
+      if (mine === request.current) setError(billError(err));
+    } finally {
+      if (mine === request.current) setLoading(false);
+    }
+  }, [view, q, serviceId]);
+  useEffect(() => { load(); }, [load]);
+
+  const items = list?.view === view ? list.items : [];
+  // With room at the side the first bill of the list is open; otherwise nothing opens by itself
+  const shown = items.some((b) => b.id === current) ? current : wide ? items[0]?.id ?? null : null;
+
+  useEffect(() => {
+    if (!shown) {
+      setBill(null);
+      return undefined;
+    }
+    let live = true;
+    getBill(shown).then((d) => live && setBill(d)).catch(() => live && setBill(null));
+    return () => { live = false; };
+  }, [shown, list]);
+
+  const done = (text, undo = null) => {
+    setNotice({ text, undo });
+    load();
+  };
+  const undo = async () => {
+    const { undo: id } = notice;
+    setNotice(null);
+    try {
+      await billAction(id, "undo");
+      setCurrent(id);
+    } catch (err) {
+      setNotice({ text: billError(err) });
+    }
+    load();
+  };
+  const choose = (k) => {
+    setView(k);
+    setCurrent(null);
+    setNotice(null);
+  };
+  // The entry form fills in the customer, the service and this bill
+  const pay = (b) => {
+    const state = { prefillBill: { accountId: b.account_id, serviceId: b.service_id, subcategoryId: b.subcategory_id, name: b.customer_name, phone: b.phone } };
+    navigate(phone && role !== "admin" ? "/dashboard/staff/new-entry" : "/dashboard/staff/service_entry", { state });
+  };
+
+  const detail = bill && bill.id === shown
+    ? <Detail key={bill.id} bill={bill} onDone={done} onPay={() => pay(bill)} onFailed={load} />
+    : shown ? <p className="text-sm text-slate-600">Loading…</p> : null;
+  const total = list?.counts?.[view] || 0;
+
+  return (
+    <div className="mx-auto max-w-[1400px] space-y-4 pb-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="hidden text-2xl font-bold text-slate-900 md:block">Bills &amp; Renewals</h1>
+        <div className="flex w-full flex-wrap gap-2 md:w-auto">
+          <input type="search" aria-label="Search bills" placeholder="Name, phone or bill number" value={typed} onChange={(e) => setTyped(e.target.value)} className={`${control} min-w-0 basis-full md:w-72 md:basis-auto`} />
+          {(list?.types?.length || 0) > 1 && (
+            <select aria-label="Type of bill" value={serviceId} onChange={(e) => { setServiceId(e.target.value); setCurrent(null); }} className={`${control} min-w-0 flex-1 md:w-44 md:flex-none`}>
+              <option value="">All bills</option>
+              {list.types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+          )}
+          <button type="button" onClick={() => load()} aria-label="Refresh" className={`${button} px-3`}>
+            <FiRefreshCw className={`h-4 w-4 ${loading ? "motion-safe:animate-spin" : ""}`} aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2 md:flex md:flex-wrap" role="group" aria-label="Lists">
+        {VIEWS.map(([k, label]) => (
+          <button
+            key={k}
+            type="button"
+            aria-pressed={view === k}
+            onClick={() => choose(k)}
+            className={`flex min-h-[48px] items-center justify-between gap-3 rounded-xl border px-4 text-left text-sm font-medium md:min-h-[44px] ${view === k ? "border-navy-700 bg-navy-700 text-white" : "border-slate-300 bg-white text-slate-800 hover:bg-slate-50"}`}
+          >
+            {label}
+            <span className="font-bold tabular-nums">{list ? list.counts[k] : "–"}</span>
+          </button>
+        ))}
+      </div>
+
+      {notice && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-navy-900 py-2 pl-4 pr-2 text-sm text-white">
+          <span>{notice.text}</span>
+          {notice.undo && <button type="button" onClick={undo} className="min-h-[44px] rounded-lg bg-white px-4 text-sm font-semibold text-navy-900">Undo</button>}
+        </div>
+      )}
+
+      {error ? (
+        <div role="alert" className={`${card} flex flex-wrap items-center justify-between gap-3 p-4 text-sm text-slate-800`}>
+          <span>{error}</span>
+          <button type="button" onClick={() => load()} className={button}>Try again</button>
+        </div>
+      ) : (
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_25rem]">
+          <section aria-label="Bills in this list" className={`${card} overflow-hidden`}>
+            <p className="px-4 py-3 text-sm text-slate-600">{VIEWS.find(([k]) => k === view)[2]}</p>
+            {list?.view === view && !items.length && (
+              <p className="border-t border-slate-100 px-4 py-8 text-sm text-slate-700">
+                {q || serviceId ? "No bill in this list matches." : view === "later" ? "Bills appear here when an entry is saved for a KSEB bill, tax or welfare payment." : "Nothing left in this list."}
+              </p>
+            )}
+            <ul>
+              {items.map((b) => {
+                const [big, small] = headline(b);
+                const on = b.id === shown;
+                return (
+                  <li key={b.id} className={`border-t border-slate-100 ${on ? "bg-navy-50" : ""}`}>
+                    <div className="flex items-center gap-4 px-4 py-2">
+                      <button type="button" aria-expanded={wide ? undefined : on} aria-pressed={wide ? on : undefined} onClick={() => setCurrent(!wide && on ? null : b.id)} className="flex min-h-[56px] min-w-0 flex-1 items-center gap-4 text-left">
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[15px] font-semibold text-slate-900">{b.customer_name}</span>
+                          <span className="block text-sm text-slate-600 [overflow-wrap:anywhere]">{[b.service_name, b.label || billNumber(b.fields, b.details)].filter(Boolean).join(", ")}</span>
+                        </span>
+                        <span className="w-32 shrink-0 text-right sm:w-44 md:text-left">
+                          <span className="block text-[15px] font-semibold tabular-nums text-slate-900">{big}</span>
+                          <span className="block text-sm text-slate-600">{small}</span>
+                        </span>
+                      </button>
+                      <span aria-hidden="true" className="hidden shrink-0 md:block">
+                        <button type="button" tabIndex={-1} onClick={() => setCurrent(b.id)} className={`${button} w-36`}>{ACTION[b.view]}</button>
+                      </span>
+                    </div>
+                    {on && !wide && <div className="border-t border-slate-200 bg-white px-4 py-4">{detail}</div>}
+                  </li>
+                );
+              })}
+            </ul>
+            {items.length < total && list?.view === view && (
+              <div className="border-t border-slate-100 p-3">
+                <button type="button" disabled={loading} onClick={() => load(items.length)} className={`${button} w-full`}>Show more ({total - items.length} left)</button>
+              </div>
+            )}
+          </section>
+          {wide && detail && <aside aria-label="Selected bill" className={`${card} p-5`}>{detail}</aside>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Detail({ bill, onDone, onPay, onFailed }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [editing, setEditing] = useState(bill.view === "missing");
+  const [billForm, setBillForm] = useState({ amount: bill.amount ?? "", dueDate: bill.due_date || "", billDate: bill.bill_date || "" });
+  const [changing, setChanging] = useState(false);
+  const isBill = bill.due.type === "after_bill";
+  const name = bill.customer_name;
+  const needsAmount = isBill && !bill.due_date;
+  const date = bill.due_date || bill.expected_on;
+
+  const run = async (fn, text, canUndo = true) => {
+    setBusy(true);
+    setError("");
+    try {
+      await fn();
+      onDone(text, canUndo ? bill.id : null);
+    } catch (err) {
+      setError(billError(err));
+      if (err.response?.status === 409) onFailed();
+    } finally {
+      setBusy(false);
+    }
+  };
+  const act = (action, text, body) => run(() => billAction(bill.id, action, body), text);
+  const saveAmount = (e) => {
+    e.preventDefault();
+    act("bill", `${name}: ${Number(billForm.amount) > 0 ? rupees(billForm.amount) : ""}, due ${shortDate(billForm.dueDate)}. Bill saved.`, billForm).then(() => setChanging(false));
+  };
+
+  const facts = [
+    ["Bill", bill.label ? `${bill.service_name} (${bill.label})` : bill.service_name],
+    ...bill.fields.map((f) => [f.label, bill.details?.[f.key] || "Not saved"]),
+    ...(isBill
+      ? bill.due_date ? [["Amount", rupees(bill.amount)], ["Due date", longDate(bill.due_date)]] : [["Next bill", `Expected ${longDate(bill.expected_on)}`]]
+      : [["Paid until", longDate(date)]]),
+    ...(bill.due.type === "period" && bill.period_months ? [["Usual period", monthsText(bill.period_months)]] : []),
+    ...(isBill && bill.last_bill_date ? [["Last bill date", longDate(bill.last_bill_date)]] : []),
+    ...(bill.reminded_on ? [["Told", `${longDate(bill.reminded_on)}${bill.reminded_by ? `, by ${bill.reminded_by}` : ""}`]] : []),
+    ["WhatsApp reminders", bill.remind_ok ? "Customer agreed" : "Not agreed"],
+  ];
+
+  const amountForm = (
+    <form onSubmit={saveAmount} className="space-y-3">
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label htmlFor="b-amount" className={labelCls}>Amount (₹)</label>
+          <input id="b-amount" type="number" min="1" step="0.01" inputMode="decimal" required value={billForm.amount} onChange={(e) => setBillForm((f) => ({ ...f, amount: e.target.value }))} className={`${control} w-full`} />
+        </div>
+        <div>
+          <label htmlFor="b-due" className={labelCls}>Last date to pay</label>
+          <input id="b-due" type="date" required value={billForm.dueDate} onChange={(e) => setBillForm((f) => ({ ...f, dueDate: e.target.value }))} className={`${control} w-full`} />
+        </div>
+        <div className="col-span-2">
+          <label htmlFor="b-date" className={labelCls}>Bill date <span className="font-normal text-slate-600">(gives the right day for the next bill)</span></label>
+          <input id="b-date" type="date" max={todayIST()} value={billForm.billDate} onChange={(e) => setBillForm((f) => ({ ...f, billDate: e.target.value }))} className={`${control} w-full`} />
+        </div>
+      </div>
+      <button type="submit" disabled={busy} className={`${primary} w-full`}>Save bill</button>
+    </form>
+  );
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-lg font-bold text-slate-900 [overflow-wrap:anywhere]">{name}</h2>
+          <p className="text-sm tabular-nums text-slate-600">{bill.phone}</p>
+        </div>
+        <CustomerPhone phone={bill.phone} name={name} className={button}><FiPhone className="h-4 w-4" aria-hidden="true" /> Call</CustomerPhone>
+      </div>
+
+      <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] gap-x-3 gap-y-2 text-sm">
+        {facts.map(([k, v]) => (
+          <React.Fragment key={k}>
+            <dt className="text-slate-600">{k}</dt>
+            <dd className={`font-medium [overflow-wrap:anywhere] ${v === "Not saved" ? "text-amber-800" : "text-slate-900"}`}>{v}</dd>
+          </React.Fragment>
+        ))}
+      </dl>
+
+      {editing ? (
+        <EditDetails bill={bill} busy={busy} onCancel={bill.view === "missing" ? null : () => setEditing(false)}
+          onSave={(body) => run(() => updateBillAccount(bill.account_id, body), `${name}: details saved`, false).then(() => setEditing(false))} />
+      ) : (
+        <>
+          {(needsAmount && bill.view === "fetch") || changing ? amountForm : null}
+          {bill.view === "ready" && !changing && (
+            <button type="button" disabled={busy} onClick={() => act("told", `${name} has been told`)} className={`${primary} w-full`}>I told the customer</button>
+          )}
+          {bill.view !== "fetch" && !changing && (
+            <button type="button" onClick={onPay} className={`${bill.view === "sent" ? primary : button} w-full`}>Enter the payment</button>
+          )}
+        </>
+      )}
+      {error && <p role="alert" className="rounded-lg bg-red-100 px-3 py-2 text-sm text-red-900">{error}</p>}
+
+      <div className="flex flex-wrap gap-x-5 border-t border-slate-200 pt-2 text-sm font-medium text-navy-700">
+        {[
+          !editing && ["Change details", () => setEditing(true)],
+          (bill.view === "missing" ? editing : bill.view === "fetch" && !editing) && ["Enter the payment", onPay],
+          isBill && bill.due_date && !editing && [changing ? "Keep the amount" : "Change the amount", () => setChanging((c) => !c)],
+          isBill && bill.view === "later" && !editing && [changing ? "Not yet" : "The bill is out already", () => setChanging((c) => !c)],
+          bill.view !== "later" && ["Paid somewhere else", () => act("elsewhere", `${name}: paid somewhere else`)],
+          ["ready", "fetch"].includes(bill.view) && ["Don't remind for this bill", () => act("skip", `${name}: no reminder for this bill`)],
+          ["Stop following this bill", () => act("stop", `${name}: this bill is no longer followed`)],
+        ].filter(Boolean).map(([text, fn]) => (
+          <button key={text} type="button" disabled={busy} onClick={fn} className="min-h-[44px] text-left hover:underline disabled:opacity-60">{text}</button>
+        ))}
+      </div>
+
+      {bill.past.length > 0 && (
+        <div className="border-t border-slate-200 pt-3">
+          <h3 className="mb-1 text-sm font-semibold text-slate-900">Before this</h3>
+          <ul>
+            {bill.past.map((p) => (
+              <li key={p.id} className="flex justify-between gap-3 py-1 text-sm tabular-nums text-slate-700">
+                <span>{longDate(p.date)}</span>
+                <span>{p.state === "paid" ? rupees(p.amount || 0) : PAST[p.state]}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function EditDetails({ bill, busy, onSave, onCancel }) {
+  const [details, setDetails] = useState(bill.details || {});
+  const [label, setLabel] = useState(bill.label || "");
+  const [remindOk, setRemindOk] = useState(bill.remind_ok);
+  const [error, setError] = useState("");
+  const submit = (e) => {
+    e.preventDefault();
+    const bad = bill.fields.find((f) => f.type === "phone" && details[f.key]?.trim() && digits10(details[f.key]).length !== 10);
+    if (bad) return setError(`${bad.label}: enter the 10-digit number`);
+    setError("");
+    // an emptied field is sent as empty, so it is cleared
+    return onSave({ details: Object.fromEntries(bill.fields.map((f) => [f.key, details[f.key] || ""])), label, remindOk });
+  };
+  return (
+    <form onSubmit={submit} className="space-y-3">
+      {bill.fields.map((f) => (
+        <div key={f.key}>
+          <label htmlFor={`bd-${f.key}`} className={labelCls}>{f.label}</label>
+          <input id={`bd-${f.key}`} type={f.type === "phone" ? "tel" : "text"} autoComplete="off" maxLength={100} value={details[f.key] || ""} onChange={(e) => setDetails((d) => ({ ...d, [f.key]: e.target.value }))} className={`${control} w-full`} />
+        </div>
+      ))}
+      <div>
+        <label htmlFor="bd-label" className={labelCls}>Name for this bill <span className="font-normal text-slate-600">(optional)</span></label>
+        <input id="bd-label" maxLength={40} placeholder="Home, shop…" value={label} onChange={(e) => setLabel(e.target.value)} className={`${control} w-full`} />
+      </div>
+      <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-sm text-slate-900">
+        <input type="checkbox" checked={remindOk} onChange={(e) => setRemindOk(e.target.checked)} className="h-5 w-5 shrink-0 rounded border-slate-400 text-navy-700 focus:ring-navy-500" />
+        Customer agrees to bill reminders on WhatsApp
+      </label>
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      <div className="flex gap-2">
+        <button type="submit" disabled={busy} className={`${primary} flex-1`}>Save details</button>
+        {onCancel && <button type="button" onClick={onCancel} className={button}>Cancel</button>}
+      </div>
+    </form>
+  );
+}

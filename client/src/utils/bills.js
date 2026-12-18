@@ -1,0 +1,95 @@
+// Bills & Renewals: what the entry forms and pages need to know about a service that is a bill.
+// nextPeriod mirrors server/utils/bills.js; the server works the date out again when an entry is saved.
+
+import { computeExpiry, MONTHS } from "./expiryRules";
+import { addDays } from "./dates";
+
+export const isBillService = (service) => service?.service_kind === "bill" && !!service.bill_settings;
+
+export const digits10 = (v) => String(v || "").replace(/\D/g, "").slice(-10);
+
+/** "Consumer number" in the middle of a sentence. KSEB stays KSEB. */
+export const lowerFirst = (s) => String(s || "").replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase());
+
+/** ["a", "b", "c"] -> "a, b and c" */
+export const inWords = (list, word) =>
+  list.length < 2 ? list.join("") : `${list.slice(0, -1).join(", ")} ${word} ${list[list.length - 1]}`;
+
+const plusMonths = (ymd, n) => computeExpiry({ type: "after", amount: n, unit: "months" }, ymd);
+const lastDay = (ymd) => {
+  const [y, m] = ymd.split("-").map(Number);
+  return new Date(Date.UTC(y, m, 0)).getUTCDate();
+};
+// 30 Jun + 3 months = 30 Sep, and + 3 again = 31 Dec
+const periodEnd = (ymd, n) => {
+  const next = plusMonths(ymd, n);
+  return Number(ymd.slice(8)) === lastDay(ymd) ? `${next.slice(0, 8)}${lastDay(next)}` : next;
+};
+
+/** { date, from } of the next period. from = the old end date, when the customer pays before it. */
+export function nextPeriod(due, { today, billDate, months, paidUntil }) {
+  if (due.type === "after_bill") return { date: plusMonths(billDate || today, due.months), from: null };
+  const from = paidUntil && paidUntil >= today ? paidUntil : null;
+  if (due.type === "yearly") {
+    return { date: computeExpiry({ type: "yearly", month: due.month, day: due.day }, from ? addDays(from, 1) : today), from };
+  }
+  const n = Number(months) || due.choices[0];
+  return { date: from ? periodEnd(from, n) : plusMonths(today, n), from };
+}
+
+export const monthsText = (n) =>
+  n % 12 === 0 ? `${n / 12} year${n === 12 ? "" : "s"}` : `${n} month${n === 1 ? "" : "s"}`;
+
+/** "1 Year Payment" already says the period: taken from the type's expiry rule. */
+export function typePeriod(sub) {
+  const r = sub?.expiry_rule;
+  if (r?.type !== "after") return null;
+  return r.unit === "years" ? r.amount * 12 : r.unit === "months" ? r.amount : null;
+}
+
+const show = (options) => (ymd) =>
+  ymd ? new Date(`${ymd}T00:00:00Z`).toLocaleDateString("en-IN", { ...options, timeZone: "UTC" }) : "";
+export const longDate = show({ day: "numeric", month: "short", year: "numeric" });
+export const shortDate = show({ day: "numeric", month: "short" });
+
+/** "2 months after the bill date", "Every 31 March", "3 months, 6 months or 1 year" */
+export function describeDue(due) {
+  if (!due) return "";
+  if (due.type === "after_bill") return `${monthsText(due.months)} after the bill date`;
+  if (due.type === "yearly") return `Every ${due.day} ${MONTHS[due.month - 1]}`;
+  return inWords(due.choices.map(monthsText), "or");
+}
+
+/** The details that tell two bills apart: "1160000000101", "Ward 4 · 12/3" */
+export const billNumber = (fields, details) =>
+  (fields || []).filter((f) => f.type !== "phone").map((f) => details?.[f.key]).filter(Boolean).join(" · ");
+
+/* ---------- the bill part of an entry form ----------
+   value: { choice: null | "new" | "skip" | account id, details, label, billDate, months, nextDue, remindOk } */
+
+/** Why the entry can't be saved yet, or "". */
+export function billProblem(service, value) {
+  if (!isBillService(service)) return "";
+  if (!value?.choice) return `Choose which ${service.name} this is`;
+  if (value.choice === "skip") return "";
+  const bad = service.bill_settings.fields.find((f) =>
+    f.type === "phone" && value.details?.[f.key]?.trim() && digits10(value.details[f.key]).length !== 10);
+  return bad ? `${bad.label}: enter the 10-digit number` : "";
+}
+
+/** Is this line saved as a bill, so that the bill gives the next date? */
+export const followsBill = (service, value) => isBillService(service) && value?.choice !== "skip";
+
+/** What to send with the entry. null = not saved as a bill. */
+export function billPayload(service, value) {
+  if (!isBillService(service) || !value?.choice || value.choice === "skip") return null;
+  return {
+    accountId: value.choice === "new" ? null : value.choice,
+    details: value.details || {},
+    label: value.label || "",
+    billDate: value.billDate || null,
+    months: value.months ? Number(value.months) : null,
+    nextDue: value.nextDue || null,
+    remindOk: !!value.remindOk,
+  };
+}

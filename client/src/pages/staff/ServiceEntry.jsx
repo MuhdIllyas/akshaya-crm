@@ -48,6 +48,8 @@ import CustomerPhone from "@/components/contact/CustomerPhone";
 import { resolveStatusList, stageStyle } from "@/utils/statusLists";
 import { resolveFields as resolveTrackingFields, missingFields as missingTrackingFields, APPLICATION_NUMBER } from "@/utils/trackingFields";
 import TrackingFieldsInputs from "@/components/tracking/TrackingFieldsInputs";
+import BillFields from "@/components/bills/BillFields";
+import { billPayload, billProblem, followsBill, isBillService } from "@/utils/bills";
 
 // UPI payments picker: loaded only when a payment uses a wallet with UPI check on
 const UpiPaymentPicker = React.lazy(() => import('@/components/upi/UpiPaymentPicker'));
@@ -78,6 +80,10 @@ const createEmptyService = () => {
     aadhaar: '',
     email: '',
     customerRemarks: '',
+
+    // --- BILLS & RENEWALS --- (see utils/bills.js)
+    bill: null,
+    wantedBill: null,
 
     // --- SCHEDULED REMINDERS ---
     automations: []
@@ -1296,6 +1302,25 @@ const ServiceEntry = () => {
     window.history.replaceState({}, document.title); // don't refill on refresh
   }, [location.state]);
 
+  // ===== Bills & Renewals → "Enter the payment": fill the customer, the service and the bill =====
+  useEffect(() => {
+    const b = location.state?.prefillBill;
+    if (!b || categories.length === 0) return;
+    setEditingEntryId(null);
+    setFromLead(null);
+    setFromTask(null);
+    setFormData(prev => ({ ...prev, tokenId: null, customerName: b.name || '', phone: b.phone || '', services: [createEmptyService()] }));
+    const cat = categories.find(c => c.id === b.serviceId);
+    if (cat) {
+      handleCartChange(0, 'category', String(cat.id));
+      if ((cat.subcategories || []).some(sc => sc.id === b.subcategoryId)) handleCartChange(0, 'subcategory', String(b.subcategoryId));
+      handleCartChange(0, 'wantedBill', b.accountId);
+    } else {
+      toast.warn('This service is not available at your centre. Please pick it manually.');
+    }
+    window.history.replaceState({}, document.title); // don't refill on refresh
+  }, [location.state, categories.length]);
+
   // ===== Lead → Service Entry: fill name, phone and service from the lead =====
   useEffect(() => {
     const lead = location.state?.fromLead;
@@ -1442,7 +1467,9 @@ const ServiceEntry = () => {
     const sub = (cat.subcategories || []).find(s => s.id === parseInt(svc.subcategory));
     return effectiveRule(cat, sub);
   };
+  const serviceOf = (svc) => categories.find(c => String(c.id) === String(svc.category));
   const expiryDateFor = (svc) => {
+    if (!isEditMode && followsBill(serviceOf(svc), svc.bill)) return null; // the bill gives the date
     const rule = expiryRuleFor(svc);
     if (isAuto(rule)) return computeExpiry(rule, svc.appliedOn || todayIST());
     return rule.type === 'manual' ? (svc.expiryDate || null) : null;
@@ -1468,6 +1495,8 @@ const ServiceEntry = () => {
 
       if (field === 'category') {
         const cat = categories.find(c => c.id === parseInt(value));
+        svc.bill = null;
+        svc.wantedBill = null;
         if (cat) {
           svc.automations = [];
           svc.serviceWalletId = cat.wallet_id ? parseInt(cat.wallet_id) : svc.serviceWalletId;
@@ -1611,10 +1640,12 @@ const ServiceEntry = () => {
       if (svc.serviceCharge === '' || parseFloat(svc.serviceCharge) < 0) errors.push(`${prefix}Valid service charge required`);
       if (svc.departmentCharge === '' || parseFloat(svc.departmentCharge) < 0) errors.push(`${prefix}Valid department charge required`);
       if (svc.requiresWallet && (!svc.serviceWalletId || isNaN(parseInt(svc.serviceWalletId)))) errors.push(`${prefix}Requires a wallet assignment`);
-      if (expiryRuleFor(svc).type === 'manual' && (!svc.expiryDate || isNaN(Date.parse(svc.expiryDate)))) errors.push(`${prefix}Expiry date required`);
+      if (expiryRuleFor(svc).type === 'manual' && (isEditMode || !followsBill(serviceOf(svc), svc.bill)) && (!svc.expiryDate || isNaN(Date.parse(svc.expiryDate)))) errors.push(`${prefix}Expiry date required`);
       // Tracking, notes and reminders tabs are hidden while editing and the
       // edit doesn't send them, so only check them for a new entry.
       if (isEditMode) return;
+      const billWrong = billProblem(serviceOf(svc), svc.bill);
+      if (billWrong) errors.push(`${prefix}${billWrong}`);
       if (svc.createTask && (!svc.taskTitle || !svc.taskAssignee)) errors.push(`${prefix}Task Title & Assignee required`);
       if (svc.createTask && !svc.initialNote?.trim()) errors.push(`${prefix}Write a note before converting it to a task`);
       if (svc.aadhaar && !/^\d{12}$/.test(svc.aadhaar)) errors.push(`${prefix}Aadhaar must be exactly 12 digits`);
@@ -1649,7 +1680,9 @@ const ServiceEntry = () => {
       if (!isEditMode) {
         const firstMissing = formData.services.findIndex((svc) =>
           missingTrackingFields(trackingFieldsFor(svc), trackingValuesFor(svc), 'entry').length > 0);
+        const firstBill = formData.services.findIndex((svc) => billProblem(serviceOf(svc), svc.bill));
         if (firstMissing >= 0) handleCartChange(firstMissing, 'activeTab', 'tracking');
+        if (firstBill >= 0) handleCartChange(firstBill, 'activeTab', 'service');
       }
       errors.forEach(err => toast.error(err, { autoClose: 5000 }));
       return;
@@ -1683,6 +1716,7 @@ const ServiceEntry = () => {
         ...(!isEditMode ? {
           trackingValues: svc.trackingValues || {},
           applicationNumber: svc.applicationNumber?.trim() || null,
+          bill: billPayload(serviceOf(svc), svc.bill),
         } : {}),
       })),
       payments: formData.payments.map(p => ({
@@ -2386,6 +2420,21 @@ const ServiceEntry = () => {
                                 </div>
                               )}
 
+                              {/* A bill (KSEB, tax, welfare payment): which one, and when the next is due */}
+                              {!isEditMode && svc.subcategory && isBillService(serviceOf(svc)) && (
+                                <BillFields
+                                  key={svc.category}
+                                  service={serviceOf(svc)}
+                                  subcategory={subcategories.find(s => String(s.id) === String(svc.subcategory))}
+                                  phone={formData.phone}
+                                  value={svc.bill}
+                                  wanted={svc.wantedBill}
+                                  showError={showTrackingFieldErrors}
+                                  onAmount={(amount) => handleCartChange(index, 'departmentCharge', String(amount))}
+                                  onChange={(bill) => handleCartChange(index, 'bill', bill)}
+                                />
+                              )}
+
                               {/* Financials */}
                               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                                 <div>
@@ -2406,8 +2455,12 @@ const ServiceEntry = () => {
                               {(() => {
                                 const rule = expiryRuleFor(svc);
                                 if (!ruleHasExpiry(rule)) return null;
+                                const bill = isBillService(serviceOf(svc));
+                                if (!isEditMode && followsBill(serviceOf(svc), svc.bill)) return null;
                                 const auto = isAuto(rule);
-                                const date = expiryDateFor(svc);
+                                // a saved bill's own date may differ from the service's rule
+                                const billDate = isEditMode && auto && bill ? svc.expiryDate : '';
+                                const date = billDate || expiryDateFor(svc);
                                 const daysLeft = date ? Math.ceil((new Date(`${date}T00:00:00`) - new Date()) / 86400000) : null;
                                 return (
                                   <div>
@@ -2420,7 +2473,7 @@ const ServiceEntry = () => {
                                         <span className="font-medium">
                                           {date ? new Date(`${date}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}
                                         </span>
-                                        <span className="text-xs text-slate-500">· {describeRule(rule)} (set automatically)</span>
+                                        <span className="text-xs text-slate-500">· {billDate ? 'saved with this bill' : `${describeRule(rule)} (set automatically)`}</span>
                                       </div>
                                     ) : (
                                       <div className="relative">

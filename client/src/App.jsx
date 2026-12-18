@@ -38,6 +38,7 @@ import WalletActivity from "./pages/admin/wallet/WalletActivity";
 import ServiceManagement from "./pages/admin/service/ServiceManagement";
 import ExpiryReview from "./pages/admin/ExpiryReview";
 import AgentSummary from "./pages/admin/AgentSummary";
+import Bills from "./pages/bills/Bills";
 import PassportEmails from "./pages/admin/PassportEmails";
 import PassportEmailLinks from "./pages/staff/PassportEmailLinks";
 import ServiceLogs from "./pages/admin/ServiceLogs";
@@ -626,6 +627,8 @@ const App = () => {
             />
             {/* Tasks: a phone screen below 768 px; on a computer they live in Messenger → Tasks */}
             {/* My checks (a tab of Service Tracking): one person's own part of the Agent Summary */}
+            <Route path="staff/bills" element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><Bills /></ProtectedRoute>} />
+            <Route path="admin/bills" element={<ProtectedRoute allowedRoles={["admin"]}><Bills /></ProtectedRoute>} />
             <Route path="staff/track_service/my-checks" element={<ProtectedRoute allowedRoles={["staff", "supervisor"]}><AgentSummary mine /></ProtectedRoute>} />
             <Route path="supervisor/agent-summary" element={<ProtectedRoute allowedRoles={["supervisor"]}><AgentSummary /></ProtectedRoute>} />
             <Route

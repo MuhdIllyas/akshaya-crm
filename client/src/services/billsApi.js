@@ -1,0 +1,34 @@
+import axios from "axios";
+
+const API = `${import.meta.env.VITE_API_URL}/api/bills`;
+const auth = () => ({ headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } });
+const data = (p) => p.then((r) => r.data);
+
+export const billError = (err) =>
+  err.response?.data?.error || "Couldn't reach the server. Check the connection and try again.";
+
+// Phone numbers and bill numbers go in the body, never in the address
+export const savedBills = (serviceId, phone, signal) =>
+  data(axios.post(`${API}/saved`, { serviceId, phone }, { ...auth(), signal }));
+export const findBill = (serviceId, details, phone, signal) =>
+  data(axios.post(`${API}/find`, { serviceId, details, phone }, { ...auth(), signal }));
+export const saveBillSettings = (serviceId, kind, settings) =>
+  data(axios.put(`${API}/settings/${serviceId}`, { kind, settings }, auth()));
+
+export const listBills = (body) => data(axios.post(`${API}/list`, body, auth()));
+export const getBill = (id) => data(axios.get(`${API}/${id}`, auth()));
+export const billAction = (id, action, body = {}) => data(axios.post(`${API}/${id}/${action}`, body, auth()));
+export const updateBillAccount = (accountId, body) => data(axios.put(`${API}/accounts/${accountId}`, body, auth()));
+
+// Who may open the page: asked once per sign-in
+let asked = null;
+export function billsAccess() {
+  const token = localStorage.getItem("token");
+  if (asked?.token !== token) {
+    const answer = data(axios.get(`${API}/access`, auth())).then((d) => !!d.allowed);
+    const mine = { token, answer };
+    asked = mine;
+    answer.catch(() => { if (asked === mine) asked = null; });
+  }
+  return asked.answer.catch(() => false);
+}

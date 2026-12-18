@@ -1,0 +1,250 @@
+// Service Management: is this service an application, or a bill that comes back every period?
+// For a bill: the details kept for each customer, how the next date is worked out, and when it
+// shows under Ready to remind.
+
+import React, { useEffect, useState } from "react";
+import { toast } from "react-toastify";
+import { FiEdit2, FiRepeat, FiX } from "react-icons/fi";
+import { billError, saveBillSettings } from "@/services/billsApi";
+import { describeDue, isBillService, monthsText } from "@/utils/bills";
+import { MONTHS } from "@/utils/expiryRules";
+
+const control =
+  "min-h-[44px] w-full rounded-lg border border-slate-400 bg-white px-3 text-base text-slate-900 focus:border-navy-600 focus:outline-none focus:ring-2 focus:ring-navy-500/30 sm:text-sm";
+const labelCls = "mb-1 block text-sm font-medium text-slate-800";
+const PERIODS = [1, 3, 6, 12, 24, 36, 60];
+const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const sorted = (list) => [...new Set(list)].sort((a, b) => a - b);
+
+export default function BillSettingsSection({ service, canEdit = true, onSaved }) {
+  const [editing, setEditing] = useState(false);
+  const s = service.bill_settings;
+  return (
+    <section>
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <FiRepeat className="h-3.5 w-3.5" /> Kind of service
+        </h3>
+        {canEdit && (
+          <button
+            type="button"
+            onClick={() => setEditing(true)}
+            aria-label={`Change the kind of service of ${service.name}`}
+            className="inline-flex items-center gap-1 text-xs font-medium text-navy-700 hover:underline"
+          >
+            <FiEdit2 className="h-3.5 w-3.5" /> Change
+          </button>
+        )}
+      </div>
+      {isBillService(service) ? (
+        <p className="text-xs leading-relaxed text-slate-700">
+          <span className="font-semibold">Bill or renewal.</span> Saves {s.fields.map((f) => f.label).join(", ")}.{" "}
+          {s.due.type === "period" ? `Paid for ${describeDue(s.due)} at a time.` : `${describeDue(s.due)}.`}
+        </p>
+      ) : (
+        <p className="text-xs leading-relaxed text-slate-700"><span className="font-semibold">Application.</span> Moves through statuses, then ends.</p>
+      )}
+      {editing && (
+        <Editor
+          service={service}
+          onClose={() => setEditing(false)}
+          onSaved={() => {
+            setEditing(false);
+            onSaved?.();
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+function Editor({ service, onClose, onSaved }) {
+  const old = service.bill_settings;
+  const [kind, setKind] = useState(isBillService(service) ? "bill" : "application");
+  const [fields, setFields] = useState(old?.fields || []);
+  const [draft, setDraft] = useState("");
+  const [type, setType] = useState(old?.due?.type || "period");
+  const [months, setMonths] = useState(old?.due?.months || 2);
+  const [date, setDate] = useState({ month: old?.due?.month || 3, day: old?.due?.day || 31 });
+  const [choices, setChoices] = useState(old?.due?.choices || [3, 6, 12]);
+  const [remindDays, setRemindDays] = useState(old?.remindDays || 10);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const onKey = (e) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const add = () => {
+    const label = draft.trim();
+    if (!label) return;
+    if (fields.some((f) => same(f.label, label))) {
+      setError(`"${label}" is in the list already.`);
+      return;
+    }
+    setFields((l) => [...l, { label }]);
+    setDraft("");
+    setError("");
+  };
+
+  const save = async (e) => {
+    e.preventDefault();
+    setError("");
+    // a detail that was typed but not added yet counts too
+    const list = draft.trim() && !fields.some((f) => same(f.label, draft)) ? [...fields, { label: draft.trim() }] : fields;
+    const due = type === "after_bill" ? { type, months } : type === "yearly" ? { type, ...date } : { type, choices };
+    setBusy(true);
+    try {
+      await saveBillSettings(service.id, kind, kind === "bill" ? { fields: list, due, remindDays, maxReminders: old?.maxReminders ?? 2 } : null);
+      toast.success(`${service.name} saved`);
+      onSaved();
+    } catch (err) {
+      setError(billError(err));
+      setBusy(false);
+    }
+  };
+
+  const kindTile = (value, title, text) => (
+    <label className={`flex min-h-[64px] cursor-pointer flex-col justify-center rounded-xl border-2 px-4 py-2 focus-within:ring-2 focus-within:ring-navy-500/40 ${kind === value ? "border-navy-700" : "border-slate-300 hover:border-slate-400"}`}>
+      <input type="radio" name="service-kind" className="sr-only" checked={kind === value} onChange={() => setKind(value)} />
+      <span className="text-sm font-semibold text-slate-900">{title}</span>
+      <span className="text-sm text-slate-600">{text}</span>
+    </label>
+  );
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-3" role="dialog" aria-modal="true" aria-label={`Kind of service: ${service.name}`}>
+      <form onSubmit={save} className="flex max-h-[92vh] w-full max-w-2xl flex-col rounded-2xl bg-white shadow-xl">
+        <div className="flex items-center justify-between gap-4 border-b border-slate-200 px-5 py-3">
+          <h2 className="text-lg font-semibold text-slate-900">{service.name}</h2>
+          <button type="button" onClick={onClose} aria-label="Close" className="grid h-11 w-11 place-items-center rounded-lg text-slate-600 hover:bg-slate-100">
+            <FiX className="h-5 w-5" aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5">
+          <fieldset>
+            <legend className="mb-2 text-sm font-semibold text-slate-900">What kind of service is it?</legend>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {kindTile("application", "Application", "Moves through statuses, then ends")}
+              {kindTile("bill", "Bill or renewal", "Comes back every period")}
+            </div>
+          </fieldset>
+
+          {kind === "application" ? (
+            <p className="text-sm text-slate-700">
+              New entries go to Track Service with their statuses.
+              {isBillService(service) && " The bills saved for this service leave Bills & Renewals. They come back if you change it to a bill again."}
+            </p>
+          ) : (
+            <>
+              <div>
+                <h3 className="mb-2 text-sm font-semibold text-slate-900">Details saved for each customer</h3>
+                <ul className="space-y-2">
+                  {fields.map((f, i) => (
+                    <li key={f.key || f.label} className="flex min-h-[44px] items-center justify-between gap-3 rounded-lg border border-slate-200 pl-3 pr-1 text-sm text-slate-900">
+                      <span>{f.label}</span>
+                      <button type="button" onClick={() => setFields((l) => l.filter((_, j) => j !== i))} aria-label={`Remove ${f.label}`} className="min-h-[40px] rounded-lg px-3 text-sm font-medium text-slate-600 hover:bg-slate-100">
+                        Remove
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <div className="mt-2 flex gap-2">
+                  <input
+                    value={draft}
+                    maxLength={60}
+                    aria-label="New detail"
+                    placeholder="Another detail, such as Ward"
+                    onChange={(e) => setDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key !== "Enter") return;
+                      e.preventDefault();
+                      add();
+                    }}
+                    className={control}
+                  />
+                  <button type="button" onClick={add} className="min-h-[44px] shrink-0 rounded-lg border border-slate-300 px-4 text-sm font-medium text-slate-800 hover:bg-slate-50">Add detail</button>
+                </div>
+                <p className="mt-2 text-sm text-slate-600">Entries with the same details are the same bill. Mobile numbers don't count for that.</p>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="bs-due" className={labelCls}>Next due date</label>
+                  <select id="bs-due" value={type} onChange={(e) => setType(e.target.value)} className={control}>
+                    <option value="after_bill">A set time after the bill date</option>
+                    <option value="yearly">Same date every year</option>
+                    <option value="period">End of the period paid for</option>
+                  </select>
+                </div>
+                {type === "after_bill" && (
+                  <div>
+                    <label htmlFor="bs-months" className={labelCls}>How long after</label>
+                    <select id="bs-months" value={months} onChange={(e) => setMonths(Number(e.target.value))} className={control}>
+                      {sorted([1, 2, 3, 4, 6, 12, months]).map((n) => <option key={n} value={n}>{monthsText(n)}</option>)}
+                    </select>
+                  </div>
+                )}
+                {type === "yearly" && (
+                  <div className="grid grid-cols-[5.5rem_1fr] gap-2">
+                    <div>
+                      <label htmlFor="bs-day" className={labelCls}>Day</label>
+                      <input id="bs-day" type="number" min="1" max="31" value={date.day || ""} onChange={(e) => setDate((d) => ({ ...d, day: Number(e.target.value) }))} className={control} />
+                    </div>
+                    <div>
+                      <label htmlFor="bs-month" className={labelCls}>Month</label>
+                      <select id="bs-month" value={date.month} onChange={(e) => setDate((d) => ({ ...d, month: Number(e.target.value) }))} className={control}>
+                        {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
+                      </select>
+                    </div>
+                  </div>
+                )}
+                {type !== "after_bill" && (
+                  <div>
+                    <label htmlFor="bs-days" className={labelCls}>Show under Ready to remind</label>
+                    <select id="bs-days" value={remindDays} onChange={(e) => setRemindDays(Number(e.target.value))} className={control}>
+                      {sorted([5, 7, 10, 15, 30, remindDays]).map((n) => <option key={n} value={n}>{n} days before</option>)}
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              {type === "period" && (
+                <fieldset>
+                  <legend className={labelCls}>Periods staff can choose</legend>
+                  <div className="flex flex-wrap gap-x-5">
+                    {sorted([...PERIODS, ...choices]).map((n) => (
+                      <label key={n} className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm text-slate-900">
+                        <input
+                          type="checkbox"
+                          checked={choices.includes(n)}
+                          onChange={(e) => setChoices((l) => (e.target.checked ? [...l, n] : l.filter((x) => x !== n)))}
+                          className="h-5 w-5 rounded border-slate-400 text-navy-700 focus:ring-navy-500"
+                        />
+                        {monthsText(n)}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
+
+              <p className="text-sm text-slate-600">
+                {type === "after_bill" && "Staff look up the amount and type it in. The bill is then ready to remind. "}
+                Customer Relations staff do this work in Bills &amp; Renewals. Supervisors and admins can too.
+              </p>
+            </>
+          )}
+          {error && <p role="alert" className="rounded-lg bg-red-100 px-3 py-2 text-sm text-red-900">{error}</p>}
+        </div>
+
+        <div className="flex justify-end gap-2 border-t border-slate-200 px-5 py-3">
+          <button type="button" onClick={onClose} className="min-h-[44px] rounded-xl border border-slate-300 px-4 text-sm font-medium text-slate-800 hover:bg-slate-50">Cancel</button>
+          <button type="submit" disabled={busy} className="min-h-[44px] rounded-xl bg-navy-700 px-5 text-sm font-semibold text-white hover:bg-navy-800 disabled:opacity-60">{busy ? "Saving…" : "Save"}</button>
+        </div>
+      </form>
+    </div>
+  );
+}

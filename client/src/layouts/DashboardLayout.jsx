@@ -16,6 +16,7 @@ import { customerAuthHeaders } from '@/tenancy/centres';
 import useLiveOtps from '@/hooks/useLiveOtps';
 import useUpiCreditAlerts from '@/hooks/useUpiCreditAlerts';
 import useMyQueue from '@/hooks/useMyQueue';
+import useBillsAccess from '@/hooks/useBillsAccess';
 import UpiChip from '@/components/upi/UpiChip';
 import ScreenShareChip from '@/components/screenshare/ScreenShareChip';
 import { copyOtp, otpTimeLeft } from '@/utils/otpAlert';
@@ -424,6 +425,7 @@ const DashboardLayout = () => {
       { path: "/dashboard/admin/services", label: "Service Management", icon: ServicesIcon },
       { path: "/dashboard/admin/servicelogs", label: "Service Logs", icon: ServiceLogsIcon },
       { path: "/dashboard/admin/agent-summary", label: "Agent Summary", icon: TasksIcon },
+      { path: "/dashboard/admin/bills", label: "Bills & Renewals", icon: BillsIcon },
       { path: "/dashboard/admin/customers", label: "Customers", icon: CustomersIcon },
       { path: "/dashboard/admin/token", label: "Token Generator", icon: TokenGeneratorIcon },
       { path: "/dashboard/admin/attendancemanagement", label: "Salary Calculations", icon: SalaryIcon },
@@ -458,6 +460,7 @@ const DashboardLayout = () => {
       { path: "/dashboard/staff/token", label: "Token Generator", icon: TokenGeneratorIcon },
       { path: "/dashboard/staff/campaigns", label: "Campaigns", icon: CampaignIcon },
       { path: "/dashboard/staff/track_service", label: "Track Service", icon: TrackServiceIcon },
+      { path: "/dashboard/staff/bills", label: "Bills & Renewals", icon: BillsIcon },
       { path: "/dashboard/staff/customers", label: "Customers Profile", icon: CustomersIcon }
     ],
     // Staff work + the centre's accounts and the settings the accounts need.
@@ -486,6 +489,7 @@ const DashboardLayout = () => {
       { path: "/dashboard/staff/token", label: "Token Generator", icon: TokenGeneratorIcon },
       { path: "/dashboard/staff/campaigns", label: "Campaigns", icon: CampaignIcon },
       { path: "/dashboard/staff/track_service", label: "Track Service", icon: TrackServiceIcon },
+      { path: "/dashboard/staff/bills", label: "Bills & Renewals", icon: BillsIcon },
       { path: "/dashboard/staff/customers", label: "Customers Profile", icon: CustomersIcon },
       { path: "/dashboard/supervisor/settings", label: "Settings", icon: SettingsIcon }
     ],
@@ -499,7 +503,9 @@ const DashboardLayout = () => {
   };
 
   // Get user-specific navigation
-  const userNavigation = roleNavigation[role] || [];
+  // (Bills & Renewals is only for the staff who do that work)
+  const billsAllowed = useBillsAccess();
+  const userNavigation = (roleNavigation[role] || []).filter((item) => billsAllowed || item.label !== "Bills & Renewals");
 
   // Role display names
   const roleDisplayNames = {
@@ -523,7 +529,7 @@ const DashboardLayout = () => {
     "Overview": "Main", "My Dashboard": "Main", "Team Overview": "Main", "Home": "Main",
     "Calendar": "Workspace", "My Tasks": "Workspace", "Notes": "Workspace", "Messenger": "Workspace",
     "Notifications": "Workspace", "Knowledge Hub": "Workspace",
-    "Service Entry": "Operations", "Track Service": "Operations", "Service Logs": "Operations", "Agent Summary": "Operations",
+    "Service Entry": "Operations", "Track Service": "Operations", "Service Logs": "Operations", "Agent Summary": "Operations", "Bills & Renewals": "Operations",
     "Service Management": "Operations", "Document Types": "Operations", "Token Generator": "Operations", "Pending Payments": "Operations",
     "Leads": "Operations", "Campaigns": "Operations", "Customers Profile": "Operations", "Customers": "Operations",
     "My Services": "Operations", "My Documents": "Operations", "Approvals": "Operations",
@@ -1560,6 +1566,7 @@ const PhoneDeskIcon = createIcon("M12 16H5a2 2 0 01-2-2V6a2 2 0 012-2h13a2 2 0 0
 // A cloud with an arrow going up
 const CustomerUploadIcon = createIcon("M7 16a4 4 0 01-.88-7.9A5 5 0 1115.9 6h.1a5 5 0 011 9.9M9 13l3-3m0 0l3 3m-3-3v11");
 const ServiceLogsIcon = createIcon("M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01");
+const BillsIcon = createIcon("M9 14l6-6M9.5 8.5h.01M14.5 13.5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l3.5-2 3.5 2 3.5-2 3.5 2z");
 const KnowledgeHubIcon = createIcon("M12 2a7 7 0 00-4 12.74V17a1 1 0 001 1h6a1 1 0 001-1v-2.26A7 7 0 0012 2zm-2 18h4m-3 2h2");
 const LiveScreensIcon = createIcon("M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z");
 export default DashboardLayout;

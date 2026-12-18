@@ -4,10 +4,11 @@ import {
   FiMessageSquare, FiCheckSquare, FiCalendar, FiEdit3, FiCreditCard, FiTrendingUp, FiDollarSign,
   FiClock, FiSearch, FiUsers, FiBookOpen, FiTag, FiTarget, FiBell, FiUser, FiVolume2, FiPlusCircle,
   FiChevronRight, FiBook, FiCheckCircle, FiList, FiBriefcase, FiSettings, FiCamera, FiInbox, FiSmartphone,
-  FiPenTool, FiImage, FiUploadCloud, FiClipboard,
+  FiPenTool, FiImage, FiUploadCloud, FiClipboard, FiRepeat,
 } from "react-icons/fi";
 import { useNotifications } from "../../context/NotificationContext";
 import MyAvatar from "@/components/phone/MyAvatar";
+import useBillsAccess from "@/hooks/useBillsAccess";
 
 /* "More" in the phone bottom bar: every staff page as a grid, so nothing is more
    than two taps away without opening the side menu. Keep the list in step with the
@@ -29,6 +30,7 @@ const ITEMS = [
   { to: "/dashboard/staff/performance", label: "Performance", icon: FiTrendingUp },
   { to: "/dashboard/staff/track_service", label: "Track service", icon: FiSearch },
   { to: "/dashboard/staff/track_service/my-checks", label: "My checks", icon: FiClipboard },
+  { to: "/dashboard/staff/bills", label: "Bills & renewals", icon: FiRepeat, bills: true },
   { to: "/dashboard/staff/customers", label: "Customers", icon: FiUser },
   { to: "/dashboard/staff/token", label: "Token generator", icon: FiTag },
   { to: "/dashboard/staff/leads", label: "Leads", icon: FiTarget },
@@ -54,6 +56,7 @@ const StaffMore = () => {
   const role = localStorage.getItem("role") || "staff";
   const { unreadCount: notifications } = useNotifications();
   const badges = { notifications };
+  const billsAllowed = useBillsAccess(); // only for the staff who do that work
 
   return (
     <div className="-m-3 min-h-full bg-navy-50 md:rounded-2xl p-4 pb-6 sm:-m-5 md:m-0 md:max-w-2xl">
@@ -90,7 +93,7 @@ const StaffMore = () => {
       )}
 
       <nav aria-label="All pages" className={`${role === "supervisor" ? "" : "mt-4 "}grid grid-cols-3 gap-2`}>
-        {ITEMS.map(({ to, label, icon: Icon, badge }) => {
+        {ITEMS.filter((i) => billsAllowed || !i.bills).map(({ to, label, icon: Icon, badge }) => {
           const count = badge ? badges[badge] : 0;
           return (
             <Link key={to} to={to} className="relative flex min-h-[88px] flex-col items-center justify-center gap-1.5 rounded-2xl bg-white px-1 text-center shadow-sm">

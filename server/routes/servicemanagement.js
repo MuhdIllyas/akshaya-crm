@@ -22,6 +22,7 @@ import {
 import { addDays as addDaysYMD } from '../utils/dates.js';
 import { normalizeStatusList, DEFAULT_STATUS_LIST, setInitialStatus } from "../utils/statusLists.js";
 import { normalizeFieldList, saveEntryFields } from "../utils/trackingFields.js";
+import { planEntryBill, saveEntryBill, entryBill, removeEntryBill, syncEntryBill } from "../utils/bills.js";
 
 // Save the expiry rule sent with a service / subcategory form (undefined = form didn't send one).
 // A service always has a rule; a subcategory's null means "same as the service".
@@ -294,7 +295,7 @@ router.get('/services', authenticateToken, async (req, res) => {
 
     let query = `
       SELECT 
-        s.id, s.name, s.description, s.website, s.status, s.requires_workflow, s.has_expiry, s.expiry_rule, s.status_list, s.tracking_fields, s.portal,
+        s.id, s.name, s.description, s.website, s.status, s.requires_workflow, s.has_expiry, s.expiry_rule, s.status_list, s.tracking_fields, s.portal, s.service_kind, s.bill_settings,
         s.requires_wallet AS master_requires_wallet, -- set by the superadmin
         sc.wallet_id,
         COALESCE(sc.department_charge, 0) AS department_charges,
@@ -1205,7 +1206,7 @@ router.get('/categories', authenticateToken, async (req, res) => {
     if (!Number.isInteger(targetCentreId)) {
       const { rows } = await client.query(`
         SELECT s.id, s.name, s.description, s.website, s.status,
-               s.wallet_id, s.requires_wallet, s.requires_workflow, s.has_expiry, s.expiry_rule, s.status_list, s.tracking_fields, s.portal,
+               s.wallet_id, s.requires_wallet, s.requires_workflow, s.has_expiry, s.expiry_rule, s.status_list, s.tracking_fields, s.portal, s.service_kind, s.bill_settings,
                COALESCE(s.department_charges, 0) AS department_charges,
                COALESCE(s.service_charges, 0) AS service_charges,
                (SELECT COALESCE(json_agg(json_build_object(
@@ -1235,7 +1236,7 @@ router.get('/categories', authenticateToken, async (req, res) => {
     const query = `
       SELECT 
         s.id, s.name, s.description, s.website, s.status,
-        s.requires_workflow, s.has_expiry, s.expiry_rule, s.status_list, s.tracking_fields, s.portal,
+        s.requires_workflow, s.has_expiry, s.expiry_rule, s.status_list, s.tracking_fields, s.portal, s.service_kind, s.bill_settings,
         sc.wallet_id, 
         COALESCE(sc.department_charge, 0) AS department_charges,
         COALESCE(sc.service_charge, 0) AS service_charges,
@@ -1289,6 +1290,8 @@ router.get('/categories', authenticateToken, async (req, res) => {
       status_list: category.status_list,
       tracking_fields: category.tracking_fields,
       portal: category.portal || null,
+      service_kind: category.service_kind,
+      bill_settings: category.bill_settings,
       required_documents: category.required_documents || [],
       subcategories: (category.subcategories || []).map(sub => ({
         id: sub.id,
@@ -1776,7 +1779,7 @@ router.get('/entries', authenticateToken, async (req, res) => {
         balanceAmount: parseFloat(entry.total_charges) - paidAmount,
 
         expiryDate: entry.expiry_date
-          ? entry.expiry_date.toISOString().split('T')[0]
+          ? istParts(entry.expiry_date).ymd
           : null,
 
         status: entry.status,
@@ -1903,7 +1906,7 @@ router.get('/entry/:tokenId', authenticateToken, async (req, res) => {
       paidAmount: paymentsResult.rows.filter(p => p.status === 'received').reduce((sum, p) => sum + parseFloat(p.amount), 0),
       pendingAmount: paymentsResult.rows.filter(p => p.status === 'pending').reduce((sum, p) => sum + parseFloat(p.amount), 0),
       balanceAmount: parseFloat(entry.total_charges) - paymentsResult.rows.filter(p => p.status === 'received').reduce((sum, p) => sum + parseFloat(p.amount), 0),
-      expiryDate: entry.expiry_date ? entry.expiry_date.toISOString().split('T')[0] : null,
+      expiryDate: entry.expiry_date ? istParts(entry.expiry_date).ymd : null,
       status: entry.status,
       notes_count: parseInt(entry.notes_count) || 0,
       
@@ -1979,7 +1982,8 @@ router.post('/entry', authenticateToken, async (req, res) => {
     customerServiceId,
     team_id,
     trackingValues,
-    applicationNumber
+    applicationNumber,
+    bill // which saved bill this pays, for a service that is a bill (utils/bills.js)
   } = req.body;
 
   const isQuickEntry = customerName == null && phone == null && tokenId == null;
@@ -2077,6 +2081,7 @@ router.post('/entry', authenticateToken, async (req, res) => {
 
     let serviceName = 'Quick Service', subcategoryName = null, resolvedServiceWalletId = null;
     let finalExpiryDate = null;
+    let billPlan = null;
 
     if (!isQuickEntry) {
       // 1. Fetch Master Data for Name and Expiry
@@ -2089,7 +2094,12 @@ router.post('/entry', authenticateToken, async (req, res) => {
       serviceName = service.name;
       
       // Worked out from the service's expiry rule; only a "staff enter the date" rule uses expiryDate
-      finalExpiryDate = (await resolveEntryExpiry(client, {
+      // A bill that is being followed has its own next date instead
+      billPlan = await planEntryBill(client, {
+        input: bill, centreId, serviceId: finalCategoryId, subcategoryId: finalSubcategoryId,
+        name: finalCustomerName, phone: customerPhone || phone,
+      });
+      finalExpiryDate = billPlan ? billPlan.expiryDate : (await resolveEntryExpiry(client, {
         categoryId: finalCategoryId, subcategoryId: finalSubcategoryId, given: expiryDate,
       })).date;
 
@@ -2156,10 +2166,11 @@ router.post('/entry', authenticateToken, async (req, res) => {
       const aadhaarFor = (() => { const a = aadhaarColumns(customerAadhaar); return a && !a.invalid ? a : null; })();
       const trackingIns = await client.query(
         `INSERT INTO service_tracking (service_entry_id, assigned_to, status, current_step, progress, aadhaar, email, updated_at, aadhaar_hash, aadhaar_last4)
-         VALUES ($1, $2, 'pending', 'Application Received', 0, $3, $4, NOW(), $5, $6)
+         VALUES ($1, $2, $7, 'Application Received', 0, $3, $4, NOW(), $5, $6)
          RETURNING id`,
         // masked Aadhaar + fingerprint, never the full number
-        [serviceEntryId, req.user.id, aadhaarFor?.aadhaar ?? null, customerEmail || null, aadhaarFor?.aadhaar_hash ?? null, aadhaarFor?.aadhaar_last4 ?? null]
+        [serviceEntryId, req.user.id, aadhaarFor?.aadhaar ?? null, customerEmail || null, aadhaarFor?.aadhaar_hash ?? null, aadhaarFor?.aadhaar_last4 ?? null,
+          billPlan ? 'completed' : 'pending'] // a paid bill has nothing left to track
       );
       // first status from the service's status list
       await setInitialStatus(client, trackingIns.rows[0].id, { changedBy: req.user.id });
@@ -2168,6 +2179,7 @@ router.post('/entry', authenticateToken, async (req, res) => {
         categoryId: finalCategoryId, subcategoryId: finalSubcategoryId,
         values: trackingValues, applicationNumber, label: serviceName,
       });
+      if (billPlan) await saveEntryBill(client, billPlan, { entryId: serviceEntryId, amount: finalDepartmentCharge, staffId });
     }
 
     // Department fee: only this centre's own configured wallet (see deptWalletFor)
@@ -2413,9 +2425,13 @@ router.post('/entry/bulk', authenticateToken, async (req, res) => {
         label: serviceNameById.get(Number(svc.categoryId)) || 'Service',
       });
 
-      const { date: svcExpiryDate } = await resolveEntryExpiry(client, {
-        categoryId: svc.categoryId, subcategoryId: svc.subcategoryId, given: svc.expiryDate,
+      // A bill that is being followed has its own next date; anything else follows the expiry rule
+      const billPlan = await planEntryBill(client, {
+        input: svc.bill, centreId, serviceId: svc.categoryId, subcategoryId: svc.subcategoryId, name: customerName, phone,
       });
+      const svcExpiryDate = billPlan ? billPlan.expiryDate : (await resolveEntryExpiry(client, {
+        categoryId: svc.categoryId, subcategoryId: svc.subcategoryId, given: svc.expiryDate,
+      })).date;
 
       // --- DATABASE INSERTIONS ---
       // A. Insert Service Entry
@@ -2438,9 +2454,9 @@ router.post('/entry/bulk', authenticateToken, async (req, res) => {
       // B. Insert Tracking
       const trackingIns = await client.query(`
         INSERT INTO service_tracking (service_entry_id, assigned_to, status, current_step, progress, updated_at)
-        VALUES ($1, $2, 'pending', 'Application Received', 0, NOW())
+        VALUES ($1, $2, $3, 'Application Received', 0, NOW())
         RETURNING id
-      `, [newEntryId, staffId]);
+      `, [newEntryId, staffId, billPlan ? 'completed' : 'pending']); // a paid bill has nothing left to track
       await setInitialStatus(client, trackingIns.rows[0].id, { changedBy: req.user.id });
 
       // Fetch Service Name for Logging
@@ -2452,6 +2468,7 @@ router.post('/entry/bulk', authenticateToken, async (req, res) => {
         values: svc.trackingValues, applicationNumber: svc.applicationNumber,
         label: services.length > 1 ? serviceName : null,
       });
+      if (billPlan) await saveEntryBill(client, billPlan, { entryId: newEntryId, amount: svcDept, staffId });
 
       // C. Process Department Charges (Deduction)
       if (deptWalletId && svcDept > 0) {
@@ -2730,8 +2747,14 @@ router.put('/entry/:id', authenticateToken, async (req, res) => {
 
     // Expiry: auto rules are worked out again from the application date (the service or
     // subcategory may have changed); a manual rule takes the date sent; no expiry clears it.
+    // An entry that paid a bill keeps the bill's own date, unless it is turned into another service.
     let finalExpiry; // undefined = leave as it is
-    {
+    let paidBill = await entryBill(client, existingEntry.id);
+    if (paidBill && Number(paidBill.service_id) !== Number(finalCategoryId)) {
+      await removeEntryBill(client, existingEntry.id);
+      paidBill = null;
+    }
+    if (!paidBill) {
       // created_at is a local (IST) timestamp: let the database give its date, as reports do
       const appliedOn = (await client.query(
         `SELECT to_char(created_at, 'YYYY-MM-DD') AS d FROM service_entries WHERE id = $1`, [existingEntry.id]
@@ -2787,6 +2810,11 @@ router.put('/entry/:id', authenticateToken, async (req, res) => {
     const updateQuery = `UPDATE service_entries SET ${updateFields.join(', ')} WHERE id = $${paramIndex} RETURNING *`;
     const result = await client.query(updateQuery, updateValues);
     let updatedEntry = result.rows[0];
+    if (paidBill) {
+      await syncEntryBill(client, updatedEntry.id, {
+        amount: updatedEntry.department_charges, name: updatedEntry.customer_name, phone: updatedEntry.phone,
+      });
+    }
 
     // ====================================================================
     // 🔥 FIX: MATHEMATICAL RE-EVALUATION OF STATUS
@@ -2917,7 +2945,7 @@ router.put('/entry/:id', authenticateToken, async (req, res) => {
       paidAmount: paymentsResult.rows.filter(p => p.status === 'received').reduce((sum, p) => sum + parseFloat(p.amount), 0),
       pendingAmount: paymentsResult.rows.filter(p => p.status === 'pending').reduce((sum, p) => sum + parseFloat(p.amount), 0),
       balanceAmount: parseFloat(updatedEntry.total_charges) - paymentsResult.rows.filter(p => p.status === 'received').reduce((sum, p) => sum + parseFloat(p.amount), 0),
-      expiryDate: updatedEntry.expiry_date ? updatedEntry.expiry_date.toISOString().split('T')[0] : null,
+      expiryDate: updatedEntry.expiry_date ? istParts(updatedEntry.expiry_date).ymd : null,
       status: updatedEntry.status,
       payments: paymentsResult.rows.map(p => ({ id: p.id, wallet: p.wallet_id, walletName: p.wallet_name, method: p.wallet_type === 'cash' ? 'cash' : 'wallet', amount: parseFloat(p.amount), status: p.status })),
       customerServiceId: updatedEntry.customer_service_id,
@@ -2979,6 +3007,7 @@ router.get('/expiry-review', authenticateToken, async (req, res) => {
          LEFT JOIN staff sf ON sf.id = se.staff_id
         WHERE (se.expiry_date IS NOT NULL
                OR COALESCE(sc.expiry_rule->>'type', sv.expiry_rule->>'type') IN ('after', 'yearly'))
+          AND NOT EXISTS (SELECT 1 FROM bill_cycles bc WHERE bc.entry_id = se.id) -- a bill has its own date
           AND ($1::int IS NULL OR sf.centre_id = $1)
         ORDER BY se.created_at DESC`,
       [centreId]
@@ -3199,7 +3228,10 @@ router.delete('/entry/:id/force', authenticateToken, async (req, res) => {
     // 4d. Delete Tracking History
     await client.query('DELETE FROM service_tracking WHERE service_entry_id = $1', [id]);
 
-    // 4e. Delete the Service Entry
+    // 4e. A bill this entry paid is unpaid again (Bills & Renewals)
+    await removeEntryBill(client, id);
+
+    // 4f. Delete the Service Entry
     await client.query('DELETE FROM service_entries WHERE id = $1', [id]);
 
     // ====================================================================

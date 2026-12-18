@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { FiArrowLeft, FiCheckCircle, FiPlus, FiRefreshCw, FiTrash2 } from "react-icons/fi";
 import { createServiceEntry, getCategories, getWallets } from "/src/services/serviceService";
 import { effectiveRule, isAuto, computeExpiry } from "@/utils/expiryRules";
@@ -7,6 +7,8 @@ import { todayIST } from "@/utils/dates";
 import { resolveFields, missingFields, APPLICATION_NUMBER } from "@/utils/trackingFields";
 import TrackingFieldsInputs from "@/components/tracking/TrackingFieldsInputs";
 import NumberWarning from "@/components/tracking/NumberWarning";
+import BillFields from "@/components/bills/BillFields";
+import { billPayload, billProblem, followsBill, isBillService } from "@/utils/bills";
 
 /* /dashboard/staff/new-entry — the entry form for a phone: one customer, one service,
    how they paid. It saves through the same POST /entry as the desk form, so wallets,
@@ -18,7 +20,7 @@ const field = "min-h-[48px] w-full rounded-lg border border-slate-400 bg-white p
 const label = "mb-1 block text-sm font-semibold text-slate-800";
 const Err = ({ children }) => (children ? <p className="mt-1 text-sm text-red-700">{children}</p> : null);
 
-const blank = { customerName: "", phone: "", category: "", subcategory: "", dept: "", sc: "", expiryDate: "", details: {} };
+const blank = { customerName: "", phone: "", category: "", subcategory: "", dept: "", sc: "", expiryDate: "", details: {}, bill: null, wantedBill: null };
 const homePath = () => `/dashboard/${localStorage.getItem("role") === "supervisor" ? "supervisor" : "staff"}`;
 
 const StaffQuickEntry = () => {
@@ -47,6 +49,24 @@ const StaffQuickEntry = () => {
   };
   useEffect(load, []);
 
+  // "Enter the payment" on Bills & Renewals: the customer, the service and the bill are filled in
+  const { state: navState } = useLocation();
+  useEffect(() => {
+    const b = navState?.prefillBill;
+    if (!b || !categories) return;
+    window.history.replaceState({}, document.title); // don't refill on refresh
+    const cat = categories.find((c) => c.id === b.serviceId);
+    const s = cat?.subcategories?.find((x) => x.id === b.subcategoryId);
+    const dept = Number(s?.department_charges || 0);
+    const sc = Number(s?.service_charges || 0);
+    setForm({
+      ...blank, customerName: b.name || "", phone: b.phone || "", wantedBill: b.accountId,
+      category: cat ? String(cat.id) : "", subcategory: s ? String(s.id) : "", dept: s ? String(dept) : "", sc: s ? String(sc) : "",
+    });
+    setPayments([{ wallet: "", amount: dept + sc > 0 ? String(dept + sc) : "" }]);
+     
+  }, [navState, categories]);
+
   const category = useMemo(() => (categories || []).find((c) => String(c.id) === form.category), [categories, form.category]);
   const subs = category?.subcategories || [];
   const sub = subs.find((s) => String(s.id) === form.subcategory);
@@ -61,7 +81,7 @@ const StaffQuickEntry = () => {
 
   const set = (k) => (e) => { setForm((f) => ({ ...f, [k]: e.target.value })); setErrors((x) => ({ ...x, [k]: "", form: "" })); };
   const pickCategory = (e) => {
-    setForm((f) => ({ ...f, category: e.target.value, subcategory: "", dept: "", sc: "", expiryDate: "", details: {} }));
+    setForm((f) => ({ ...f, category: e.target.value, subcategory: "", dept: "", sc: "", expiryDate: "", details: {}, bill: null, wantedBill: null }));
     setErrors((x) => ({ ...x, category: "", form: "" }));
   };
   const pickSub = (e) => {
@@ -72,6 +92,11 @@ const StaffQuickEntry = () => {
     // One payment row filled with the whole amount: the usual case is one tap on the wallet
     setPayments((rows) => (rows.length === 1 ? [{ ...rows[0], amount: s && dept + sc > 0 ? String(dept + sc) : "" }] : rows));
     setErrors((x) => ({ ...x, subcategory: "", form: "" }));
+  };
+  // The chosen bill's amount is already known: it is the department fee
+  const fillAmount = (amount) => {
+    setForm((f) => ({ ...f, dept: String(amount) }));
+    setPayments((rows) => (rows.length === 1 ? [{ ...rows[0], amount: String(amount + Number(form.sc || 0)) }] : rows));
   };
   const setPay = (i, k) => (e) => {
     setPayments((rows) => rows.map((r, j) => (j === i ? { ...r, [k]: e.target.value } : r)));
@@ -91,7 +116,9 @@ const StaffQuickEntry = () => {
     if (!form.subcategory) errs.subcategory = "Choose the type.";
     if (form.dept === "" || !Number.isFinite(dept) || dept < 0) errs.dept = "Enter an amount.";
     if (form.sc === "" || !Number.isFinite(sc) || sc < 0) errs.sc = "Enter an amount.";
-    if (rule?.type === "manual" && !form.expiryDate) errs.expiryDate = "Enter the expiry date.";
+    const billWrong = billProblem(category, form.bill);
+    if (billWrong) errs.bill = `${billWrong}.`;
+    if (rule?.type === "manual" && !followsBill(category, form.bill) && !form.expiryDate) errs.expiryDate = "Enter the expiry date.";
     if (tMissing.length) errs.details = `Enter ${tMissing.map((f) => f.label).join(", ")}.`;
 
     const rows = payments.filter((p) => p.wallet || p.amount !== "");
@@ -125,7 +152,8 @@ const StaffQuickEntry = () => {
         totalCharge: sc + dept,
         serviceWalletId: null, // the server uses the wallet set up for this service
         status: balance > 0 ? "pending" : "completed",
-        expiryDate: rule?.type === "manual" ? form.expiryDate : null,
+        expiryDate: rule?.type === "manual" && !followsBill(category, form.bill) ? form.expiryDate : null,
+        bill: billPayload(category, form.bill),
         payments: list,
         staffId: Number(localStorage.getItem("id")),
         trackingValues: Object.fromEntries(Object.entries(form.details).filter(([k]) => k !== APPLICATION_NUMBER)),
@@ -223,6 +251,26 @@ const StaffQuickEntry = () => {
           </div>
         )}
 
+        {sub && isBillService(category) && (
+          <div>
+            <BillFields
+              key={category.id}
+              service={category}
+              subcategory={sub}
+              phone={form.phone}
+              value={form.bill}
+              wanted={form.wantedBill}
+              showError={!!errors.bill}
+              onAmount={fillAmount}
+              onChange={(bill) => {
+                setForm((f) => ({ ...f, bill }));
+                setErrors((x) => ({ ...x, bill: "", expiryDate: "", form: "" }));
+              }}
+            />
+            {form.bill?.choice && <Err>{errors.bill}</Err>}
+          </div>
+        )}
+
         {tFields.length > 0 && (
           <div className="rounded-xl border border-slate-300 bg-slate-50 p-3">
             <p className="mb-3 text-sm font-semibold text-slate-800">Details for tracking</p>
@@ -258,14 +306,14 @@ const StaffQuickEntry = () => {
               </div>
             </div>
 
-            {rule?.type === "manual" && (
+            {rule?.type === "manual" && !followsBill(category, form.bill) && (
               <div>
                 <label htmlFor="qe-exp" className={label}>Expiry date</label>
                 <input id="qe-exp" type="date" min={todayIST()} value={form.expiryDate} onChange={set("expiryDate")} className={field} aria-invalid={!!errors.expiryDate} />
                 <Err>{errors.expiryDate}</Err>
               </div>
             )}
-            {isAuto(rule) && (
+            {isAuto(rule) && !followsBill(category, form.bill) && (
               <p className="px-1 text-sm text-slate-600">Expires on {new Date(`${computeExpiry(rule, todayIST())}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })} (set automatically).</p>
             )}
 

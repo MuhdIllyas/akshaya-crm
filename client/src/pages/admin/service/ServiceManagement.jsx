@@ -22,6 +22,7 @@ import ExpiryRuleField from "@/components/ExpiryRuleField";
 import StatusListSection from "@/components/tracking/StatusListSection";
 import TrackingFieldsSection from "@/components/tracking/TrackingFieldsSection";
 import PortalSection from "@/components/tracking/PortalSection";
+import BillSettingsSection from "@/components/bills/BillSettingsSection";
 import { serviceRule, describeRule } from "@/utils/expiryRules";
 
 /* ---------------- shared styles ---------------- */
@@ -824,6 +825,12 @@ const ServiceManagement = () => {
                               <p className="text-xs text-slate-500">No documents listed.</p>
                             )}
                           </section>
+
+                          <BillSettingsSection
+                            service={service}
+                            canEdit={["admin", "superadmin"].includes(localStorage.getItem("role"))}
+                            onSaved={refetchServices}
+                          />
 
                           <StatusListSection
                             service={service}
