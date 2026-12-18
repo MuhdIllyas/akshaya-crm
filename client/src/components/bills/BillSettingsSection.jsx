@@ -78,6 +78,7 @@ function Editor({ service, subcategory, onClose, onSaved }) {
   const [choices, setChoices] = useState(old?.due?.choices || [3, 6, 12]);
   const [remindDays, setRemindDays] = useState(old?.remindDays || 10);
   const [site, setSite] = useState(old?.site || "");
+  const [nameMl, setNameMl] = useState(old?.nameMl || "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -107,7 +108,7 @@ function Editor({ service, subcategory, onClose, onSaved }) {
     const due = type === "after_bill" ? { type, months } : type === "yearly" ? { type, ...date } : { type, choices };
     setBusy(true);
     try {
-      const settings = kind === "bill" ? { fields: list, due, remindDays, maxReminders: old?.maxReminders ?? 2, site: site || null } : null;
+      const settings = kind === "bill" ? { fields: list, due, remindDays, maxReminders: old?.maxReminders ?? 2, nameMl, site: site || null } : null;
       if (subcategory) await saveTypeBillSettings(service.id, subcategory.id, settings);
       else await saveBillSettings(service.id, kind, settings);
       toast.success(`${title} saved`);
@@ -255,6 +256,11 @@ function Editor({ service, subcategory, onClose, onSaved }) {
                   </div>
                 </fieldset>
               )}
+
+              <div>
+                <label htmlFor="bs-ml" className={labelCls}>Name in Malayalam reminders <span className="font-normal text-slate-600">(optional)</span></label>
+                <input id="bs-ml" lang="ml" maxLength={60} placeholder="ഭൂനികുതി" value={nameMl} onChange={(e) => setNameMl(e.target.value)} className={control} />
+              </div>
 
               <div>
                 <label htmlFor="bs-site" className={labelCls}>Fetch the amount from</label>

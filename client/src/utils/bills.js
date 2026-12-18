@@ -146,3 +146,7 @@ export function billPayload(service, value, phone) {
     remindOk: !!value.remindOk,
   };
 }
+
+// The languages a reminder can be sent in; the first is offered first
+export const LANGUAGES = [["ml", "Malayalam"], ["en", "English"]];
+export const languageName = (lang) => LANGUAGES.find(([k]) => k === lang)?.[1] || "";

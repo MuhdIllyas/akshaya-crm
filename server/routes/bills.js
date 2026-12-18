@@ -3,6 +3,7 @@
 
 import express from "express";
 import pool from "../db.js";
+import { io } from "../server.js";
 import { authMiddleware } from "./staff.js";
 import { scheduleForEachOrg } from "../tenancy/jobs.js";
 import { logActivity } from "../utils/activityLogger.js";
@@ -10,6 +11,7 @@ import {
   accountsForPhone, canWorkBills, closeUnpaid, findTwin, getBill, listBills, loadBillService, lockOpen,
   normalizeBillSettings, phone10, recordBill, recordContact, recordNotOut, rekeyAccounts, rollBills, stopBill, undoAction, updateAccount,
 } from "../utils/bills.js";
+import { reminderPreview, sendReminder } from "../utils/billReminders.js";
 import { getFetched, refreshFetch, startFetch } from "../utils/billSites.js";
 
 const router = express.Router();
@@ -142,7 +144,7 @@ router.put("/accounts/:accountId", route(async (req, res) => {
 router.get("/:id", route(async (req, res) => {
   const bill = await getBill(id(req.params.id), centreOf(req));
   if (!bill) return res.status(404).json({ error: "That bill is no longer open" });
-  res.json(bill);
+  res.json({ ...bill, reminder: await reminderPreview(bill) });
 }));
 
 // One action on an open period. The activity log names the service and customer, never the bill's details.
@@ -162,7 +164,8 @@ const action = (path, label, fn) =>
 
 action("bill", "Bill Amount Saved", (db, locked, req) => recordBill(db, locked, req.body || {}));
 action("notout", "Bill Not Out Yet", (db, locked, req) => recordNotOut(db, locked, req.body || {}));
-action("contact", "Customer Contacted About Bill", (db, locked, req) => recordContact(db, locked, req.body || {}, req.user.id));
+action("contact", "Customer Contacted About Bill", (db, locked, req) => recordContact(db, locked, { how: req.body?.how }, req.user.id));
+action("remind", "Bill Reminder Sent on WhatsApp", (db, locked, req) => sendReminder(db, locked, req.body || {}, req.user.id, io));
 action("elsewhere", "Bill Paid Elsewhere", (db, locked, req) => closeUnpaid(db, locked, "elsewhere", req.user.id, { billDate: req.body?.billDate }));
 action("skip", "Bill Reminder Skipped", (db, locked, req) => closeUnpaid(db, locked, "skipped", req.user.id));
 action("stop", "Bill No Longer Followed", (db, locked) => stopBill(db, locked));

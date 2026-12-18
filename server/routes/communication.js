@@ -3,6 +3,7 @@ import pool from '../db.js';
 import jwt from 'jsonwebtoken';
 import { whatsappWebhookUrl } from '../tenancy/links.js';
 import { featureEnabled } from '../tenancy/limits.js';
+import { TEMPLATE_WORDING } from '../utils/billReminders.js';
 
 const router = express.Router();
 
@@ -227,5 +228,8 @@ router.put('/accounts/:id/mappings', authenticateSuperadmin, async (req, res) =>
     client.release();
   }
 });
+
+// The wording Sahayi expects of its bill reminder template, to copy when the template is created
+router.get('/bill-reminder-wording', authenticateSuperadmin, (req, res) => res.json(TEMPLATE_WORDING));
 
 export default router;

@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import axios from "axios";
 import { toast } from "react-toastify";
+import TemplateWording from "./TemplateWording";
 import { FiPlus, FiMessageSquare, FiSettings, FiCopy, FiCheck, FiEdit, FiPower, FiGlobe, FiShield } from "react-icons/fi";
 import OnlineBookingSettings from "./OnlineBookingSettings";
 import SignInHistory from "../../components/security/SignInHistory";
@@ -35,6 +36,7 @@ const CommunicationSettings = () => {
     { key: "document_ready", label: "Document Ready - Public" },
     { key: "passport_appointment_reminder", label: "Passport Appointment Reminder" },
     { key: "document_submission_reminder", label: "Document Submission Reminder" },
+    { key: "bill_reminder", label: "Bill Reminder (Malayalam + English)" },
     { key: "scheduled_report", label: "Scheduled Report (figures + PDF)" }
   ];
 
@@ -422,6 +424,7 @@ const CommunicationSettings = () => {
                       disabled={!selectedMappingAccount}
                       className={`${inputCls} md:max-w-xl`}
                     />
+                    {event.key === "bill_reminder" && <TemplateWording />}
                   </div>
                 </div>
               ))}

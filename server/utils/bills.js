@@ -6,6 +6,7 @@
 //        | { type: "yearly", month: 3, day: 31 } paid until the same date every year (land, building tax)
 //        | { type: "period", choices: [3,6,12] } paid until the end of the period paid for (months)
 //     remindDays: 10, maxReminders: 2,
+//     nameMl: "ഭൂനികുതി" | null          its name in Malayalam messages, else the usual one (billReminders.js)
 //     site: "kseb" | "knrk" | "motor" | null } website the amount can be fetched from (billSites.js)
 // A type (sub-category) can have its own bill_settings, such as one welfare fund of several. Its
 // bills are then kept apart from the service's other bills: the type is their `scope`.
@@ -87,6 +88,7 @@ export function normalizeBillSettings(raw) {
     due,
     remindDays: whole(raw.remindDays ?? 10, 1, 60, "Reminders can start 1 to 60 days before"),
     maxReminders: whole(raw.maxReminders ?? 2, 1, 5, "Choose 1 to 5 reminders"),
+    nameMl: String(raw.nameMl || "").trim().replace(/\s+/g, " ").slice(0, 60) || null,
     site,
   };
 }
@@ -94,7 +96,7 @@ export function normalizeBillSettings(raw) {
 /* ---------- details ---------- */
 
 /** The details that tell two bills apart: not a mobile, nor a date of birth. */
-const identifying = (fields) => fields.filter((f) => !f.type);
+export const identifying = (fields) => fields.filter((f) => !f.type);
 
 /** Clean submitted details to the service's fields. Unknown keys are dropped. */
 export function cleanDetails(fields, values) {
@@ -171,7 +173,7 @@ const CYCLE = `c.id, c.account_id, c.prev_id, c.state, ${D("c.expected_on")} AS 
 export async function loadBillService(db, serviceId, subcategoryId = null) {
   const { rows } = await db.query(
     `SELECT s.id, s.name, s.service_kind, COALESCE(t.bill_settings, s.bill_settings) AS bill_settings,
-            CASE WHEN t.bill_settings IS NOT NULL THEN t.id END AS scope
+            CASE WHEN t.bill_settings IS NOT NULL THEN t.id END AS scope, CASE WHEN t.bill_settings IS NOT NULL THEN t.name END AS type_name
        FROM services s LEFT JOIN subcategories t ON t.id = $2 AND t.service_id = s.id WHERE s.id = $1`,
     [parseInt(serviceId, 10) || 0, parseInt(subcategoryId, 10) || null]);
   const s = rows[0];
@@ -453,10 +455,10 @@ export async function recordNotOut(db, locked, { billDate } = {}, today = todayI
 }
 
 /** Staff contacted the customer. Without an answer the bill stays where it is, to try again. */
-export async function recordContact(db, locked, { how } = {}, staffId) {
+export async function recordContact(db, locked, { how, lang = null } = {}, staffId) {
   if (!CONTACTS.includes(how)) throw httpErr(400, "Choose how the customer was contacted");
   const { rows } = await db.query(
-    "INSERT INTO bill_contacts (cycle_id, how, staff_id) VALUES ($1, $2, $3) RETURNING id", [locked.cycle.id, how, staffId]);
+    "INSERT INTO bill_contacts (cycle_id, how, staff_id, lang) VALUES ($1, $2, $3, $4) RETURNING id", [locked.cycle.id, how, staffId, lang]);
   await remember(db, locked, { contactId: rows[0].id });
   if (how === "no_answer") return;
   await db.query(
@@ -633,8 +635,8 @@ const VIEW_SQL = `CASE
   ELSE 'later' END`;
 
 const billsSql = (centre) => `
-  SELECT c.id, a.id AS account_id, a.centre_id, ${VIEW_SQL} AS view, a.customer_name, a.phone, a.label, a.details, a.remind_ok, a.period_months,
-         s.id AS service_id, s.name AS service_name, CASE WHEN t.bill_settings IS NOT NULL THEN t.name END AS type_name, a.subcategory_id, cfg.bill_settings->'fields' AS fields, cfg.bill_settings->'due' AS due,
+  SELECT c.id, a.id AS account_id, a.centre_id, ${VIEW_SQL} AS view, a.customer_name, a.phone, a.label, a.details, a.remind_ok, a.message_lang, a.period_months,
+         s.id AS service_id, s.name AS service_name, CASE WHEN t.bill_settings IS NOT NULL THEN t.name END AS type_name, a.subcategory_id, cfg.bill_settings->'fields' AS fields, cfg.bill_settings->'due' AS due, cfg.bill_settings->>'nameMl' AS name_ml,
          cfg.bill_settings->>'site' AS site,
          ${D("c.expected_on")} AS expected_on, ${D("c.bill_date")} AS bill_date, ${D("c.due_date")} AS due_date, c.amount,
          ${D("(c.reminded_at AT TIME ZONE 'Asia/Kolkata')")} AS reminded_on, st.name AS reminded_by, c.reminded_how, c.reminder_count,
@@ -709,7 +711,7 @@ export async function getBill(cycleId, centreId, today = todayIST()) {
        FROM bill_cycles c LEFT JOIN service_entries se ON se.id = c.entry_id
       WHERE c.account_id = $1 AND c.state <> 'open' ORDER BY c.id DESC LIMIT 12`, [rows[0].account_id]);
   const contacts = await pool.query(
-    `SELECT x.id, x.how, ${D("(x.created_at AT TIME ZONE 'Asia/Kolkata')")} AS date, st.name AS by
+    `SELECT x.id, x.how, x.lang, ${D("(x.created_at AT TIME ZONE 'Asia/Kolkata')")} AS date, st.name AS by
        FROM bill_contacts x LEFT JOIN staff st ON st.id = x.staff_id
       WHERE x.cycle_id = $1 ORDER BY x.id DESC LIMIT 10`, [cycleId]);
   // the page where the amount can be looked up by hand

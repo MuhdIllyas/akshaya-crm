@@ -4,12 +4,13 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { FiCopy, FiExternalLink, FiPhone, FiRefreshCw } from "react-icons/fi";
+import { FiCopy, FiExternalLink, FiPhone, FiRefreshCw, FiSend } from "react-icons/fi";
 import CustomerPhone from "@/components/contact/CustomerPhone";
 import { billAction, billError, getBill, listBills, updateBillAccount } from "@/services/billsApi";
-import { SITES, billNumber, billService, detailText, digits10, longDate, lowerFirst, monthsText, shortDate } from "@/utils/bills";
+import { SITES, billNumber, billService, detailText, digits10, languageName, longDate, lowerFirst, monthsText, shortDate } from "@/utils/bills";
 import { todayIST } from "@/utils/dates";
 import FetchBill from "@/components/bills/FetchBill";
+import SendReminder from "@/components/bills/SendReminder";
 
 const VIEWS = [
   ["fetch", "To fetch", "A new bill should be out. Look it up and save the amount, or tell the customer without it. The oldest comes first."],
@@ -255,6 +256,7 @@ function Detail({ bill, onDone, onPay, onFailed }) {
   const [changing, setChanging] = useState(false);
   const [found, setFound] = useState(null); // what KSEB showed, when it is not simply a new bill to pay
   const [copied, setCopied] = useState("");
+  const [sending, setSending] = useState(false); // the WhatsApp reminder is open
   const isBill = bill.due.type === "after_bill";
   const name = bill.customer_name;
   const known = !!(bill.amount || (isBill && bill.due_date)); // the amount, or at least the last date to pay
@@ -285,9 +287,22 @@ function Detail({ bill, onDone, onPay, onFailed }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bill.amount, bill.due_date, bill.bill_date]);
 
+  const unsaved = () => {
+    if (!billForm.amount || Number(billForm.amount) === Number(bill.amount)) return false;
+    setError("The amount isn't saved yet. Save it first, or clear it.");
+    return true;
+  };
   const contact = (how) => {
-    if (billForm.amount && Number(billForm.amount) !== Number(bill.amount)) return setError("The amount isn't saved yet. Save it first, or clear it.");
+    if (unsaved()) return undefined;
     return act("contact", `${name}: ${contactName(how)}. Saved.`, { how });
+  };
+  // A sent message can't be taken back, so there is no Undo
+  const send = ({ lang, agreed }) => {
+    if (unsaved()) return undefined;
+    return run(async () => {
+      await billAction(bill.id, "remind", { lang, agreed });
+      setSending(false); // stays open when it fails, to try the other language
+    }, `${name}: reminder sent on WhatsApp in ${languageName(lang)}.`, false);
   };
   const copy = async (k, text) => {
     try {
@@ -329,6 +344,8 @@ function Detail({ bill, onDone, onPay, onFailed }) {
   const lookingUp = isBill ? bill.view === "fetch" : bill.view === "ready" && !known;
   const due = isBill ? bill.expected_on <= todayIST() : true;
   const canTell = ["fetch", "ready", "sent"].includes(bill.view) || (bill.view === "missing" && due);
+  const telling = canTell && !changing && (!editing || bill.view === "missing");
+  const composing = telling && sending;
 
   const openSite = bill.website && (
     <a href={bill.website} target="_blank" rel="noreferrer" className={`${button} ${SITES[bill.site] ? "" : "w-full"}`}>
@@ -394,15 +411,26 @@ function Detail({ bill, onDone, onPay, onFailed }) {
         ))}
       </dl>
 
-      {editing ? (
-        <EditDetails bill={bill} busy={busy} onCancel={bill.view === "missing" ? null : () => setEditing(false)}
-          onSave={(body) => run(() => updateBillAccount(bill.account_id, body), `${name}: details saved`, false).then(() => setEditing(false))} />
-      ) : (lookingUp || changing) && amountForm}
-      {canTell && !changing && (!editing || bill.view === "missing") && (
+      {/* hidden, not removed: what was typed is kept */}
+      <div hidden={composing}>
+        {editing ? (
+          <EditDetails bill={bill} busy={busy} onCancel={bill.view === "missing" ? null : () => setEditing(false)}
+            onSave={(body) => run(() => updateBillAccount(bill.account_id, body), `${name}: details saved`, false).then(() => setEditing(false))} />
+        ) : (lookingUp || changing) && amountForm}
+      </div>
+      {composing && (
+        <SendReminder bill={bill} busy={busy} onSend={send} onCancel={() => { setError(""); setSending(false); }} />
+      )}
+      {telling && !sending && (
         <div role="group" aria-labelledby="b-contact">
           <h3 id="b-contact" className="mb-2 text-sm font-semibold text-slate-900">
             {bill.view === "sent" ? "Contacted again?" : isBill && !bill.amount ? "Or tell the customer without the amount" : "How did you contact the customer?"}
           </h3>
+          {bill.reminder?.ready && (
+            <button type="button" disabled={busy} onClick={() => { setError(""); setSending(!unsaved()); }} className={`${bill.view === "ready" ? primary : button} mb-2 w-full`}>
+              <FiSend className="h-4 w-4" aria-hidden="true" /> Send a reminder on WhatsApp
+            </button>
+          )}
           <div className="grid grid-cols-2 gap-2">
             {CONTACTS.map(([how, text]) => (
               <button key={how} type="button" disabled={busy} onClick={() => contact(how)} className={`${button} px-2`}>{text}</button>
@@ -436,7 +464,7 @@ function Detail({ bill, onDone, onPay, onFailed }) {
           <ul>
             {bill.contacts.map((c) => (
               <li key={c.id} className="flex justify-between gap-3 py-1 text-sm text-slate-700">
-                <span>{contactName(c.how)}{c.by ? `, by ${c.by}` : ""}</span>
+                <span>{contactName(c.how)}{c.lang ? ` in ${languageName(c.lang)}` : ""}{c.by ? `, by ${c.by}` : ""}</span>
                 <span className="shrink-0 tabular-nums">{shortDate(c.date)}</span>
               </li>
             ))}
