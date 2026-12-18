@@ -6,7 +6,7 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { findBill, savedBills } from "@/services/billsApi";
 import { todayIST } from "@/utils/dates";
-import { billDetails, billNumber, digits10, inWords, longDate, lowerFirst, monthsText, nextPeriod, typePeriod } from "@/utils/bills";
+import { billDetails, billNumber, digits10, identifying, inWords, longDate, lowerFirst, monthsText, nextPeriod, typePeriod } from "@/utils/bills";
 
 const control =
   "min-h-[44px] w-full rounded-lg border border-slate-400 bg-white px-3 text-base text-slate-900 focus:border-navy-600 focus:outline-none focus:ring-2 focus:ring-navy-500/30 sm:text-sm";
@@ -99,8 +99,7 @@ export default function BillFields({ service, subcategory, phone, value, onChang
   }, [account?.id, subcategory?.id]);
 
   // A new bill whose number is already saved, perhaps under another phone
-  const identifying = fields.filter((f) => f.type !== "phone");
-  const number = value?.choice === "new" && identifying.every((f) => value.details?.[f.key]?.trim()) ? billNumber(fields, value.details) : "";
+  const number = value?.choice === "new" && identifying(fields).every((f) => value.details?.[f.key]?.trim()) ? billNumber(fields, value.details) : "";
   useEffect(() => {
     setTwin(null);
     if (!number) return undefined;
@@ -178,7 +177,8 @@ export default function BillFields({ service, subcategory, phone, value, onChang
                 const input = (
                   <input
                     id={`${uid}-${f.key}`}
-                    type={isPhone ? "tel" : "text"}
+                    type={isPhone ? "tel" : f.type === "date" ? "date" : "text"}
+                    max={f.type === "date" ? today : undefined}
                     inputMode={isPhone ? "tel" : undefined}
                     autoComplete="off"
                     maxLength={100}

@@ -10,7 +10,7 @@ import {
   accountsForPhone, canWorkBills, closeUnpaid, findTwin, getBill, listBills, loadBillService, lockOpen,
   normalizeBillSettings, phone10, recordBill, recordContact, recordNotOut, rekeyAccounts, rollBills, stopBill, undoAction, updateAccount,
 } from "../utils/bills.js";
-import { getKsebBill, refreshKseb, startKseb } from "../utils/ksebBill.js";
+import { getFetched, refreshFetch, startFetch } from "../utils/billSites.js";
 
 const router = express.Router();
 
@@ -93,11 +93,11 @@ router.use(route(async (req, res, next) => {
   res.status(403).json({ error: "Bills & Renewals is for Customer Relations staff, supervisors and admins" });
 }));
 
-// "Fetch bill" from KSEB's website: staff type KSEB's CAPTCHA, shown to them in Sahayi
+// "Fetch bill" from the biller's website: staff type its CAPTCHA, shown to them in Sahayi
 const ownerOf = (req) => `${req.user.org || ""}:${req.user.id}`;
-router.post("/kseb/start", route(async (req, res) => res.json(await startKseb(ownerOf(req)))));
-router.post("/kseb/captcha", route(async (req, res) => res.json(await refreshKseb(ownerOf(req), req.body?.session))));
-router.post("/kseb/get", route(async (req, res) => res.json(await getKsebBill(ownerOf(req), req.body || {}))));
+router.post("/fetch/start", route(async (req, res) => res.json(await startFetch(ownerOf(req), req.body?.site))));
+router.post("/fetch/captcha", route(async (req, res) => res.json(await refreshFetch(ownerOf(req), req.body?.session))));
+router.post("/fetch/get", route(async (req, res) => res.json(await getFetched(ownerOf(req), req.body || {}))));
 
 router.post("/list", route(async (req, res) => {
   const { view, q, serviceId, offset } = req.body || {};

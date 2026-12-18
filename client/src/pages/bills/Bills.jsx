@@ -4,15 +4,15 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { FiPhone, FiRefreshCw } from "react-icons/fi";
+import { FiCopy, FiExternalLink, FiPhone, FiRefreshCw } from "react-icons/fi";
 import CustomerPhone from "@/components/contact/CustomerPhone";
 import { billAction, billError, getBill, listBills, updateBillAccount } from "@/services/billsApi";
-import { billNumber, digits10, isKsebBill, longDate, lowerFirst, monthsText, shortDate } from "@/utils/bills";
+import { SITES, billNumber, detailText, digits10, longDate, lowerFirst, monthsText, shortDate } from "@/utils/bills";
 import { todayIST } from "@/utils/dates";
-import FetchKsebBill from "@/components/bills/FetchKsebBill";
+import FetchBill from "@/components/bills/FetchBill";
 
 const VIEWS = [
-  ["fetch", "To fetch", "A new bill should be out. Look it up and save the amount. The oldest comes first."],
+  ["fetch", "To fetch", "A new bill should be out. Look it up and save the amount, or tell the customer without it. The oldest comes first."],
   ["ready", "Ready to remind", "The date is near and the customer has not been told. Contact them, then save how it went."],
   ["sent", "Reminded", "Waiting for the customer to come. An entry for the same bill closes it."],
   ["missing", "Details missing", "These can't be looked up until the missing detail is added. Ask the customer, or find it on an old bill."],
@@ -54,11 +54,13 @@ function headline(b) {
   }
   const told = b.no_answer_on ? `, no answer ${shortDate(b.no_answer_on)}` : b.reminded_on ? `, told ${shortDate(b.reminded_on)}` : "";
   if (b.due.type === "after_bill") {
+    if (!b.due_date && (b.amount || b.reminded_on)) return [b.amount ? rupees(b.amount) : "No amount", `New bill since ${shortDate(b.expected_on)}${told}`];
     if (!b.due_date) return [b.view === "fetch" ? "New bill expected" : `Expected ${shortDate(b.expected_on)}`, b.last_bill_date ? `Last bill ${shortDate(b.last_bill_date)}` : `Since ${shortDate(b.expected_on)}`];
-    return [rupees(b.amount), `${b.due_date < today ? "Was due" : "Due"} ${shortDate(b.due_date)}${told}`];
+    return [b.amount ? rupees(b.amount) : "No amount", `${b.due_date < today ? "Was due" : "Due"} ${shortDate(b.due_date)}${told}`];
   }
   const date = b.due_date || b.expected_on;
-  return [`${date < today ? "Ended" : "Paid until"} ${shortDate(date)}`, `${b.period_months && b.due.type === "period" ? `Paid for ${monthsText(b.period_months)}` : b.due.type === "yearly" ? "Every year" : ""}${told}`];
+  const why = b.amount ? rupees(b.amount) : b.period_months && b.due.type === "period" ? `Paid for ${monthsText(b.period_months)}` : b.due.type === "yearly" ? "Every year" : "";
+  return [`${date < today ? "Ended" : "Paid until"} ${shortDate(date)}`, `${why}${told}`];
 }
 
 export default function Bills() {
@@ -252,9 +254,11 @@ function Detail({ bill, onDone, onPay, onFailed }) {
   const [billForm, setBillForm] = useState(asSaved);
   const [changing, setChanging] = useState(false);
   const [found, setFound] = useState(null); // what KSEB showed, when it is not simply a new bill to pay
+  const [copied, setCopied] = useState("");
   const isBill = bill.due.type === "after_bill";
   const name = bill.customer_name;
-  const needsAmount = isBill && !bill.due_date;
+  const known = !!(bill.amount || (isBill && bill.due_date)); // the amount, or at least the last date to pay
+  const needsAmount = isBill && !known;
   const date = bill.due_date || bill.expected_on;
 
   const run = async (fn, text, canUndo = true) => {
@@ -273,16 +277,36 @@ function Detail({ bill, onDone, onPay, onFailed }) {
   const act = (action, text, body) => run(() => billAction(bill.id, action, body), text);
   const saveAmount = (e) => {
     e.preventDefault();
-    act("bill", `${name}: ${Number(billForm.amount) > 0 ? rupees(billForm.amount) : ""}, due ${shortDate(billForm.dueDate)}. Bill saved.`, billForm).then(() => setChanging(false));
+    const parts = [Number(billForm.amount) > 0 && rupees(billForm.amount), isBill && billForm.dueDate && `due ${shortDate(billForm.dueDate)}`].filter(Boolean);
+    act("bill", `${name}: ${parts.join(", ") || "amount removed"}. Saved.`, billForm).then(() => setChanging(false));
   };
+  useEffect(() => {
+    setBillForm(asSaved);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bill.amount, bill.due_date, bill.bill_date]);
 
-  const contact = (how) => act("contact", `${name}: ${contactName(how)}. Saved.`, { how });
+  const contact = (how) => {
+    if (billForm.amount && Number(billForm.amount) !== Number(bill.amount)) return setError("The amount isn't saved yet. Save it first, or clear it.");
+    return act("contact", `${name}: ${contactName(how)}. Saved.`, { how });
+  };
+  const copy = async (k, text) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(k);
+    } catch {
+      setError("Couldn't copy. Select the text and copy it.");
+    }
+  };
   // Counted from the bill KSEB still shows, or looked for again in a few days
   const notOut = (billDate) => act("notout", (d) => `${name}: no new bill yet. It comes back to this list on ${longDate(d.expectedOn)}.`, { billDate });
   const lastPaid = bill.past.find((p) => p.state === "paid")?.date;
   const settledOn = [bill.last_bill_date, lastPaid].filter(Boolean).sort().at(-1) || null;
   const onFetched = (b) => {
     setFound(null);
+    if (bill.site !== "kseb") {
+      if (b.payable > 0) setBillForm((f) => ({ ...f, amount: String(b.payable) }));
+      return;
+    }
     const toPay = b.payable > 0 && !b.old;
     setBillForm(toPay ? { amount: String(b.payable), dueDate: b.dueDate, billDate: b.billDate } : asSaved);
     if (toPay) return;
@@ -292,25 +316,30 @@ function Detail({ bill, onDone, onPay, onFailed }) {
 
   const facts = [
     ["Bill", bill.label ? `${bill.service_name} (${bill.label})` : bill.service_name],
-    ...bill.fields.map((f) => [f.label, bill.details?.[f.key] || "Not saved"]),
+    ...bill.fields.map((f) => [f.label, detailText(f, bill.details) || "Not saved", !!(bill.website && bill.details?.[f.key])]),
     ...(isBill
-      ? bill.due_date ? [["Amount", rupees(bill.amount)], ["Due date", longDate(bill.due_date)]] : [["Next bill", `Expected ${longDate(bill.expected_on)}`]]
-      : [["Paid until", longDate(date)]]),
+      ? known ? [["Amount", bill.amount ? rupees(bill.amount) : "Not known"], ["Due date", bill.due_date ? longDate(bill.due_date) : "Not known"]] : [["Next bill", `Expected ${longDate(bill.expected_on)}`]]
+      : [["Paid until", longDate(date)], ...(bill.amount ? [["Amount", rupees(bill.amount)]] : [])]),
     ...(bill.due.type === "period" && bill.period_months ? [["Usual period", monthsText(bill.period_months)]] : []),
     ...(isBill && bill.last_bill_date ? [["Last bill date", longDate(bill.last_bill_date)]] : []),
     ["WhatsApp reminders", bill.remind_ok ? "Customer agreed" : "Not agreed"],
   ];
 
+  // The amount is looked up in the list it belongs to; elsewhere a link opens the same form
+  const lookingUp = isBill ? bill.view === "fetch" : bill.view === "ready" && !known;
+  const due = isBill ? bill.expected_on <= todayIST() : true;
+  const canTell = ["fetch", "ready", "sent"].includes(bill.view) || (bill.view === "missing" && due);
+
+  const openSite = bill.website && (
+    <a href={bill.website} target="_blank" rel="noreferrer" className={`${button} ${SITES[bill.site] ? "" : "w-full"}`}>
+      <FiExternalLink className="h-4 w-4" aria-hidden="true" /> Open website
+    </a>
+  );
   const amountForm = (
     <form onSubmit={saveAmount} className="space-y-3">
-      {isKsebBill(bill.service_name, bill.fields) && (
-        <FetchKsebBill
-          consumer={bill.details?.consumer_number}
-          mobile={bill.details?.registered_mobile}
-          settledOn={settledOn}
-          onBill={onFetched}
-        />
-      )}
+      {SITES[bill.site]
+        ? <FetchBill site={bill.site} fields={bill.fields} details={bill.details} settledOn={settledOn} onBill={onFetched}>{openSite}</FetchBill>
+        : openSite}
       {found && found.old && needsAmount && (
         <button type="button" disabled={busy} onClick={() => notOut(found.billDate)} className={`${button} w-full`}>No new bill yet, look again later</button>
       )}
@@ -318,20 +347,24 @@ function Detail({ bill, onDone, onPay, onFailed }) {
         <button type="button" disabled={busy} onClick={() => act("elsewhere", `${name}: paid somewhere else`, { billDate: found.billDate })} className={`${primary} w-full`}>Paid somewhere else: close this bill</button>
       )}
       <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label htmlFor="b-amount" className={labelCls}>Amount (₹)</label>
-          <input id="b-amount" type="number" min="1" step="0.01" inputMode="decimal" required value={billForm.amount} onChange={(e) => setBillForm((f) => ({ ...f, amount: e.target.value }))} className={`${control} w-full`} />
+        <div className={isBill ? "" : "col-span-2"}>
+          <label htmlFor="b-amount" className={labelCls}>Amount (₹){!isBill && <span className="font-normal text-slate-600"> (optional)</span>}</label>
+          <input id="b-amount" type="number" min="1" step="0.01" inputMode="decimal" value={billForm.amount} onChange={(e) => setBillForm((f) => ({ ...f, amount: e.target.value }))} className={`${control} w-full`} />
         </div>
-        <div>
-          <label htmlFor="b-due" className={labelCls}>Last date to pay</label>
-          <input id="b-due" type="date" required value={billForm.dueDate} onChange={(e) => setBillForm((f) => ({ ...f, dueDate: e.target.value }))} className={`${control} w-full`} />
-        </div>
-        <div className="col-span-2">
-          <label htmlFor="b-date" className={labelCls}>Bill date <span className="font-normal text-slate-600">(gives the right day for the next bill)</span></label>
-          <input id="b-date" type="date" max={todayIST()} value={billForm.billDate} onChange={(e) => setBillForm((f) => ({ ...f, billDate: e.target.value }))} className={`${control} w-full`} />
-        </div>
+        {isBill && (
+          <>
+            <div>
+              <label htmlFor="b-due" className={labelCls}>Last date to pay</label>
+              <input id="b-due" type="date" value={billForm.dueDate} onChange={(e) => setBillForm((f) => ({ ...f, dueDate: e.target.value }))} className={`${control} w-full`} />
+            </div>
+            <div className="col-span-2">
+              <label htmlFor="b-date" className={labelCls}>Bill date <span className="font-normal text-slate-600">(gives the right day for the next bill)</span></label>
+              <input id="b-date" type="date" max={todayIST()} value={billForm.billDate} onChange={(e) => setBillForm((f) => ({ ...f, billDate: e.target.value }))} className={`${control} w-full`} />
+            </div>
+          </>
+        )}
       </div>
-      <button type="submit" disabled={busy} className={`${primary} w-full`}>Save bill</button>
+      <button type="submit" disabled={busy || (!known && !billForm.amount && !(isBill && billForm.dueDate))} className={`${isBill ? primary : button} w-full`}>{isBill ? "Save bill" : "Save amount"}</button>
     </form>
   );
 
@@ -346,10 +379,17 @@ function Detail({ bill, onDone, onPay, onFailed }) {
       </div>
 
       <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] gap-x-3 gap-y-2 text-sm">
-        {facts.map(([k, v]) => (
+        {facts.map(([k, v, copies]) => (
           <React.Fragment key={k}>
             <dt className="text-slate-600">{k}</dt>
-            <dd className={`font-medium [overflow-wrap:anywhere] ${v === "Not saved" ? "text-amber-800" : "text-slate-900"}`}>{v}</dd>
+            <dd className={`flex items-start justify-between gap-2 font-medium ${v === "Not saved" ? "text-amber-800" : "text-slate-900"}`}>
+              <span className="min-w-0 [overflow-wrap:anywhere]">{v}</span>
+              {copies && (
+                <button type="button" onClick={() => copy(k, v)} aria-label={`Copy ${lowerFirst(k)}`} title="Copy" className="-my-3 -mr-2 inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg text-sm font-medium text-navy-700 hover:bg-slate-100">
+                  {copied === k ? "Copied" : <FiCopy className="h-4 w-4" aria-hidden="true" />}
+                </button>
+              )}
+            </dd>
           </React.Fragment>
         ))}
       </dl>
@@ -357,23 +397,21 @@ function Detail({ bill, onDone, onPay, onFailed }) {
       {editing ? (
         <EditDetails bill={bill} busy={busy} onCancel={bill.view === "missing" ? null : () => setEditing(false)}
           onSave={(body) => run(() => updateBillAccount(bill.account_id, body), `${name}: details saved`, false).then(() => setEditing(false))} />
-      ) : (
-        <>
-          {(needsAmount && bill.view === "fetch") || changing ? amountForm : null}
-          {["ready", "sent"].includes(bill.view) && !changing && (
-            <div role="group" aria-labelledby="b-contact">
-              <h3 id="b-contact" className="mb-2 text-sm font-semibold text-slate-900">{bill.view === "sent" ? "Contacted again?" : "How did you contact the customer?"}</h3>
-              <div className="grid grid-cols-2 gap-2">
-                {CONTACTS.map(([how, text]) => (
-                  <button key={how} type="button" disabled={busy} onClick={() => contact(how)} className={`${button} px-2`}>{text}</button>
-                ))}
-              </div>
-            </div>
-          )}
-          {bill.view !== "fetch" && !changing && (
-            <button type="button" onClick={onPay} className={`${bill.view === "sent" ? primary : button} w-full`}>Enter the payment</button>
-          )}
-        </>
+      ) : (lookingUp || changing) && amountForm}
+      {canTell && !changing && (!editing || bill.view === "missing") && (
+        <div role="group" aria-labelledby="b-contact">
+          <h3 id="b-contact" className="mb-2 text-sm font-semibold text-slate-900">
+            {bill.view === "sent" ? "Contacted again?" : isBill && !bill.amount ? "Or tell the customer without the amount" : "How did you contact the customer?"}
+          </h3>
+          <div className="grid grid-cols-2 gap-2">
+            {CONTACTS.map(([how, text]) => (
+              <button key={how} type="button" disabled={busy} onClick={() => contact(how)} className={`${button} px-2`}>{text}</button>
+            ))}
+          </div>
+        </div>
+      )}
+      {!editing && !changing && bill.view !== "fetch" && (
+        <button type="button" onClick={onPay} className={`${bill.view === "sent" ? primary : button} w-full`}>Enter the payment</button>
       )}
       {error && <p role="alert" className="rounded-lg bg-red-100 px-3 py-2 text-sm text-red-900">{error}</p>}
 
@@ -381,8 +419,8 @@ function Detail({ bill, onDone, onPay, onFailed }) {
         {[
           !editing && ["Change details", () => setEditing(true)],
           (bill.view === "missing" ? editing : bill.view === "fetch" && !editing) && ["Enter the payment", onPay],
-          isBill && bill.due_date && !editing && [changing ? "Keep the amount" : "Change the amount", () => setChanging((c) => !c)],
-          isBill && bill.view === "later" && !editing && [changing ? "Not yet" : "The bill is out already", () => setChanging((c) => !c)],
+          !editing && !lookingUp && (known || bill.view === "sent" || !isBill) && [changing ? "Leave it as it is" : bill.amount ? "Change the amount" : "Add the amount", () => setChanging((c) => !c)],
+          needsAmount && bill.view === "later" && !editing && [changing ? "Not yet" : "The bill is out already", () => setChanging((c) => !c)],
           bill.view !== "later" && ["Paid somewhere else", () => act("elsewhere", `${name}: paid somewhere else`)],
           bill.view === "fetch" && isBill && !editing && ["The bill isn't out yet", () => notOut()],
           ["ready", "fetch"].includes(bill.view) && ["Don't remind for this bill", () => act("skip", `${name}: no reminder for this bill`)],
@@ -441,7 +479,7 @@ function EditDetails({ bill, busy, onSave, onCancel }) {
       {bill.fields.map((f) => (
         <div key={f.key}>
           <label htmlFor={`bd-${f.key}`} className={labelCls}>{f.label}</label>
-          <input id={`bd-${f.key}`} type={f.type === "phone" ? "tel" : "text"} autoComplete="off" maxLength={100} value={details[f.key] || ""} onChange={(e) => setDetails((d) => ({ ...d, [f.key]: e.target.value }))} className={`${control} w-full`} />
+          <input id={`bd-${f.key}`} type={f.type === "phone" ? "tel" : f.type === "date" ? "date" : "text"} max={f.type === "date" ? todayIST() : undefined} autoComplete="off" maxLength={100} value={details[f.key] || ""} onChange={(e) => setDetails((d) => ({ ...d, [f.key]: e.target.value }))} className={`${control} w-full`} />
         </div>
       ))}
       <div>

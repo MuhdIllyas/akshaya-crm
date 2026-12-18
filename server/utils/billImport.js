@@ -11,7 +11,7 @@ import { EARLY_DAYS, matchKey, phone10 } from "./bills.js";
 
 /** The old application number, when it can be the bill's own number. */
 function oldDetails(fields, raw, phone) {
-  const own = fields.filter((f) => f.type !== "phone");
+  const own = fields.filter((f) => !f.type);
   const details = {};
   // APP123 and T123 were made up by Sahayi when staff typed no number
   const text = String(raw || "").trim().replace(/\s+/g, " ").replace(/^(APP|T)\d+$/i, "");

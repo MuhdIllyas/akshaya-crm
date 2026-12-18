@@ -6,7 +6,7 @@ import React, { useEffect, useState } from "react";
 import { toast } from "react-toastify";
 import { FiEdit2, FiRepeat, FiX } from "react-icons/fi";
 import { billError, saveBillSettings } from "@/services/billsApi";
-import { describeDue, isBillService, monthsText } from "@/utils/bills";
+import { SITES, describeDue, isBillService, monthsText } from "@/utils/bills";
 import { MONTHS } from "@/utils/expiryRules";
 
 const control =
@@ -40,6 +40,7 @@ export default function BillSettingsSection({ service, canEdit = true, onSaved }
         <p className="text-xs leading-relaxed text-slate-700">
           <span className="font-semibold">Bill or renewal.</span> Saves {s.fields.map((f) => f.label).join(", ")}.{" "}
           {s.due.type === "period" ? `Paid for ${describeDue(s.due)} at a time.` : `${describeDue(s.due)}.`}
+          {SITES[s.site] && ` The amount can be fetched from ${SITES[s.site]}.`}
         </p>
       ) : (
         <p className="text-xs leading-relaxed text-slate-700"><span className="font-semibold">Application.</span> Moves through statuses, then ends.</p>
@@ -68,6 +69,7 @@ function Editor({ service, onClose, onSaved }) {
   const [date, setDate] = useState({ month: old?.due?.month || 3, day: old?.due?.day || 31 });
   const [choices, setChoices] = useState(old?.due?.choices || [3, 6, 12]);
   const [remindDays, setRemindDays] = useState(old?.remindDays || 10);
+  const [site, setSite] = useState(old?.site || "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -97,7 +99,7 @@ function Editor({ service, onClose, onSaved }) {
     const due = type === "after_bill" ? { type, months } : type === "yearly" ? { type, ...date } : { type, choices };
     setBusy(true);
     try {
-      await saveBillSettings(service.id, kind, kind === "bill" ? { fields: list, due, remindDays, maxReminders: old?.maxReminders ?? 2 } : null);
+      await saveBillSettings(service.id, kind, kind === "bill" ? { fields: list, due, remindDays, maxReminders: old?.maxReminders ?? 2, site: site || null } : null);
       toast.success(`${service.name} saved`);
       onSaved();
     } catch (err) {
@@ -168,7 +170,7 @@ function Editor({ service, onClose, onSaved }) {
                   />
                   <button type="button" onClick={add} className="min-h-[44px] shrink-0 rounded-lg border border-slate-300 px-4 text-sm font-medium text-slate-800 hover:bg-slate-50">Add detail</button>
                 </div>
-                <p className="mt-2 text-sm text-slate-600">Entries with the same details are the same bill. Mobile numbers don't count for that.</p>
+                <p className="mt-2 text-sm text-slate-600">Entries with the same details are the same bill. Mobile numbers and dates of birth don't count for that.</p>
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -206,7 +208,7 @@ function Editor({ service, onClose, onSaved }) {
                   <div>
                     <label htmlFor="bs-days" className={labelCls}>Show under Ready to remind</label>
                     <select id="bs-days" value={remindDays} onChange={(e) => setRemindDays(Number(e.target.value))} className={control}>
-                      {sorted([5, 7, 10, 15, 30, remindDays]).map((n) => <option key={n} value={n}>{n} days before</option>)}
+                      {sorted([5, 7, 10, 15, 30, 45, 60, remindDays]).map((n) => <option key={n} value={n}>{n} days before</option>)}
                     </select>
                   </div>
                 )}
@@ -231,8 +233,22 @@ function Editor({ service, onClose, onSaved }) {
                 </fieldset>
               )}
 
+              <div>
+                <label htmlFor="bs-site" className={labelCls}>Fetch the amount from</label>
+                <select id="bs-site" value={site} onChange={(e) => setSite(e.target.value)} className={control}>
+                  <option value="">No website: staff open it themselves</option>
+                  {Object.entries(SITES).map(([k, name]) => <option key={k} value={k}>{name}</option>)}
+                </select>
+                <p className="mt-1 text-sm text-slate-600">
+                  {site === "kseb" ? "Uses the consumer number and the registered mobile. Staff type KSEB's letters."
+                    : site === "knrk" ? "Uses the member number and a detail named Date of birth. Staff type KNRK's letters."
+                    : site === "motor" ? "Uses the first detail: a vehicle number for owners, an employee code for workers. Staff type the website's letters."
+                    : "Bills & Renewals shows a button that opens this service's website."}
+                </p>
+              </div>
+
               <p className="text-sm text-slate-600">
-                {type === "after_bill" && "Staff look up the amount and type it in. The bill is then ready to remind. "}
+                Staff can remind with or without an amount.{" "}
                 Customer Relations staff do this work in Bills &amp; Renewals. Supervisors and admins can too.
               </p>
             </>

@@ -67,13 +67,25 @@ export function describeDue(due) {
   return inWords(due.choices.map(monthsText), "or");
 }
 
-/** Can this bill be fetched from KSEB's website inside Sahayi? */
-export const isKsebBill = (name, fields) =>
-  /kseb/i.test(name || "") && ["consumer_number", "registered_mobile"].every((k) => (fields || []).some((f) => f.key === k));
+/** The websites an amount can be fetched from inside Sahayi (server/utils/billSites.js). */
+export const SITES = {
+  kseb: "KSEB",
+  knrk: "KNRK",
+  motor: "Motor Welfare",
+};
+
+/** The details that identify the bill: not a mobile, nor a date of birth. */
+export const identifying = (fields) => (fields || []).filter((f) => !f.type);
+
+/** A detail as people write it: a date as 05/11/1980, as the websites ask for it. */
+export const detailText = (f, details) => {
+  const v = details?.[f.key] || "";
+  return f.type === "date" ? v.split("-").reverse().join("/") : v;
+};
 
 /** The details that tell two bills apart: "1160000000101", "Ward 4 · 12/3" */
 export const billNumber = (fields, details) =>
-  (fields || []).filter((f) => f.type !== "phone").map((f) => details?.[f.key]).filter(Boolean).join(" · ");
+  identifying(fields).map((f) => details?.[f.key]).filter(Boolean).join(" · ");
 
 /* ---------- the bill part of an entry form ----------
    value: { choice: null | "new" | "skip" | account id, details, own, label, months, nextDue, remindOk }

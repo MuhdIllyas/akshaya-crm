@@ -15,10 +15,10 @@ export const findBill = (serviceId, details, phone, signal) =>
 export const saveBillSettings = (serviceId, kind, settings) =>
   data(axios.put(`${API}/settings/${serviceId}`, { kind, settings }, auth()));
 
-// Fetch bill: KSEB's CAPTCHA picture comes first, staff type it, then the bill
-export const startKsebFetch = () => data(axios.post(`${API}/kseb/start`, {}, auth()));
-export const refreshKsebCaptcha = (session) => data(axios.post(`${API}/kseb/captcha`, { session }, auth()));
-export const getKsebBill = (body) => data(axios.post(`${API}/kseb/get`, body, auth()));
+// Fetch bill: the website's CAPTCHA picture comes first, staff type it, then the bill
+export const startFetch = (site) => data(axios.post(`${API}/fetch/start`, { site }, auth()));
+export const refreshCaptcha = (session) => data(axios.post(`${API}/fetch/captcha`, { session }, auth()));
+export const getFetched = (body) => data(axios.post(`${API}/fetch/get`, body, auth()));
 
 export const listBills = (body) => data(axios.post(`${API}/list`, body, auth()));
 export const getBill = (id) => data(axios.get(`${API}/${id}`, auth()));

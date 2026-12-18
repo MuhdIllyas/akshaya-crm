@@ -1,11 +1,12 @@
 // Bills & Renewals: services that come back every period (KSEB, taxes, welfare payments).
 //
 // services.service_kind = 'bill' with services.bill_settings:
-//   { fields: [{ key, label, type? }],          details kept for each bill (type "phone" for a mobile)
+//   { fields: [{ key, label, type? }],          details kept for each bill (type "phone" or "date")
 //     due: { type: "after_bill", months: 2 }    a new bill is out N months after the bill date (KSEB)
 //        | { type: "yearly", month: 3, day: 31 } paid until the same date every year (land, building tax)
 //        | { type: "period", choices: [3,6,12] } paid until the end of the period paid for (months)
-//     remindDays: 10, maxReminders: 2 }
+//     remindDays: 10, maxReminders: 2,
+//     site: "kseb" | "knrk" | "motor" | null } website the amount can be fetched from (billSites.js)
 //
 // bill_accounts = one bill of a customer. bill_cycles = one period of it; at most one is open.
 // A service entry pays the open period and opens the next one. Every function that takes `db`
@@ -15,6 +16,7 @@
 import pool from "../db.js";
 import { todayIST, isYMD, addDays, daysInMonth } from "./dates.js";
 import { computeExpiry } from "./expiryRules.js";
+import { SITES, siteUrl } from "./billSites.js";
 
 const LAPSE_DAYS = 90; // a period that ended this long ago is no longer chased
 const MAX_UNPAID = 3;  // this many periods in a row without the customer: stop following
@@ -53,11 +55,16 @@ export function normalizeBillSettings(raw) {
     let key = base;
     for (let n = 2; keys.has(key); n++) key = `${base}_${n}`;
     keys.add(key);
-    return /mobile|phone/i.test(label) ? { key, label, type: "phone" } : { key, label };
+    if (/mobile|phone/i.test(label)) return { key, label, type: "phone" };
+    return /date of birth|\bdob\b/i.test(label) ? { key, label, type: "date" } : { key, label };
   });
-  if (fields.every((f) => f.type === "phone")) {
+  if (!identifying(fields).length) {
     throw httpErr(400, "Add a detail that identifies the bill, such as a consumer number");
   }
+  const site = raw?.site || null;
+  if (site && !Object.hasOwn(SITES, site)) throw httpErr(400, "Choose the website from the list");
+  if (site === "kseb" && !fields.some((f) => f.type === "phone")) throw httpErr(400, 'KSEB asks for the registered mobile: add a detail such as "Mobile registered with KSEB"');
+  if (site === "knrk" && !fields.some((f) => f.type === "date")) throw httpErr(400, 'KNRK asks for the date of birth: add the detail "Date of birth"');
 
   const d = raw?.due || {};
   if (!DUE_TYPES.includes(d.type)) throw httpErr(400, "Choose how the next due date is worked out");
@@ -78,10 +85,14 @@ export function normalizeBillSettings(raw) {
     due,
     remindDays: whole(raw.remindDays ?? 10, 1, 60, "Reminders can start 1 to 60 days before"),
     maxReminders: whole(raw.maxReminders ?? 2, 1, 5, "Choose 1 to 5 reminders"),
+    site,
   };
 }
 
 /* ---------- details ---------- */
+
+/** The details that tell two bills apart: not a mobile, nor a date of birth. */
+const identifying = (fields) => fields.filter((f) => !f.type);
 
 /** Clean submitted details to the service's fields. Unknown keys are dropped. */
 export function cleanDetails(fields, values) {
@@ -94,16 +105,16 @@ export function cleanDetails(fields, values) {
       v = phone10(v);
       if (v.length !== 10) throw httpErr(400, `${f.label}: enter the 10-digit number`);
     }
+    if (f.type === "date" && (!isDate(v) || v < "1900-01-01" || v > todayIST())) throw httpErr(400, `${f.label}: check the date`);
     out[f.key] = v;
   }
   return out;
 }
 
-/** What makes two bills the same one: every detail except mobiles. "KL-55 A 1" = "kl 55 a 1", but "12/3" is not "123". */
+/** What makes two bills the same one: every detail except mobiles and dates. "KL-55 A 1" = "kl 55 a 1", but "12/3" is not "123". */
 export function matchKey(fields, details) {
   const parts = [];
-  for (const f of fields) {
-    if (f.type === "phone") continue;
+  for (const f of identifying(fields)) {
     const v = String(details?.[f.key] ?? "").toLowerCase().replace(/\s+/g, "").replace(/(?<=[a-z])-|-(?=[a-z])/g, "");
     if (!v) return null;
     parts.push(`${f.key}=${v}`);
@@ -390,16 +401,23 @@ const checkBillDate = (v, today) => {
   return v;
 };
 
-/** Staff looked the bill up: its amount, last date to pay, and bill date. */
+/**
+ * Staff looked the bill up. Any bill can have an amount, and none needs one. One that comes N months
+ * after the last (KSEB) also has its last date to pay and bill date; the others keep "paid until".
+ */
 export async function recordBill(db, locked, { amount, dueDate, billDate }, today = todayIST()) {
-  if (locked.service.bill_settings.due.type !== "after_bill") throw httpErr(400, "This bill has no amount to look up");
-  const n = Number(amount);
-  if (!(n > 0 && n < 1e7)) throw httpErr(400, "Enter the amount");
-  if (!isDate(dueDate)) throw httpErr(400, "Enter the last date to pay");
-  if (dueDate < addDays(today, -60) || dueDate > addDays(today, 120)) throw httpErr(400, "Check the last date to pay: it is too far from today");
-  if (billDate && checkBillDate(billDate, today) > dueDate) throw httpErr(400, "Check the bill date");
+  const n = amount === "" || amount == null ? null : Number(amount);
+  if (n !== null && !(n > 0 && n < 1e7)) throw httpErr(400, "Check the amount");
+  const patch = { amount: n };
+  if (locked.service.bill_settings.due.type === "after_bill") {
+    if (n === null && !dueDate) throw httpErr(400, "Type the amount or the last date to pay. If you know neither, tell the customer without them.");
+    if (dueDate && !isDate(dueDate)) throw httpErr(400, "Check the last date to pay");
+    if (dueDate && (dueDate < addDays(today, -60) || dueDate > addDays(today, 120))) throw httpErr(400, "Check the last date to pay: it is too far from today");
+    if (billDate && checkBillDate(billDate, today) > (dueDate || today)) throw httpErr(400, "Check the bill date");
+    Object.assign(patch, { due_date: dueDate || null, bill_date: billDate || null });
+  }
   await remember(db, locked);
-  await setColumns(db, "bill_cycles", locked.cycle.id, { amount: n, due_date: dueDate, bill_date: billDate || null });
+  await setColumns(db, "bill_cycles", locked.cycle.id, patch);
 }
 
 /**
@@ -409,7 +427,7 @@ export async function recordBill(db, locked, { amount, dueDate, billDate }, toda
 export async function recordNotOut(db, locked, { billDate } = {}, today = todayIST()) {
   const { cycle, service } = locked;
   const { due } = service.bill_settings;
-  if (due.type !== "after_bill" || cycle.due_date) throw httpErr(400, "This bill is already saved");
+  if (due.type !== "after_bill" || cycle.due_date || cycle.amount) throw httpErr(400, "This bill is already saved");
   const soon = addDays(today, RETRY_DAYS);
   let expectedOn = soon;
   let before = null;
@@ -421,7 +439,8 @@ export async function recordNotOut(db, locked, { billDate } = {}, today = todayI
       [cycle.prev_id, billDate])).rows[0];
   }
   await remember(db, locked, before ? { before } : {});
-  await setColumns(db, "bill_cycles", cycle.id, { expected_on: expectedOn });
+  // a reminder sent without an amount was for a bill that isn't there yet
+  await setColumns(db, "bill_cycles", cycle.id, { expected_on: expectedOn, reminded_at: null, reminded_by: null, reminded_how: null, reminder_count: 0 });
   if (before) await setColumns(db, "bill_cycles", before.id, { bill_date: billDate });
   return { expectedOn };
 }
@@ -589,10 +608,12 @@ export async function canWorkBills(user) {
 
 export const VIEWS = ["fetch", "ready", "sent", "missing", "later"];
 
-// Without its details a KSEB bill can't be looked up; a tax reminder needs only the customer
+// Without its details a KSEB bill can't be looked up; a tax reminder needs only the customer.
+// Staff can also tell the customer without looking anything up: then it counts as reminded.
+const LOOK_UP = "c.due_date IS NULL AND c.amount IS NULL AND c.reminded_at IS NULL";
 const VIEW_SQL = `CASE
-  WHEN s.bill_settings->'due'->>'type' = 'after_bill' AND EXISTS (SELECT 1 FROM jsonb_array_elements(s.bill_settings->'fields') f WHERE COALESCE(a.details->>(f->>'key'), '') = '') THEN 'missing'
-  WHEN s.bill_settings->'due'->>'type' = 'after_bill' AND c.due_date IS NULL THEN
+  WHEN c.reminded_at IS NULL AND s.bill_settings->'due'->>'type' = 'after_bill' AND EXISTS (SELECT 1 FROM jsonb_array_elements(s.bill_settings->'fields') f WHERE COALESCE(a.details->>(f->>'key'), '') = '') THEN 'missing'
+  WHEN s.bill_settings->'due'->>'type' = 'after_bill' AND ${LOOK_UP} THEN
     CASE WHEN c.expected_on <= $2::date THEN 'fetch' ELSE 'later' END
   WHEN c.reminded_at IS NOT NULL THEN 'sent'
   WHEN s.bill_settings->'due'->>'type' = 'after_bill' THEN 'ready'
@@ -602,6 +623,7 @@ const VIEW_SQL = `CASE
 const billsSql = (centre) => `
   SELECT c.id, a.id AS account_id, a.centre_id, ${VIEW_SQL} AS view, a.customer_name, a.phone, a.label, a.details, a.remind_ok, a.period_months,
          s.id AS service_id, s.name AS service_name, a.subcategory_id, s.bill_settings->'fields' AS fields, s.bill_settings->'due' AS due,
+         s.bill_settings->>'site' AS site,
          ${D("c.expected_on")} AS expected_on, ${D("c.bill_date")} AS bill_date, ${D("c.due_date")} AS due_date, c.amount,
          ${D("(c.reminded_at AT TIME ZONE 'Asia/Kolkata')")} AS reminded_on, st.name AS reminded_by, c.reminded_how, c.reminder_count,
          (SELECT ${D("(MAX(x.created_at) AT TIME ZONE 'Asia/Kolkata')")} FROM bill_contacts x
@@ -626,7 +648,7 @@ export async function billDays(centreIds = null, today = todayIST()) {
        FROM (SELECT x.*, CASE WHEN look_up THEN GREATEST(expected_on::date, $2::date) ELSE due_date::date END AS day
                FROM (SELECT r.*, (r.due->>'type' = 'after_bill' AND r.due_date IS NULL) AS look_up
                        FROM (${billsSql("($1::int[] IS NULL OR a.centre_id = ANY($1::int[]))")}) r) x
-              WHERE NOT (look_up AND view = 'missing')) b
+              WHERE NOT look_up OR view IN ('fetch', 'later')) b
        JOIN centres ce ON ce.id = b.centre_id
       WHERE b.day >= $2::date GROUP BY 1, 2, 3 ORDER BY 3, 2`, [centreIds, today]);
   return rows;
@@ -664,7 +686,8 @@ export async function listBills({ centreId, view, q = "", serviceId = null, offs
 
 /** One open bill with the periods before it. */
 export async function getBill(cycleId, centreId, today = todayIST()) {
-  const { rows } = await pool.query(`SELECT * FROM (${BASE_SQL}) b WHERE b.id = $3`, [centreId, today, cycleId]);
+  const { rows } = await pool.query(
+    `SELECT b.*, s.website FROM (${BASE_SQL}) b JOIN services s ON s.id = b.service_id WHERE b.id = $3`, [centreId, today, cycleId]);
   if (!rows.length) return null;
   const past = await pool.query(
     `SELECT c.id, c.state, c.amount, ${D("COALESCE(se.created_at, c.closed_at AT TIME ZONE 'Asia/Kolkata')")} AS date
@@ -674,7 +697,9 @@ export async function getBill(cycleId, centreId, today = todayIST()) {
     `SELECT x.id, x.how, ${D("(x.created_at AT TIME ZONE 'Asia/Kolkata')")} AS date, st.name AS by
        FROM bill_contacts x LEFT JOIN staff st ON st.id = x.staff_id
       WHERE x.cycle_id = $1 ORDER BY x.id DESC LIMIT 10`, [cycleId]);
-  return { ...rows[0], past: past.rows, contacts: contacts.rows };
+  // the page where the amount can be looked up by hand
+  const website = siteUrl(rows[0].site) || (/^https?:\/\//i.test(rows[0].website || "") ? rows[0].website : null);
+  return { ...rows[0], website, past: past.rows, contacts: contacts.rows };
 }
 
 /** The bills saved for a phone number, for the entry form. */
@@ -690,7 +715,7 @@ export async function accountsForPhone({ centreId, serviceId, phone }) {
 
 /** Is a bill with these details already saved under another phone number? */
 export async function findTwin({ centreId, service, details, phone }) {
-  const fields = service.bill_settings.fields.filter((f) => f.type !== "phone");
+  const fields = identifying(service.bill_settings.fields);
   const key = matchKey(fields, cleanDetails(fields, details));
   if (!key) return null;
   const { rows } = await pool.query(
