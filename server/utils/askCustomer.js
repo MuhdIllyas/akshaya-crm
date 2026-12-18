@@ -10,6 +10,7 @@ import { cleanParam } from "./automationParams.js";
 import { sendMessage } from "./messageRouter.js";
 import { resolveStatusList, currentStatus } from "./statusLists.js";
 import { PORTALS, lastState } from "./portalAgents.js";
+import { PORTAL_SQL } from "./agentsStart.js";
 
 export const MAX_TEXT = 400;       // the template has room for about this much
 const QUIET_FROM = 21, QUIET_TO = 8; // as scheduled reminders: no messages from 9 PM to 8 AM
@@ -24,7 +25,7 @@ async function loadTask(id, user) {
     `SELECT t.id, t.title, t.status AS task_status, t.source, t.assigned_to, t.related_service_entry_id, t.customer_asked_at, t.customer_asked_text, t.customer_asked_by,
             ab.name AS customer_asked_by_name,
             se.customer_name, se.phone, sf.centre_id,
-            s.name AS service_name, s.portal, s.status_list AS service_list, sub.name AS subcategory_name, sub.status_list AS sub_list,
+            s.name AS service_name, ${PORTAL_SQL} AS portal, s.status_list AS service_list, sub.name AS subcategory_name, sub.status_list AS sub_list,
             st.id AS tracking_id, st.application_number, st.status, st.status_key, st.current_step, st.public_token, st.portal_state, st.tracking_values
        FROM tasks t
        LEFT JOIN service_entries se ON se.id = t.related_service_entry_id

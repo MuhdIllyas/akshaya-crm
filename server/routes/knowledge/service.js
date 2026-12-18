@@ -1735,7 +1735,7 @@ export const buildSetupImport = async (documentId) => {
 
     // Subcategories, skipping ones that are switched off in every centre
     const subRes = await pool.query(
-        `SELECT sc.id, sc.name
+        `SELECT sc.id, sc.name, sc.website
          FROM subcategories sc
          WHERE sc.service_id = $1
            AND (
@@ -1795,6 +1795,9 @@ export const buildSetupImport = async (documentId) => {
     if (/^https?:\/\//i.test(website)) {
         blocks.push({ block_key: 'imp-link-website', block_type: 'link', content: { label: `${service.name} — official portal`, url: website }, metadata: meta });
     }
+    subs.filter(s => s.website && s.website !== website).forEach(s => blocks.push({
+        block_key: `imp-link-sub-${s.id}`, block_type: 'link', content: { label: `${s.name} — official website`, url: s.website }, metadata: meta,
+    }));
 
     return {
         service: { id: service.id, name: service.name },
@@ -1802,7 +1805,7 @@ export const buildSetupImport = async (documentId) => {
         summary: {
             documents: docRes.rows.filter(docName).length,
             subcategories: subs.length,
-            website: blocks.some(b => b.block_key === 'imp-link-website'),
+            website: blocks.some(b => b.block_type === 'link'),
         },
     };
 };

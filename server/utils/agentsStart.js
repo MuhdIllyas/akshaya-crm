@@ -15,3 +15,6 @@ export const getAgentsStart = async () => (await getSetting(KEY)) || null;
 export const setAgentsStart = (date, staffId) => setSetting(KEY, date, staffId);
 
 export const NOT_FOLLOWED = "This application was entered before the agents started, so its status is updated by hand";
+
+/** The portal an entry's application is checked on: its type's own ('none' = not checked), else the service's. Aliases: s, se. */
+export const PORTAL_SQL = `NULLIF(COALESCE((SELECT t.portal FROM subcategories t WHERE t.id = se.subcategory_id), s.portal), 'none')`;

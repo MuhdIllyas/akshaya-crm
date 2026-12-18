@@ -18,7 +18,7 @@ import pool from "../db.js";
 import { createTask, SYSTEM_ACTOR } from "../services/taskService.js";
 import { resolveStatusList, currentStatus } from "./statusLists.js";
 import { activeStaffSql } from "./staffStatus.js";
-import { followedSql } from "./agentsStart.js";
+import { followedSql, PORTAL_SQL } from "./agentsStart.js";
 import { settleTaskCards } from "./autoTaskChat.js";
 
 export const FOLLOW_UP_SOURCE = "status_overdue";
@@ -39,7 +39,7 @@ export async function findFollowUps(db = pool, { trackingIds = null, includeAske
             EXTRACT(EPOCH FROM st.status_changed_at)::bigint AS since_epoch,
             FLOOR(EXTRACT(EPOCH FROM (LOCALTIMESTAMP - st.status_changed_at)) / 86400)::int AS age_days,
             se.id AS entry_id, se.customer_name, se.phone, se.category_id, se.subcategory_id,
-            s.name AS service_name, sub.name AS subcategory_name, s.portal,
+            s.name AS service_name, sub.name AS subcategory_name, ${PORTAL_SQL} AS portal,
             s.status_list AS service_status_list, sub.status_list AS sub_status_list,
             CASE WHEN asg.id IS NOT NULL AND ${activeStaffSql("asg")} THEN asg.id
                  WHEN own.id IS NOT NULL AND ${activeStaffSql("own")} THEN own.id END AS staff_id

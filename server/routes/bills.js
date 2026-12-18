@@ -52,12 +52,12 @@ router.post("/saved", route(async (req, res) => {
   const centreId = centreOf(req);
   const phone = phone10(req.body?.phone);
   if (!centreId || phone.length !== 10) return res.json({ accounts: [] });
-  res.json({ accounts: await accountsForPhone({ centreId, serviceId: id(req.body?.serviceId), phone }) });
+  res.json({ accounts: await accountsForPhone({ centreId, serviceId: id(req.body?.serviceId), subcategoryId: id(req.body?.subcategoryId), phone }) });
 }));
 
 router.post("/find", route(async (req, res) => {
   const centreId = centreOf(req);
-  const service = centreId && (await loadBillService(pool, req.body?.serviceId));
+  const service = centreId && (await loadBillService(pool, req.body?.serviceId, req.body?.subcategoryId));
   res.json({ match: service ? await findTwin({ centreId, service, details: req.body?.details, phone: req.body?.phone }) : null });
 }));
 
@@ -73,11 +73,33 @@ router.put("/settings/:serviceId", route(async (req, res) => {
         WHERE id = $1 RETURNING id, name, service_kind, bill_settings`,
       [id(req.params.serviceId), settings ? "bill" : "application", settings && JSON.stringify(settings)]);
     if (!rows.length) throw Object.assign(new Error("Service not found"), { status: 404 });
-    if (settings) await rekeyAccounts(db, rows[0].id, settings.fields);
+    if (settings) await rekeyAccounts(db, rows[0].id);
     await db.query(
       "INSERT INTO audit_logs (action, performed_by, details, centre_id, created_at) VALUES ($1, $2, $3, $4, NOW())",
       ["Service Kind Updated", req.user.username || String(req.user.id),
         `Service "${rows[0].name}": ${settings ? `bill or renewal (${settings.fields.map((f) => f.label).join(", ")})` : "application"}`,
+        centreOf(req)]);
+    return rows[0];
+  });
+  res.json(row);
+}));
+
+// A type's own details, dates and website to fetch from; settings null = the same as the service
+router.put("/settings/:serviceId/types/:typeId", route(async (req, res) => {
+  if (!["admin", "superadmin"].includes(req.user.role)) return res.status(403).json({ error: "Only an admin can change this" });
+  const settings = req.body?.settings ? normalizeBillSettings(req.body.settings) : null;
+  const row = await inTransaction(async (db) => {
+    const { rows } = await db.query(
+      `UPDATE subcategories t SET bill_settings = $3, updated_at = NOW() FROM services s
+        WHERE t.id = $1 AND t.service_id = $2 AND s.id = t.service_id AND s.service_kind = 'bill'
+        RETURNING t.id, t.name, t.bill_settings, s.name AS service`,
+      [id(req.params.typeId), id(req.params.serviceId), settings && JSON.stringify(settings)]);
+    if (!rows.length) throw Object.assign(new Error("Type not found, or its service is not a bill"), { status: 404 });
+    await rekeyAccounts(db, id(req.params.serviceId));
+    await db.query(
+      "INSERT INTO audit_logs (action, performed_by, details, centre_id, created_at) VALUES ($1, $2, $3, $4, NOW())",
+      ["Service Kind Updated", req.user.username || String(req.user.id),
+        `"${rows[0].service}", type "${rows[0].name}": ${settings ? `own bill details (${settings.fields.map((f) => f.label).join(", ")})` : "same bill details as the service"}`,
         centreOf(req)]);
     return rows[0];
   });

@@ -22,6 +22,7 @@ import ExpiryRuleField from "@/components/ExpiryRuleField";
 import StatusListSection from "@/components/tracking/StatusListSection";
 import TrackingFieldsSection from "@/components/tracking/TrackingFieldsSection";
 import PortalSection from "@/components/tracking/PortalSection";
+import TypeWebsiteField from "@/components/TypeWebsiteField";
 import BillSettingsSection from "@/components/bills/BillSettingsSection";
 import { serviceRule, describeRule } from "@/utils/expiryRules";
 
@@ -197,6 +198,8 @@ const ServiceManagement = () => {
   const [editSubcategoryDocuments, setEditSubcategoryDocuments] = useState([]);
   const [newSubcategoryExpiryRule, setNewSubcategoryExpiryRule] = useState(null); // null = same as the service
   const [editSubcategoryExpiryRule, setEditSubcategoryExpiryRule] = useState(null);
+  const [newSubcategoryWebsite, setNewSubcategoryWebsite] = useState(""); // "" = same as the service
+  const [editSubcategoryWebsite, setEditSubcategoryWebsite] = useState("");
 
   const [loading, setLoading] = useState(true); // first load only
   const [refreshing, setRefreshing] = useState(false);
@@ -330,6 +333,7 @@ const ServiceManagement = () => {
     setNewSubcategoryServiceCharges("");
     setNewSubcategoryDocuments([]);
     setNewSubcategoryExpiryRule(null);
+    setNewSubcategoryWebsite("");
   };
 
   const toggleServiceDetails = (id) => {
@@ -357,6 +361,7 @@ const ServiceManagement = () => {
         requires_wallet: services.find((s) => s.id === serviceId)?.requires_wallet || false,
         requiredDocuments: toDocumentPayload(newSubcategoryDocuments),
         expiry_rule: newSubcategoryExpiryRule,
+        website: newSubcategoryWebsite,
       });
 
       await refetchServices();
@@ -419,6 +424,7 @@ const ServiceManagement = () => {
     setEditSubcategoryServiceCharges(subcategory.service_charges);
     setEditSubcategoryDocuments(toPickedDocuments(subcategory.required_documents));
     setEditSubcategoryExpiryRule(subcategory.expiry_rule || null);
+    setEditSubcategoryWebsite(subcategory.website || "");
     setShowEditSubcategoryModal(true);
   };
 
@@ -437,6 +443,7 @@ const ServiceManagement = () => {
         requires_wallet: services.find((s) => s.id === editingSubcategoryServiceId)?.requires_wallet || false,
         requiredDocuments: toDocumentPayload(editSubcategoryDocuments),
         expiry_rule: editSubcategoryExpiryRule,
+        website: editSubcategoryWebsite,
       });
 
       await refetchServices();
@@ -930,6 +937,17 @@ const ServiceManagement = () => {
                                               ) : (
                                                 <p className="text-xs text-slate-500">No documents listed.</p>
                                               )}
+                                              {subCat.website && (
+                                                <p className="text-xs text-slate-600">
+                                                  Website: <a href={subCat.website} target="_blank" rel="noopener noreferrer" className="font-medium text-navy-700 hover:underline [overflow-wrap:anywhere]">{subCat.website}</a>
+                                                </p>
+                                              )}
+                                              <BillSettingsSection
+                                                service={service}
+                                                subcategory={subCat}
+                                                canEdit={["admin", "superadmin"].includes(localStorage.getItem("role"))}
+                                                onSaved={refetchServices}
+                                              />
                                               <StatusListSection
                                                 service={service}
                                                 subcategory={subCat}
@@ -944,6 +962,14 @@ const ServiceManagement = () => {
                                                 canEdit={["admin", "superadmin"].includes(localStorage.getItem("role"))}
                                                 onSaved={refetchServices}
                                               />
+                                              {service.service_kind !== "bill" && (
+                                                <PortalSection
+                                                  service={service}
+                                                  subcategory={subCat}
+                                                  canEdit={["admin", "superadmin"].includes(localStorage.getItem("role"))}
+                                                  onSaved={refetchServices}
+                                                />
+                                              )}
                                               <div className="flex justify-end gap-2">
                                                 <button
                                                   onClick={() => openEditSubcategoryModal(service.id, subCat)}
@@ -1008,6 +1034,7 @@ const ServiceManagement = () => {
                                     />
                                   </Field>
                                 </div>
+                                <TypeWebsiteField value={newSubcategoryWebsite} onChange={setNewSubcategoryWebsite} serviceWebsite={service.website} className={inputCls} />
                                 <Field label="Required documents" hint="Pick from the document list; add a note if needed">
 <DocumentPicker value={newSubcategoryDocuments} onChange={setNewSubcategoryDocuments} />
 <ExpiryRuleField allowInherit value={newSubcategoryExpiryRule} onChange={setNewSubcategoryExpiryRule} inheritedRule={serviceRule(service)} />
@@ -1292,6 +1319,7 @@ const ServiceManagement = () => {
             <Field label="Required documents" hint="Pick from the document list; add a note if needed">
 <DocumentPicker value={editSubcategoryDocuments} onChange={setEditSubcategoryDocuments} />
 </Field>
+            <TypeWebsiteField value={editSubcategoryWebsite} onChange={setEditSubcategoryWebsite} serviceWebsite={services.find((s) => s.id === editingSubcategoryServiceId)?.website} className={inputCls} />
             <ExpiryRuleField
               allowInherit
               value={editSubcategoryExpiryRule}

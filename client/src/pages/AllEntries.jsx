@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { effectiveRule, isAuto, describeRule } from '@/utils/expiryRules';
-import { dateLabel, isBillService } from '@/utils/bills';
+import { dateLabel, isBillService, serviceForType } from '@/utils/bills';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 import { toast } from 'react-toastify';
@@ -317,7 +317,8 @@ const AllEntries = () => {
   };
 
   // Determine if the currently selected modal item requires an expiry date
-  const modalCategory = selectedEntry ? categories.find(cat => cat.id === selectedEntry.category) : null;
+  const modalParent = selectedEntry ? categories.find(cat => cat.id === selectedEntry.category) : null;
+  const modalCategory = serviceForType(modalParent, (modalParent?.subcategories || []).find(s => s.id === selectedEntry?.subcategory));
   const modalExpiryRule = modalCategory
     ? effectiveRule(modalCategory, (modalCategory.subcategories || []).find(s => s.id === selectedEntry?.subcategory))
     : { type: 'none' };

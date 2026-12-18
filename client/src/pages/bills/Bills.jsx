@@ -7,7 +7,7 @@ import { useNavigate } from "react-router-dom";
 import { FiCopy, FiExternalLink, FiPhone, FiRefreshCw } from "react-icons/fi";
 import CustomerPhone from "@/components/contact/CustomerPhone";
 import { billAction, billError, getBill, listBills, updateBillAccount } from "@/services/billsApi";
-import { SITES, billNumber, detailText, digits10, longDate, lowerFirst, monthsText, shortDate } from "@/utils/bills";
+import { SITES, billNumber, billService, detailText, digits10, longDate, lowerFirst, monthsText, shortDate } from "@/utils/bills";
 import { todayIST } from "@/utils/dates";
 import FetchBill from "@/components/bills/FetchBill";
 
@@ -217,7 +217,7 @@ export default function Bills() {
                       <button type="button" aria-expanded={wide ? undefined : on} aria-pressed={wide ? on : undefined} onClick={() => setCurrent(!wide && on ? null : b.id)} className="flex min-h-[56px] min-w-0 flex-1 items-center gap-4 text-left">
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[15px] font-semibold text-slate-900">{b.customer_name}</span>
-                          <span className="block text-sm text-slate-600 [overflow-wrap:anywhere]">{[b.service_name, b.label || billNumber(b.fields, b.details)].filter(Boolean).join(", ")}</span>
+                          <span className="block text-sm text-slate-600 [overflow-wrap:anywhere]">{[billService(b), b.label || billNumber(b.fields, b.details)].filter(Boolean).join(", ")}</span>
                         </span>
                         <span className="w-32 shrink-0 text-right sm:w-44 md:text-left">
                           <span className="block text-[15px] font-semibold tabular-nums text-slate-900">{big}</span>
@@ -315,7 +315,7 @@ function Detail({ bill, onDone, onPay, onFailed }) {
   };
 
   const facts = [
-    ["Bill", bill.label ? `${bill.service_name} (${bill.label})` : bill.service_name],
+    ["Bill", bill.label ? `${billService(bill)} (${bill.label})` : billService(bill)],
     ...bill.fields.map((f) => [f.label, detailText(f, bill.details) || "Not saved", !!(bill.website && bill.details?.[f.key])]),
     ...(isBill
       ? known ? [["Amount", bill.amount ? rupees(bill.amount) : "Not known"], ["Due date", bill.due_date ? longDate(bill.due_date) : "Not known"]] : [["Next bill", `Expected ${longDate(bill.expected_on)}`]]

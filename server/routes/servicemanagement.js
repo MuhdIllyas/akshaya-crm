@@ -38,6 +38,16 @@ const router = express.Router();
 
 const httpErr = (status, message) => Object.assign(new Error(message), { status });
 
+/** The website typed for a type: "https://…", or null for "same as the service". */
+function typeWebsite(raw) {
+  const text = String(raw || '').trim();
+  if (!text) return null;
+  let url = null;
+  try { url = new URL(/^[a-z]+:\/\//i.test(text) ? text : `https://${text}`); } catch { /* not an address */ }
+  if (!url || !/^https?:$/.test(url.protocol) || !url.hostname.includes('.') || text.length > 500) throw httpErr(400, 'Enter the website as https://…');
+  return url.href;
+}
+
 /* Department fee wallet for an entry = the wallet THIS centre connected to the service
    (subcategory configuration first, then the service configuration).
    Never a wallet sent by the browser, never another centre's wallet. Before this, an old
@@ -305,7 +315,7 @@ router.get('/services', authenticateToken, async (req, res) => {
           SELECT COALESCE(json_agg(sub), '[]'::json)
           FROM (
             SELECT 
-              scat.id, scat.name, scat.service_id, scat.expiry_rule, scat.status_list, scat.tracking_fields,
+              scat.id, scat.name, scat.service_id, scat.expiry_rule, scat.status_list, scat.tracking_fields, scat.website, scat.bill_settings, scat.portal,
               subconf.wallet_id,
               COALESCE(subconf.department_charge, 0) AS department_charges,
               COALESCE(subconf.service_charge, 0) AS service_charges,
@@ -885,6 +895,7 @@ router.post('/services/:id/subcategories', authenticateToken, async (req, res) =
   const { name, department_charges, service_charges, requires_wallet, requiredDocuments } = req.body;
   const client = await pool.connect();
   try {
+    const website = typeWebsite(req.body.website);
     if (!name || department_charges == null || service_charges == null) {
       return res.status(400).json({ error: 'Missing required fields' });
     }
@@ -900,11 +911,11 @@ router.post('/services/:id/subcategories', authenticateToken, async (req, res) =
 
     // 🔥 1. Insert into Master Table
     const subcategoryQuery = `
-      INSERT INTO subcategories (service_id, name, department_charges, service_charges, requires_wallet, created_at, updated_at)
-      VALUES ($1, $2, $3, $4, $5, NOW(), NOW())
+      INSERT INTO subcategories (service_id, name, department_charges, service_charges, requires_wallet, website, created_at, updated_at)
+      VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())
       RETURNING *
     `;
-    const subcategoryValues = [id, name, department_charges, service_charges, requires_wallet || false];
+    const subcategoryValues = [id, name, department_charges, service_charges, requires_wallet || false, website];
     const subcategoryResult = await client.query(subcategoryQuery, subcategoryValues);
     const newSubcategory = subcategoryResult.rows[0];
     if (await saveExpiryRule(client, 'subcategories', newSubcategory.id, req.body.expiry_rule)) {
@@ -1019,6 +1030,11 @@ router.put('/services/:id/subcategories/:subId', authenticateToken, async (req, 
     } else {
       const subResult = await client.query('SELECT * FROM subcategories WHERE id = $1 AND service_id = $2', [subId, id]);
       updatedSubcategory = subResult.rows[0];
+    }
+    if (req.body.website !== undefined) { // shared by every centre, like the expiry rule
+      const website = typeWebsite(req.body.website);
+      await client.query('UPDATE subcategories SET website = $1 WHERE id = $2 AND service_id = $3', [website, subId, id]);
+      updatedSubcategory.website = website;
     }
     if (await saveExpiryRule(client, 'subcategories', subId, req.body.expiry_rule)) {
       await syncHasExpiry(client, id);
@@ -1210,7 +1226,7 @@ router.get('/categories', authenticateToken, async (req, res) => {
                COALESCE(s.department_charges, 0) AS department_charges,
                COALESCE(s.service_charges, 0) AS service_charges,
                (SELECT COALESCE(json_agg(json_build_object(
-                         'id', sub.id, 'name', sub.name, 'service_id', sub.service_id, 'expiry_rule', sub.expiry_rule, 'status_list', sub.status_list, 'tracking_fields', sub.tracking_fields,
+                         'id', sub.id, 'name', sub.name, 'service_id', sub.service_id, 'expiry_rule', sub.expiry_rule, 'status_list', sub.status_list, 'tracking_fields', sub.tracking_fields, 'website', sub.website, 'bill_settings', sub.bill_settings,
                          'department_charges', COALESCE(sub.department_charges, 0),
                          'service_charges', COALESCE(sub.service_charges, 0)) ORDER BY sub.name), '[]'::json)
                   FROM subcategories sub WHERE sub.service_id = s.id) AS subcategories
@@ -1249,7 +1265,7 @@ router.get('/categories', authenticateToken, async (req, res) => {
         (SELECT COALESCE(json_agg(sub), '[]'::json)
          FROM (
             SELECT 
-              sub.id, sub.name, sub.service_id, sub.expiry_rule, sub.status_list, sub.tracking_fields,
+              sub.id, sub.name, sub.service_id, sub.expiry_rule, sub.status_list, sub.tracking_fields, sub.website, sub.bill_settings,
               subconf.wallet_id,
               COALESCE(subconf.department_charge, 0) AS department_charges,
               COALESCE(subconf.service_charge, 0) AS service_charges,
@@ -1304,6 +1320,8 @@ router.get('/categories', authenticateToken, async (req, res) => {
         expiry_rule: sub.expiry_rule,
         status_list: sub.status_list,
         tracking_fields: sub.tracking_fields,
+        website: sub.website,
+        bill_settings: sub.bill_settings,
         required_documents: sub.required_documents || []
       }))
     }));
@@ -2100,7 +2118,7 @@ router.post('/entry', authenticateToken, async (req, res) => {
         input: bill, centreId, serviceId: finalCategoryId, subcategoryId: finalSubcategoryId,
         name: finalCustomerName, phone: customerPhone || phone,
       });
-      isBill = !!(billPlan || (await loadBillService(client, finalCategoryId)));
+      isBill = !!(billPlan || (await loadBillService(client, finalCategoryId, finalSubcategoryId)));
       finalExpiryDate = billPlan ? billPlan.expiryDate : (await resolveEntryExpiry(client, {
         categoryId: finalCategoryId, subcategoryId: finalSubcategoryId, given: expiryDate,
       })).date;
@@ -2431,7 +2449,7 @@ router.post('/entry/bulk', authenticateToken, async (req, res) => {
       const billPlan = await planEntryBill(client, {
         input: svc.bill, centreId, serviceId: svc.categoryId, subcategoryId: svc.subcategoryId, name: customerName, phone,
       });
-      const isBill = !!(billPlan || (await loadBillService(client, svc.categoryId)));
+      const isBill = !!(billPlan || (await loadBillService(client, svc.categoryId, svc.subcategoryId)));
       const svcExpiryDate = billPlan ? billPlan.expiryDate : (await resolveEntryExpiry(client, {
         categoryId: svc.categoryId, subcategoryId: svc.subcategoryId, given: svc.expiryDate,
       })).date;
@@ -2750,10 +2768,13 @@ router.put('/entry/:id', authenticateToken, async (req, res) => {
 
     // Expiry: auto rules are worked out again from the application date (the service or
     // subcategory may have changed); a manual rule takes the date sent; no expiry clears it.
-    // An entry that paid a bill keeps the bill's own date, unless it is turned into another service.
+    // An entry that paid a bill keeps the bill's own date, unless it is turned into another service
+    // or into a type with other details.
     let finalExpiry; // undefined = leave as it is
     let paidBill = await entryBill(client, existingEntry.id);
-    if (paidBill && Number(paidBill.service_id) !== Number(finalCategoryId)) {
+    const billScope = async (serviceId, subId) => (await loadBillService(client, serviceId, subId))?.scope ?? null;
+    if (paidBill && (Number(paidBill.service_id) !== Number(finalCategoryId)
+      || (await billScope(paidBill.service_id, paidBill.subcategory_id)) !== (await billScope(finalCategoryId, finalSubcategoryId)))) {
       await removeEntryBill(client, existingEntry.id);
       paidBill = null;
     }

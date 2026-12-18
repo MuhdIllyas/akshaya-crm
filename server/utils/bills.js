@@ -7,6 +7,8 @@
 //        | { type: "period", choices: [3,6,12] } paid until the end of the period paid for (months)
 //     remindDays: 10, maxReminders: 2,
 //     site: "kseb" | "knrk" | "motor" | null } website the amount can be fetched from (billSites.js)
+// A type (sub-category) can have its own bill_settings, such as one welfare fund of several. Its
+// bills are then kept apart from the service's other bills: the type is their `scope`.
 //
 // bill_accounts = one bill of a customer. bill_cycles = one period of it; at most one is open.
 // A service entry pays the open period and opens the next one. Every function that takes `db`
@@ -112,14 +114,14 @@ export function cleanDetails(fields, values) {
 }
 
 /** What makes two bills the same one: every detail except mobiles and dates. "KL-55 A 1" = "kl 55 a 1", but "12/3" is not "123". */
-export function matchKey(fields, details) {
-  const parts = [];
+export function matchKey(fields, details, scope = null) {
+  const parts = scope ? [`type=${scope}`] : [];
   for (const f of identifying(fields)) {
     const v = String(details?.[f.key] ?? "").toLowerCase().replace(/\s+/g, "").replace(/(?<=[a-z])-|-(?=[a-z])/g, "");
     if (!v) return null;
     parts.push(`${f.key}=${v}`);
   }
-  return parts.join("|") || null;
+  return identifying(fields).length ? parts.join("|") : null;
 }
 
 /* ---------- dates ---------- */
@@ -165,9 +167,13 @@ const ACCOUNT = `a.id, a.centre_id, a.service_id, a.subcategory_id, a.customer_n
 const CYCLE = `c.id, c.account_id, c.prev_id, c.state, ${D("c.expected_on")} AS expected_on, ${D("c.bill_date")} AS bill_date,
   ${D("c.due_date")} AS due_date, c.amount, c.entry_id, c.reminded_at, c.reminded_by, c.reminded_how, c.reminder_count, c.undo`;
 
-export async function loadBillService(db, serviceId) {
+/** The service with the settings of this type: its own, or the service's. scope = the type when they are its own. */
+export async function loadBillService(db, serviceId, subcategoryId = null) {
   const { rows } = await db.query(
-    "SELECT id, name, service_kind, bill_settings FROM services WHERE id = $1", [parseInt(serviceId, 10) || 0]);
+    `SELECT s.id, s.name, s.service_kind, COALESCE(t.bill_settings, s.bill_settings) AS bill_settings,
+            CASE WHEN t.bill_settings IS NOT NULL THEN t.id END AS scope
+       FROM services s LEFT JOIN subcategories t ON t.id = $2 AND t.service_id = s.id WHERE s.id = $1`,
+    [parseInt(serviceId, 10) || 0, parseInt(subcategoryId, 10) || null]);
   const s = rows[0];
   return s?.service_kind === "bill" && s.bill_settings ? s : null;
 }
@@ -224,7 +230,7 @@ const wakeCalendar = (db, accountId) =>
  */
 export async function planEntryBill(db, { input, centreId, serviceId, subcategoryId, name, phone, today = todayIST() }) {
   if (!input || typeof input !== "object" || !centreId) return null;
-  const service = await loadBillService(db, serviceId);
+  const service = await loadBillService(db, serviceId, subcategoryId);
   if (!service) return null;
   const { fields, due } = service.bill_settings;
   const bad = (message) => httpErr(400, `${service.name}: ${message}`);
@@ -234,14 +240,15 @@ export async function planEntryBill(db, { input, centreId, serviceId, subcategor
   if (!String(name || "").trim()) throw bad("the customer's name is needed to save the bill");
 
   const details = cleanDetails(fields, input.details);
-  const key = matchKey(fields, details);
+  const key = matchKey(fields, details, service.scope);
 
   // two people saving the same bill at once end up on one account
   await db.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`bill:${centreId}:${service.id}:${key || ph}`]);
   let account = null;
   if (input.accountId) {
     account = await lockAccount(db, parseInt(input.accountId, 10) || 0);
-    if (!account || account.centre_id !== Number(centreId) || account.service_id !== service.id) {
+    const its = account && (await loadBillService(db, account.service_id, account.subcategory_id));
+    if (!account || account.centre_id !== Number(centreId) || account.service_id !== service.id || its?.scope !== service.scope) {
       throw bad("that saved bill was not found. Choose it again.");
     }
   }
@@ -332,7 +339,7 @@ export async function saveEntryBill(db, plan, { entryId, amount, staffId }) {
 /** The period an entry paid, if it paid one. */
 export const entryBill = async (db, entryId) =>
   (await db.query(
-    `SELECT ${CYCLE}, a.service_id FROM bill_cycles c JOIN bill_accounts a ON a.id = c.account_id WHERE c.entry_id = $1 LIMIT 1`,
+    `SELECT ${CYCLE}, a.service_id, a.subcategory_id FROM bill_cycles c JOIN bill_accounts a ON a.id = c.account_id WHERE c.entry_id = $1 LIMIT 1`,
     [parseInt(entryId, 10) || 0])).rows[0] || null;
 
 async function restore(db, cycle, nextId) {
@@ -388,7 +395,7 @@ export async function lockOpen(db, cycleId, centreId) {
   if (!cycle || cycle.id !== Number(cycleId) || !account.active) {
     throw httpErr(409, "Someone already dealt with this bill. The list is up to date now.");
   }
-  const service = await loadBillService(db, account.service_id);
+  const service = await loadBillService(db, account.service_id, account.subcategory_id);
   if (!service) throw httpErr(409, "This service is no longer set up as a bill");
   return { account, cycle, service };
 }
@@ -513,13 +520,13 @@ export async function undoAction(db, cycleId, centreId) {
 export async function updateAccount(db, accountId, centreId, { details, label, remindOk }) {
   const account = await lockAccount(db, accountId);
   if (!account || account.centre_id !== Number(centreId)) throw httpErr(404, "That bill was not found");
-  const service = await loadBillService(db, account.service_id);
+  const service = await loadBillService(db, account.service_id, account.subcategory_id);
   if (!service) throw httpErr(409, "This service is no longer set up as a bill");
   const patch = {};
   if (details && typeof details === "object") {
     const { fields } = service.bill_settings;
     patch.details = cleanDetails(fields, { ...account.details, ...details });
-    patch.match_key = matchKey(fields, patch.details);
+    patch.match_key = matchKey(fields, patch.details, service.scope);
     if (patch.match_key && patch.match_key !== account.match_key) {
       const twin = await db.query(
         "SELECT customer_name FROM bill_accounts WHERE centre_id = $1 AND service_id = $2 AND match_key = $3 AND id <> $4 LIMIT 1",
@@ -539,11 +546,15 @@ export async function updateAccount(db, accountId, centreId, { details, label, r
     [accountId, JSON.stringify(patch)]);
 }
 
-/** The list of details changed: work the "same bill" keys out again. */
-export async function rekeyAccounts(db, serviceId, fields) {
-  const { rows } = await db.query("SELECT id, details, match_key FROM bill_accounts WHERE service_id = $1 FOR UPDATE", [serviceId]);
+/** The list of details of a service or type changed: work the "same bill" keys out again. */
+export async function rekeyAccounts(db, serviceId) {
+  const { rows } = await db.query("SELECT id, subcategory_id, details, match_key FROM bill_accounts WHERE service_id = $1 FOR UPDATE", [serviceId]);
+  const types = new Map();
   for (const a of rows) {
-    const key = matchKey(fields, a.details);
+    if (!types.has(a.subcategory_id)) types.set(a.subcategory_id, await loadBillService(db, serviceId, a.subcategory_id));
+    const service = types.get(a.subcategory_id);
+    if (!service) continue;
+    const key = matchKey(service.bill_settings.fields, a.details, service.scope);
     if (key !== a.match_key) await db.query("UPDATE bill_accounts SET match_key = $2 WHERE id = $1", [a.id, key]);
   }
 }
@@ -556,12 +567,13 @@ export async function rekeyAccounts(db, serviceId, fields) {
 export async function rollBills(today = todayIST()) {
   const { rows } = await pool.query(
     `SELECT c.id, ${D("c.expected_on")} AS expected_on, ${D("c.bill_date")} AS bill_date, ${D("c.due_date")} AS due_date,
-            s.bill_settings->'due' AS due,
+            COALESCE(t.bill_settings, s.bill_settings)->'due' AS due,
             (SELECT COUNT(*)::int FROM bill_cycles x WHERE x.account_id = a.id AND x.state <> 'open'
                 AND x.id > COALESCE((SELECT MAX(p.id) FROM bill_cycles p WHERE p.account_id = a.id AND p.state = 'paid'), 0)) AS unpaid
        FROM bill_cycles c
        JOIN bill_accounts a ON a.id = c.account_id AND a.active
        JOIN services s ON s.id = a.service_id AND s.service_kind = 'bill'
+       LEFT JOIN subcategories t ON t.id = a.subcategory_id
       WHERE c.state = 'open' AND LEAST(c.expected_on, c.due_date) < $1::date`, [today]);
   let moved = 0;
   for (const r of rows) {
@@ -612,18 +624,18 @@ export const VIEWS = ["fetch", "ready", "sent", "missing", "later"];
 // Staff can also tell the customer without looking anything up: then it counts as reminded.
 const LOOK_UP = "c.due_date IS NULL AND c.amount IS NULL AND c.reminded_at IS NULL";
 const VIEW_SQL = `CASE
-  WHEN c.reminded_at IS NULL AND s.bill_settings->'due'->>'type' = 'after_bill' AND EXISTS (SELECT 1 FROM jsonb_array_elements(s.bill_settings->'fields') f WHERE COALESCE(a.details->>(f->>'key'), '') = '') THEN 'missing'
-  WHEN s.bill_settings->'due'->>'type' = 'after_bill' AND ${LOOK_UP} THEN
+  WHEN c.reminded_at IS NULL AND cfg.bill_settings->'due'->>'type' = 'after_bill' AND EXISTS (SELECT 1 FROM jsonb_array_elements(cfg.bill_settings->'fields') f WHERE COALESCE(a.details->>(f->>'key'), '') = '') THEN 'missing'
+  WHEN cfg.bill_settings->'due'->>'type' = 'after_bill' AND ${LOOK_UP} THEN
     CASE WHEN c.expected_on <= $2::date THEN 'fetch' ELSE 'later' END
   WHEN c.reminded_at IS NOT NULL THEN 'sent'
-  WHEN s.bill_settings->'due'->>'type' = 'after_bill' THEN 'ready'
-  WHEN COALESCE(c.due_date, c.expected_on) - (s.bill_settings->>'remindDays')::int <= $2::date THEN 'ready'
+  WHEN cfg.bill_settings->'due'->>'type' = 'after_bill' THEN 'ready'
+  WHEN COALESCE(c.due_date, c.expected_on) - (cfg.bill_settings->>'remindDays')::int <= $2::date THEN 'ready'
   ELSE 'later' END`;
 
 const billsSql = (centre) => `
   SELECT c.id, a.id AS account_id, a.centre_id, ${VIEW_SQL} AS view, a.customer_name, a.phone, a.label, a.details, a.remind_ok, a.period_months,
-         s.id AS service_id, s.name AS service_name, a.subcategory_id, s.bill_settings->'fields' AS fields, s.bill_settings->'due' AS due,
-         s.bill_settings->>'site' AS site,
+         s.id AS service_id, s.name AS service_name, CASE WHEN t.bill_settings IS NOT NULL THEN t.name END AS type_name, a.subcategory_id, cfg.bill_settings->'fields' AS fields, cfg.bill_settings->'due' AS due,
+         cfg.bill_settings->>'site' AS site,
          ${D("c.expected_on")} AS expected_on, ${D("c.bill_date")} AS bill_date, ${D("c.due_date")} AS due_date, c.amount,
          ${D("(c.reminded_at AT TIME ZONE 'Asia/Kolkata')")} AS reminded_on, st.name AS reminded_by, c.reminded_how, c.reminder_count,
          (SELECT ${D("(MAX(x.created_at) AT TIME ZONE 'Asia/Kolkata')")} FROM bill_contacts x
@@ -632,7 +644,9 @@ const billsSql = (centre) => `
          COALESCE(c.due_date, c.expected_on) AS sort_date
     FROM bill_cycles c
     JOIN bill_accounts a ON a.id = c.account_id AND a.active
-    JOIN services s ON s.id = a.service_id AND s.service_kind = 'bill' AND s.bill_settings IS NOT NULL
+    JOIN services s ON s.id = a.service_id AND s.service_kind = 'bill'
+    LEFT JOIN subcategories t ON t.id = a.subcategory_id
+    JOIN LATERAL (SELECT COALESCE(t.bill_settings, s.bill_settings) AS bill_settings) cfg ON cfg.bill_settings IS NOT NULL
     LEFT JOIN staff st ON st.id = c.reminded_by
    WHERE c.state = 'open' AND ${centre}`;
 const BASE_SQL = billsSql("a.centre_id = $1");
@@ -654,9 +668,9 @@ export async function billDays(centreIds = null, today = todayIST()) {
   return rows;
 }
 
-/** SQL for the name of an entry's date: a bill comes back, a document expires. s = the services alias. */
+/** SQL for the name of an entry's date: a bill comes back, a document expires. s = the services alias, se = the entry's. */
 export const dateLabelSql = (s) => `CASE WHEN ${s}.service_kind IS DISTINCT FROM 'bill' THEN 'Expiry'
-  WHEN ${s}.bill_settings->'due'->>'type' = 'after_bill' THEN 'Next bill' ELSE 'Paid until' END`;
+  WHEN COALESCE((SELECT t.bill_settings FROM subcategories t WHERE t.id = se.subcategory_id), ${s}.bill_settings)->'due'->>'type' = 'after_bill' THEN 'Next bill' ELSE 'Paid until' END`;
 
 /** One list with the counts of all of them. q looks at names, phones and the saved details. */
 export async function listBills({ centreId, view, q = "", serviceId = null, offset = 0, limit = 50, today = todayIST() }) {
@@ -687,7 +701,8 @@ export async function listBills({ centreId, view, q = "", serviceId = null, offs
 /** One open bill with the periods before it. */
 export async function getBill(cycleId, centreId, today = todayIST()) {
   const { rows } = await pool.query(
-    `SELECT b.*, s.website FROM (${BASE_SQL}) b JOIN services s ON s.id = b.service_id WHERE b.id = $3`, [centreId, today, cycleId]);
+    `SELECT b.*, COALESCE(t.website, s.website) AS website
+       FROM (${BASE_SQL}) b JOIN services s ON s.id = b.service_id LEFT JOIN subcategories t ON t.id = b.subcategory_id WHERE b.id = $3`, [centreId, today, cycleId]);
   if (!rows.length) return null;
   const past = await pool.query(
     `SELECT c.id, c.state, c.amount, ${D("COALESCE(se.created_at, c.closed_at AT TIME ZONE 'Asia/Kolkata')")} AS date
@@ -702,21 +717,24 @@ export async function getBill(cycleId, centreId, today = todayIST()) {
   return { ...rows[0], website, past: past.rows, contacts: contacts.rows };
 }
 
-/** The bills saved for a phone number, for the entry form. */
-export async function accountsForPhone({ centreId, serviceId, phone }) {
+/** The bills saved for a phone number, for the entry form: those with the same kind of details. */
+export async function accountsForPhone({ centreId, serviceId, subcategoryId, phone }) {
+  const service = await loadBillService(pool, serviceId, subcategoryId);
+  if (!service) return [];
   const { rows } = await pool.query(
     `SELECT a.id, a.label, a.details, a.remind_ok, a.period_months, ${D("a.paid_until")} AS paid_until, a.subcategory_id,
             c.amount, ${D("c.bill_date")} AS bill_date, ${D("c.due_date")} AS due_date
        FROM bill_accounts a LEFT JOIN bill_cycles c ON c.account_id = a.id AND c.state = 'open'
-      WHERE a.centre_id = $1 AND a.service_id = $2 AND a.phone = $3
-      ORDER BY a.active DESC, a.updated_at DESC LIMIT 20`, [centreId, serviceId, phone10(phone)]);
+       LEFT JOIN subcategories t ON t.id = a.subcategory_id AND t.bill_settings IS NOT NULL
+      WHERE a.centre_id = $1 AND a.service_id = $2 AND a.phone = $3 AND t.id IS NOT DISTINCT FROM $4::int
+      ORDER BY a.active DESC, a.updated_at DESC LIMIT 20`, [centreId, service.id, phone10(phone), service.scope]);
   return rows;
 }
 
 /** Is a bill with these details already saved under another phone number? */
 export async function findTwin({ centreId, service, details, phone }) {
   const fields = identifying(service.bill_settings.fields);
-  const key = matchKey(fields, cleanDetails(fields, details));
+  const key = matchKey(fields, cleanDetails(fields, details), service.scope);
   if (!key) return null;
   const { rows } = await pool.query(
     `SELECT id, customer_name, phone, ${D("paid_until")} AS paid_until FROM bill_accounts

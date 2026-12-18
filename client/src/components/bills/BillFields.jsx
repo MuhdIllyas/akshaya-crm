@@ -6,7 +6,7 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { findBill, savedBills } from "@/services/billsApi";
 import { todayIST } from "@/utils/dates";
-import { billDetails, billNumber, digits10, identifying, inWords, longDate, lowerFirst, monthsText, nextPeriod, typePeriod } from "@/utils/bills";
+import { billDetails, billNumber, digits10, identifying, inWords, longDate, lowerFirst, monthsText, nextPeriod, sameBillType, typePeriod } from "@/utils/bills";
 
 const control =
   "min-h-[44px] w-full rounded-lg border border-slate-400 bg-white px-3 text-base text-slate-900 focus:border-navy-600 focus:outline-none focus:ring-2 focus:ring-navy-500/30 sm:text-sm";
@@ -17,7 +17,7 @@ const tile = (on) =>
   `flex min-h-[56px] cursor-pointer flex-col justify-center rounded-xl border-2 bg-white px-3 py-2 text-left focus-within:ring-2 focus-within:ring-navy-500/40 ${on ? "border-navy-700" : "border-slate-300 hover:border-slate-400"}`;
 
 /**
- * service, subcategory: the chosen ones.  phone: the customer's mobile.
+ * service: the chosen one, as it is for the chosen type (serviceForType).  subcategory: the type.  phone: the customer's mobile.
  * value / onChange(value): the bill part of the form.
  * wanted: id of a saved bill to choose (coming from the Bills & Renewals page).
  * onAmount(amount): called when the chosen bill's amount is already known.
@@ -38,8 +38,9 @@ export default function BillFields({ service, subcategory, phone, value, onChang
   live.current = { value, onChange, onAmount };
   const set = (patch) => live.current.onChange({ ...live.current.value, ...patch });
 
+  const type = service.billType; // set when the type has its own details, and so its own bills
   const blank = (choice) => ({
-    phone: ph, choice, details: {}, own: {}, label: "", months: due.type === "period" ? ofType || due.choices[0] : null, nextDue: "", remindOk: false,
+    billType: type, phone: ph, choice, details: {}, own: {}, label: "", months: due.type === "period" ? ofType || due.choices[0] : null, nextDue: "", remindOk: false,
   });
   const fromAccount = (a) => ({
     ...blank(a.id),
@@ -54,7 +55,7 @@ export default function BillFields({ service, subcategory, phone, value, onChang
   useEffect(() => {
     const settle = (list) => {
       setAccounts(list);
-      const now = live.current.value;
+      const now = sameBillType(service, live.current.value) ? live.current.value : null; // not typed for another type
       if (now?.choice && now.phone === ph) return; // already chosen for this number (back from another tab)
       const typed = now?.choice === "new" && Object.values(now.details || {}).some(Boolean);
       if (typed) return;
@@ -70,7 +71,7 @@ export default function BillFields({ service, subcategory, phone, value, onChang
     }
     const stop = new AbortController();
     const wait = setTimeout(() => {
-      savedBills(service.id, ph, stop.signal)
+      savedBills(service.id, type, ph, stop.signal)
         .then((d) => !stop.signal.aborted && settle(d.accounts))
         .catch(() => {
           if (stop.signal.aborted) return;
@@ -80,7 +81,7 @@ export default function BillFields({ service, subcategory, phone, value, onChang
     }, 250);
     return () => { clearTimeout(wait); stop.abort(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [service.id, ph, wanted]);
+  }, [service.id, type, ph, wanted]);
 
   // The type "1 Year Payment" sets the period
   useEffect(() => {
@@ -105,15 +106,15 @@ export default function BillFields({ service, subcategory, phone, value, onChang
     if (!number) return undefined;
     const stop = new AbortController();
     const wait = setTimeout(() => {
-      findBill(service.id, live.current.value.details, ph, stop.signal)
+      findBill(service.id, type, live.current.value.details, ph, stop.signal)
         .then((d) => !stop.signal.aborted && setTwin(d.match))
         .catch(() => {}); // the server joins the same bill anyway
     }, 500);
     return () => { clearTimeout(wait); stop.abort(); };
      
-  }, [number, service.id, ph]);
+  }, [number, service.id, type, ph]);
 
-  if (!value) return null;
+  if (!value || !sameBillType(service, value)) return null;
   const follow = !!value.choice && value.choice !== "skip";
   const next = nextPeriod(due, { today, months: value.months, paidUntil: (account || twin)?.paid_until });
   const periods = due.type === "period"

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { FiArrowLeft, FiCheckCircle, FiPlus, FiRefreshCw, FiTrash2 } from "react-icons/fi";
+import { FiArrowLeft, FiCheckCircle, FiExternalLink, FiPlus, FiRefreshCw, FiTrash2 } from "react-icons/fi";
 import { createServiceEntry, getCategories, getWallets } from "/src/services/serviceService";
 import { effectiveRule, isAuto, computeExpiry } from "@/utils/expiryRules";
 import { todayIST } from "@/utils/dates";
@@ -8,7 +8,7 @@ import { resolveFields, missingFields, APPLICATION_NUMBER } from "@/utils/tracki
 import TrackingFieldsInputs from "@/components/tracking/TrackingFieldsInputs";
 import NumberWarning from "@/components/tracking/NumberWarning";
 import BillFields from "@/components/bills/BillFields";
-import { billPayload, billProblem, followsBill, isBillService } from "@/utils/bills";
+import { billPayload, billProblem, followsBill, isBillService, serviceForType } from "@/utils/bills";
 
 /* /dashboard/staff/new-entry — the entry form for a phone: one customer, one service,
    how they paid. It saves through the same POST /entry as the desk form, so wallets,
@@ -70,9 +70,10 @@ const StaffQuickEntry = () => {
   const category = useMemo(() => (categories || []).find((c) => String(c.id) === form.category), [categories, form.category]);
   const subs = category?.subcategories || [];
   const sub = subs.find((s) => String(s.id) === form.subcategory);
+  const service = serviceForType(category, sub); // with the type's own website and bill details
   const rule = category && sub ? effectiveRule(category, sub) : null;
   // Tracking details the service asks for (date of birth, file number…)
-  const tFields = category && sub && !isBillService(category) ? resolveFields(category.tracking_fields, sub.tracking_fields) : [];
+  const tFields = category && sub && !isBillService(service) ? resolveFields(category.tracking_fields, sub.tracking_fields) : [];
   const tMissing = missingFields(tFields, form.details, "entry");
 
   const total = Number(form.dept || 0) + Number(form.sc || 0);
@@ -116,9 +117,9 @@ const StaffQuickEntry = () => {
     if (!form.subcategory) errs.subcategory = "Choose the type.";
     if (form.dept === "" || !Number.isFinite(dept) || dept < 0) errs.dept = "Enter an amount.";
     if (form.sc === "" || !Number.isFinite(sc) || sc < 0) errs.sc = "Enter an amount.";
-    const billWrong = billProblem(category, form.bill);
+    const billWrong = billProblem(service, form.bill);
     if (billWrong) errs.bill = `${billWrong}.`;
-    if (rule?.type === "manual" && !followsBill(category, form.bill) && !form.expiryDate) errs.expiryDate = "Enter the expiry date.";
+    if (rule?.type === "manual" && !followsBill(service, form.bill) && !form.expiryDate) errs.expiryDate = "Enter the expiry date.";
     if (tMissing.length) errs.details = `Enter ${tMissing.map((f) => f.label).join(", ")}.`;
 
     const rows = payments.filter((p) => p.wallet || p.amount !== "");
@@ -152,8 +153,8 @@ const StaffQuickEntry = () => {
         totalCharge: sc + dept,
         serviceWalletId: null, // the server uses the wallet set up for this service
         status: balance > 0 ? "pending" : "completed",
-        expiryDate: rule?.type === "manual" && !followsBill(category, form.bill) ? form.expiryDate : null,
-        bill: billPayload(category, form.bill, phone),
+        expiryDate: rule?.type === "manual" && !followsBill(service, form.bill) ? form.expiryDate : null,
+        bill: billPayload(service, form.bill, phone),
         payments: list,
         staffId: Number(localStorage.getItem("id")),
         trackingValues: Object.fromEntries(Object.entries(form.details).filter(([k]) => k !== APPLICATION_NUMBER)),
@@ -251,11 +252,18 @@ const StaffQuickEntry = () => {
           </div>
         )}
 
-        {sub && isBillService(category) && (
+        {sub && /^https?:\/\//i.test(service.website || "") && (
+          <a href={service.website} target="_blank" rel="noopener noreferrer" className="flex min-h-[44px] items-center gap-2 text-sm font-medium text-navy-700 hover:underline">
+            <FiExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="min-w-0 truncate">Open website: {service.website.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "")}</span>
+          </a>
+        )}
+
+        {sub && isBillService(service) && (
           <div>
             <BillFields
-              key={category.id}
-              service={category}
+              key={`${category.id}:${service.billType || ""}`}
+              service={service}
               subcategory={sub}
               phone={form.phone}
               value={form.bill}
@@ -306,14 +314,14 @@ const StaffQuickEntry = () => {
               </div>
             </div>
 
-            {rule?.type === "manual" && !followsBill(category, form.bill) && (
+            {rule?.type === "manual" && !followsBill(service, form.bill) && (
               <div>
                 <label htmlFor="qe-exp" className={label}>Expiry date</label>
                 <input id="qe-exp" type="date" min={todayIST()} value={form.expiryDate} onChange={set("expiryDate")} className={field} aria-invalid={!!errors.expiryDate} />
                 <Err>{errors.expiryDate}</Err>
               </div>
             )}
-            {isAuto(rule) && !followsBill(category, form.bill) && (
+            {isAuto(rule) && !followsBill(service, form.bill) && (
               <p className="px-1 text-sm text-slate-600">Expires on {new Date(`${computeExpiry(rule, todayIST())}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })} (set automatically).</p>
             )}
 

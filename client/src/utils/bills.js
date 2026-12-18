@@ -6,6 +6,26 @@ import { addDays } from "./dates";
 
 export const isBillService = (service) => service?.service_kind === "bill" && !!service.bill_settings;
 
+/**
+ * The service as it is for one type (sub-category): the type's own website and bill details, else
+ * the service's. billType = the type's id when its bill details are its own: its bills are kept
+ * apart from the service's other bills.
+ */
+export function serviceForType(service, sub) {
+  if (!service) return service;
+  const own = isBillService(service) && !!sub?.bill_settings;
+  return {
+    ...service,
+    name: own ? sub.name : service.name,
+    website: sub?.website || service.website,
+    bill_settings: own ? sub.bill_settings : service.bill_settings,
+    billType: own ? sub.id : null,
+  };
+}
+
+/** "Welfare Payments, Motor Welfare": the type only where it has its own bills. */
+export const billService = (bill) => [bill.service_name, bill.type_name].filter(Boolean).join(", ");
+
 /** What an entry's date is called: a bill comes back, a document expires. */
 export const dateLabel = (service) =>
   !isBillService(service) ? "Expiry date" : service.bill_settings.due.type === "after_bill" ? "Next bill" : "Paid until";
@@ -88,7 +108,7 @@ export const billNumber = (fields, details) =>
   identifying(fields).map((f) => details?.[f.key]).filter(Boolean).join(" · ");
 
 /* ---------- the bill part of an entry form ----------
-   value: { choice: null | "new" | "skip" | account id, details, own, label, months, nextDue, remindOk }
+   value: { billType, choice: null | "new" | "skip" | account id, details, own, label, months, nextDue, remindOk }
    own: { key: true } for a registered mobile that is not the customer's phone on the entry */
 
 /** The details to save: a registered mobile is the customer's own phone unless staff typed another. */
@@ -98,10 +118,13 @@ export const billDetails = (service, value, phone) => ({
     .filter((f) => f.type === "phone" && !value.own?.[f.key]).map((f) => [f.key, digits10(phone)])),
 });
 
+/** A value filled in for another type's details doesn't count. */
+export const sameBillType = (service, value) => (value?.billType ?? null) === (service.billType ?? null);
+
 /** Why the entry can't be saved yet, or "". */
 export function billProblem(service, value) {
   if (!isBillService(service)) return "";
-  if (!value?.choice) return `Choose which ${service.name} this is`;
+  if (!value?.choice || !sameBillType(service, value)) return `Choose which ${service.name} this is`;
   if (value.choice === "skip") return "";
   const bad = service.bill_settings.fields.find((f) =>
     f.type === "phone" && value.own?.[f.key] && value.details?.[f.key]?.trim() && digits10(value.details[f.key]).length !== 10);
@@ -113,7 +136,7 @@ export const followsBill = (service, value) => isBillService(service) && value?.
 
 /** What to send with the entry. null = not saved as a bill. */
 export function billPayload(service, value, phone) {
-  if (!isBillService(service) || !value?.choice || value.choice === "skip") return null;
+  if (!isBillService(service) || !value?.choice || value.choice === "skip" || !sameBillType(service, value)) return null;
   return {
     accountId: value.choice === "new" ? null : value.choice,
     details: billDetails(service, value, phone),

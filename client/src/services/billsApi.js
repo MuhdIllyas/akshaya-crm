@@ -8,12 +8,15 @@ export const billError = (err) =>
   err.response?.data?.error || "Couldn't reach the server. Check the connection and try again.";
 
 // Phone numbers and bill numbers go in the body, never in the address
-export const savedBills = (serviceId, phone, signal) =>
-  data(axios.post(`${API}/saved`, { serviceId, phone }, { ...auth(), signal }));
-export const findBill = (serviceId, details, phone, signal) =>
-  data(axios.post(`${API}/find`, { serviceId, details, phone }, { ...auth(), signal }));
+export const savedBills = (serviceId, subcategoryId, phone, signal) =>
+  data(axios.post(`${API}/saved`, { serviceId, subcategoryId, phone }, { ...auth(), signal }));
+export const findBill = (serviceId, subcategoryId, details, phone, signal) =>
+  data(axios.post(`${API}/find`, { serviceId, subcategoryId, details, phone }, { ...auth(), signal }));
 export const saveBillSettings = (serviceId, kind, settings) =>
   data(axios.put(`${API}/settings/${serviceId}`, { kind, settings }, auth()));
+/** One type's own bill details; settings null = the same as the service. */
+export const saveTypeBillSettings = (serviceId, typeId, settings) =>
+  data(axios.put(`${API}/settings/${serviceId}/types/${typeId}`, { settings }, auth()));
 
 // Fetch bill: the website's CAPTCHA picture comes first, staff type it, then the bill
 export const startFetch = (site) => data(axios.post(`${API}/fetch/start`, { site }, auth()));

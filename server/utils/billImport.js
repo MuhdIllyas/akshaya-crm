@@ -37,39 +37,43 @@ export async function planBillImport(db = pool, { centreId = null, today = today
   const entries = (await db.query(
     `SELECT se.id, se.customer_name, se.phone, se.subcategory_id, se.department_charges AS amount, se.staff_id,
             to_char(se.expiry_date, 'YYYY-MM-DD') AS date, se.is_expiry_dismissed AS dismissed,
-            s.id AS service_id, s.name AS service, s.bill_settings, sub.expiry_rule,
+            s.id AS service_id, s.name AS service, COALESCE(sub.bill_settings, s.bill_settings) AS bill_settings,
+            CASE WHEN sub.bill_settings IS NOT NULL THEN sub.id END AS scope, sub.expiry_rule,
             sf.centre_id, c.name AS centre,
             (SELECT t.application_number FROM service_tracking t WHERE t.service_entry_id = se.id AND t.application_number IS NOT NULL
               ORDER BY t.id DESC LIMIT 1) AS number,
             EXISTS (SELECT 1 FROM bill_cycles x WHERE x.entry_id = se.id) AS followed
        FROM service_entries se
-       JOIN services s ON s.id = se.category_id AND s.service_kind = 'bill' AND s.bill_settings IS NOT NULL
+       JOIN services s ON s.id = se.category_id AND s.service_kind = 'bill'
        JOIN staff sf ON sf.id = se.staff_id
        JOIN centres c ON c.id = sf.centre_id
        LEFT JOIN subcategories sub ON sub.id = se.subcategory_id
-      WHERE se.status IN ('completed', 'pending') AND ($1::int IS NULL OR sf.centre_id = $1)
+      WHERE se.status IN ('completed', 'pending') AND COALESCE(sub.bill_settings, s.bill_settings) IS NOT NULL AND ($1::int IS NULL OR sf.centre_id = $1)
       ORDER BY c.id, s.name, se.created_at DESC, se.id DESC`, [centreId])).rows;
-  const saved = (await db.query("SELECT centre_id, service_id, phone, match_key FROM bill_accounts")).rows;
+  const saved = (await db.query(`SELECT a.centre_id, a.service_id, a.phone, a.match_key, t.id AS scope
+       FROM bill_accounts a LEFT JOIN subcategories t ON t.id = a.subcategory_id AND t.bill_settings IS NOT NULL`)).rows;
 
   const rows = new Map();
   const known = new Map(); // person -> { key: details }
   const taken = new Set(); // bills and customers already dealt with
   const there = new Set(); // numbers of bills that are already saved
-  const at = (e) => `${e.centre_id}/${e.service_id}`;
+  // a type with its own details has its own bills
+  const at = (e) => `${e.centre_id}/${e.service_id}/${e.scope || ""}`;
+  const line = (e) => `${e.centre_id}/${e.service_id}`; // of the table shown
   for (const a of saved) {
     if (a.match_key) there.add(`${at(a)} key ${a.match_key}`);
     taken.add(`${at(a)} saved ${a.phone}`);
   }
 
   for (const e of entries) {
-    if (!rows.has(at(e))) {
-      rows.set(at(e), { centre: e.centre, service: e.service, entries: 0, add: 0, missing: 0, now: 0, past: 0, already: 0, dismissed: 0, unusable: 0 });
+    if (!rows.has(line(e))) {
+      rows.set(line(e), { centre: e.centre, service: e.service, entries: 0, add: 0, missing: 0, now: 0, past: 0, already: 0, dismissed: 0, unusable: 0 });
     }
-    rows.get(at(e)).entries++;
+    rows.get(line(e)).entries++;
     e.ph = phone10(e.phone);
     e.customer = String(e.customer_name || "").trim();
     e.details = oldDetails(e.bill_settings.fields, e.number, e.ph);
-    e.key = matchKey(e.bill_settings.fields, e.details);
+    e.key = matchKey(e.bill_settings.fields, e.details, e.scope);
     e.person = `${at(e)} person ${e.ph} ${e.customer.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, "")}`;
     if (e.key) known.set(e.person, { ...known.get(e.person), [e.key]: e.details });
   }
@@ -82,7 +86,7 @@ export async function planBillImport(db = pool, { centreId = null, today = today
   const bills = [];
   // entries with a number first, so that one without it doesn't make the same customer's bill twice
   for (const e of [...entries.filter((x) => x.key), ...entries.filter((x) => !x.key)]) {
-    const row = rows.get(at(e));
+    const row = rows.get(line(e));
     const same = e.key ? `${at(e)} key ${e.key}` : e.person;
     if (taken.has(same)) continue;                // an older payment of a bill already seen
     taken.add(same);

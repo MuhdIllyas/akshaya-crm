@@ -49,7 +49,7 @@ import { resolveStatusList, stageStyle } from "@/utils/statusLists";
 import { resolveFields as resolveTrackingFields, missingFields as missingTrackingFields, APPLICATION_NUMBER } from "@/utils/trackingFields";
 import TrackingFieldsInputs from "@/components/tracking/TrackingFieldsInputs";
 import BillFields from "@/components/bills/BillFields";
-import { billPayload, billProblem, dateLabel, followsBill, isBillService } from "@/utils/bills";
+import { billPayload, billProblem, dateLabel, followsBill, isBillService, serviceForType } from "@/utils/bills";
 
 // UPI payments picker: loaded only when a payment uses a wallet with UPI check on
 const UpiPaymentPicker = React.lazy(() => import('@/components/upi/UpiPaymentPicker'));
@@ -1467,7 +1467,11 @@ const ServiceEntry = () => {
     const sub = (cat.subcategories || []).find(s => s.id === parseInt(svc.subcategory));
     return effectiveRule(cat, sub);
   };
-  const serviceOf = (svc) => categories.find(c => String(c.id) === String(svc.category));
+  // The chosen service, with the type's own website and bill details where it has them
+  const serviceOf = (svc) => {
+    const cat = categories.find(c => String(c.id) === String(svc.category));
+    return serviceForType(cat, cat?.subcategories?.find(s => String(s.id) === String(svc.subcategory)));
+  };
   const expiryDateFor = (svc) => {
     if (!isEditMode && followsBill(serviceOf(svc), svc.bill)) return null; // the bill gives the date
     const rule = expiryRuleFor(svc);
@@ -2249,7 +2253,7 @@ const ServiceEntry = () => {
                       categories.find(c => c.id === parseInt(svc.category)),
                       subcategories.find(s => s.id === parseInt(svc.subcategory))
                     );
-                    const website = categories.find(c => c.id === parseInt(svc.category))?.website || null;
+                    const website = serviceOf(svc)?.website || null;
 
                     // ===== Tab state & counters =====
                     const paysBill = isBillService(serviceOf(svc)); // a paid bill has nothing to track
@@ -2402,7 +2406,7 @@ const ServiceEntry = () => {
                                   {website && (
                                     <div className="flex items-center gap-1.5">
                                       <FiLink className="text-blue-500 shrink-0" />
-                                      <a href={website} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">{website}</a>
+                                      <a href={website} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline [overflow-wrap:anywhere]">{website}</a>
                                     </div>
                                   )}
                                   {requiredDocs.length > 0 && (
@@ -2424,7 +2428,7 @@ const ServiceEntry = () => {
                               {/* A bill (KSEB, tax, welfare payment): its own details */}
                               {!isEditMode && svc.subcategory && isBillService(serviceOf(svc)) && (
                                 <BillFields
-                                  key={svc.category}
+                                  key={`${svc.category}:${serviceOf(svc).billType || ""}`}
                                   service={serviceOf(svc)}
                                   subcategory={subcategories.find(s => String(s.id) === String(svc.subcategory))}
                                   phone={formData.phone}
