@@ -359,7 +359,7 @@ function Detail({ bill, onDone, onPay, onFailed }) {
             {bill.past.map((p) => (
               <li key={p.id} className="flex justify-between gap-3 py-1 text-sm tabular-nums text-slate-700">
                 <span>{longDate(p.date)}</span>
-                <span>{p.state === "paid" ? rupees(p.amount || 0) : PAST[p.state]}</span>
+                <span>{p.state !== "paid" ? PAST[p.state] : Number(p.amount) > 0 ? rupees(p.amount) : "Paid"}</span>
               </li>
             ))}
           </ul>
