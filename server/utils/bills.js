@@ -96,7 +96,7 @@ export function normalizeBillSettings(raw) {
 /* ---------- details ---------- */
 
 /** The details that tell two bills apart: not a mobile, nor a date of birth. */
-export const identifying = (fields) => fields.filter((f) => !f.type);
+const identifying = (fields) => fields.filter((f) => !f.type);
 
 /** Clean submitted details to the service's fields. Unknown keys are dropped. */
 export function cleanDetails(fields, values) {

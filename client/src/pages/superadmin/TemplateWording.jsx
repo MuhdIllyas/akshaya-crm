@@ -43,7 +43,7 @@ export default function TemplateWording() {
       {open && wording && (
         <div className="space-y-4">
           <p className="text-sm text-slate-600">
-            Create one template with two languages, Malayalam (ml) and English (en), both with the same name. Add no header, footer or buttons, and don&apos;t change the wording.
+            Create one template with two languages, Malayalam (ml) and English (en), both with the same name. Choose Image as the header and add the picture above. Type the centre&apos;s name as the footer. Add no buttons, and don&apos;t change the wording.
           </p>
           {LANGUAGES.map(([lang, name]) => (
             <section key={lang} aria-label={name}>

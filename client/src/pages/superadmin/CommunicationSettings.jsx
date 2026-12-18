@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import axios from "axios";
 import { toast } from "react-toastify";
+import ReminderImage from "./ReminderImage";
 import TemplateWording from "./TemplateWording";
 import { FiPlus, FiMessageSquare, FiSettings, FiCopy, FiCheck, FiEdit, FiPower, FiGlobe, FiShield } from "react-icons/fi";
 import OnlineBookingSettings from "./OnlineBookingSettings";
@@ -424,7 +425,18 @@ const CommunicationSettings = () => {
                       disabled={!selectedMappingAccount}
                       className={`${inputCls} md:max-w-xl`}
                     />
-                    {event.key === "bill_reminder" && <TemplateWording />}
+                    {event.key === "bill_reminder" && (
+                      <>
+                        {selectedMappingAccount && (
+                          <ReminderImage
+                            key={selectedMappingAccount}
+                            account={accounts.find((a) => String(a.id) === String(selectedMappingAccount))}
+                            onSaved={(id, image) => setAccounts((list) => list.map((a) => (a.id === id ? { ...a, reminder_image: image } : a)))}
+                          />
+                        )}
+                        <TemplateWording />
+                      </>
+                    )}
                   </div>
                 </div>
               ))}

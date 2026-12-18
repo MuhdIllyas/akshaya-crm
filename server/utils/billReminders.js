@@ -3,52 +3,54 @@
 // One approved template for every bill, with the same name in both languages (mapped as
 // "bill_reminder" in Communication Settings). Its wording is approved outside Sahayi; TEXT below is
 // the same wording, so that staff can read the message before it goes. Change both together.
-//   {{1}} customer  {{2}} bill  {{3}} amount  {{4}} last date  {{5}} centre
+// *…* is bold in WhatsApp.
+//   {{1}} customer  {{2}} bill  {{3}} amount.  The centre's name is the footer: fixed text in the template.
+// The template has a picture at the top, which WhatsApp needs with every message: see reminderImage.js.
+// The wording never names UPI or a payment app: customers reply, and the centre makes the payment.
 
 import pool from "../db.js";
 import { cleanParam } from "./automationParams.js";
 import { noteInChat, isQuietNow } from "./askCustomer.js";
 import { triggerNotification } from "./communication/notificationEngine.js";
-import { identifying, recordContact } from "./bills.js";
+import { recordContact } from "./bills.js";
+import { publicLink } from "./reminderImage.js";
 
 export const EVENT_KEY = "bill_reminder";
 export const LANGS = ["ml", "en"];
 const AGAIN_AFTER_S = 60; // a double click, or two people at once, never sends twice
 
 export const TEXT = {
-  en: `Dear {{1}},
+  en: `🔔 *Bill Payment Reminder*
 
-This is your reminder for {{2}}.
+Hello {{1}},
 
-Amount: {{3}}
-Last date: {{4}}
+This is a friendly reminder about your bill payment. Here are the details:
 
-You can pay it at {{5}}. If you have already paid, please ignore this message.`,
-  ml: `പ്രിയ {{1}},
+🧾 *Bill:* {{2}}
+💰 *Amount:* {{3}}
 
-{{2}} അടയ്ക്കാനുള്ള ഓർമ്മപ്പെടുത്തലാണിത്.
+📲 *Pay from home:* No need to visit the Akshaya centre. Just reply to this message and we will take care of the rest.
 
-തുക: {{3}}
-അവസാന തീയതി: {{4}}
+If you have already paid, please ignore this message. Thank you! 🙏`,
+  ml: `🔔 *ബിൽ പേയ്‌മെന്റ് ഓർമ്മപ്പെടുത്തൽ*
 
-{{5}} കേന്ദ്രത്തിൽ പണം അടയ്ക്കാം. ഇതിനകം അടച്ചിട്ടുണ്ടെങ്കിൽ ഈ സന്ദേശം അവഗണിക്കുക.`,
+പ്രിയ {{1}},
+
+നിങ്ങളുടെ ബിൽ അടയ്ക്കുന്ന കാര്യം സ്നേഹപൂർവ്വം ഓർമ്മിപ്പിക്കുന്നു. വിവരങ്ങൾ താഴെ:
+
+🧾 *ബിൽ:* {{2}}
+💰 *തുക:* {{3}}
+
+📲 *വീട്ടിലിരുന്ന് പേയ്‌മെന്റ് ചെയ്യാം:* അക്ഷയ കേന്ദ്രത്തിൽ വരേണ്ടതില്ല. ഈ സന്ദേശത്തിന് മറുപടി അയച്ചാൽ മതി, ബാക്കി ഞങ്ങൾ ചെയ്തുതരാം.
+
+നിങ്ങൾ ഇതിനകം പണമടച്ചിട്ടുണ്ടെങ്കിൽ ദയവായി ഈ സന്ദേശം അവഗണിക്കുക. നന്ദി! 🙏`,
 };
 // What is submitted for approval: the two texts, and an example of each value
 export const TEMPLATE_WORDING = {
   text: TEXT,
-  samples: {
-    en: ["Rasheed K", "KSEB bill (1160000000101)", "₹1,240", "31 March 2027", "Akshaya Pukayur"],
-    ml: ["റഷീദ് കെ", "കെ.എസ്.ഇ.ബി ബിൽ (1160000000101)", "₹1,240", "31 മാർച്ച് 2027", "അക്ഷയ പുകയൂർ"],
-  },
+  samples: { en: ["Rasheed K", "KSEB Bill", "₹1,240"], ml: ["റഷീദ് കെ", "കെ.എസ്.ഇ.ബി ബിൽ", "₹1,240"] },
 };
-const UNKNOWN = {
-  en: { amount: "Please ask us", date: "Printed on your bill" },
-  ml: { amount: "ഞങ്ങളോട് ചോദിക്കുക", date: "ബില്ലിൽ നോക്കുക" },
-};
-const MONTHS = {
-  en: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
-  ml: ["ജനുവരി", "ഫെബ്രുവരി", "മാർച്ച്", "ഏപ്രിൽ", "മേയ്", "ജൂൺ", "ജൂലൈ", "ഓഗസ്റ്റ്", "സെപ്റ്റംബർ", "ഒക്ടോബർ", "നവംബർ", "ഡിസംബർ"],
-};
+const NO_AMOUNT = { en: "Please ask us", ml: "ഞങ്ങളോട് ചോദിക്കുക" };
 
 // The usual bills in Malayalam, unless Service Management has another name for them
 const MALAYALAM = [
@@ -63,22 +65,15 @@ const MALAYALAM = [
 ];
 
 const httpErr = (status, message) => Object.assign(new Error(message), { status });
-const longDate = (ymd, lang) => {
-  const [y, m, d] = ymd.split("-").map(Number);
-  return `${d} ${MONTHS[lang][m - 1]} ${y}`;
-};
 
-/** The five values of the template, in its order. b: service_name, type_name, names, fields, details, label, amount, due_date… */
+/** The values of the template, in its order. The name staff gave a bill tells a customer's two bills apart. */
 export function reminderValues(b, lang) {
   const own = b.type_name || b.service_name;
   const name = lang === "ml" ? b.name_ml || MALAYALAM.find(([re]) => re.test(own))?.[1] || own : own;
-  const which = identifying(b.fields).map((f) => b.details?.[f.key]).filter(Boolean).join(", ") || b.label;
   return [
     b.customer_name,
-    which ? `${name} (${which})` : name,
-    Number(b.amount) > 0 ? `₹${Number(b.amount).toLocaleString("en-IN", { maximumFractionDigits: 2 })}` : UNKNOWN[lang].amount,
-    b.due_date ? longDate(b.due_date, lang) : UNKNOWN[lang].date,
-    b.centre_name,
+    b.label ? `${name} (${b.label})` : name,
+    Number(b.amount) > 0 ? `₹${Number(b.amount).toLocaleString("en-IN", { maximumFractionDigits: 2 })}` : NO_AMOUNT[lang],
   ].map(cleanParam);
 }
 
@@ -89,20 +84,22 @@ export const reminderText = (b, lang) => {
 
 const centreOf = async (centreId) =>
   (await pool.query(
-    `SELECT c.name, EXISTS (SELECT 1 FROM communication_accounts a
-                              JOIN communication_template_mappings m ON m.communication_account_id = a.id AND m.event_key = $2
-                             WHERE a.id = c.communication_account_id AND a.is_active) AS ready
-       FROM centres c WHERE c.id = $1`, [centreId, EVENT_KEY])).rows[0];
+    `SELECT c.name, a.reminder_image AS image, (m.id IS NOT NULL AND a.reminder_image IS NOT NULL) AS ready
+       FROM centres c
+       LEFT JOIN communication_accounts a ON a.id = c.communication_account_id AND a.is_active
+       LEFT JOIN communication_template_mappings m ON m.communication_account_id = a.id AND m.event_key = $2
+      WHERE c.id = $1`, [centreId, EVENT_KEY])).rows[0];
 
 /** For the open bill on the page: the message in both languages, and whether it can be sent. */
 export async function reminderPreview(bill) {
   const centre = await centreOf(bill.centre_id);
-  const b = { ...bill, centre_name: centre?.name };
   return {
-    ready: !!centre?.ready, // the template is set up for this centre
+    ready: !!centre?.ready, // the template and its picture are set up for this centre
+    image: centre?.image || null,
     quiet: isQuietNow(),
     lang: bill.message_lang || "ml",
-    text: Object.fromEntries(LANGS.map((l) => [l, reminderText(b, l)])),
+    footer: centre?.name || "",
+    text: Object.fromEntries(LANGS.map((l) => [l, reminderText(bill, l)])),
   };
 }
 
@@ -122,12 +119,15 @@ export async function sendReminder(db, locked, { lang, agreed } = {}, staffId, i
   const centre = await centreOf(account.centre_id);
   if (!centre?.ready) throw httpErr(400, "WhatsApp reminders aren't set up for this centre yet, so nothing was sent.");
   const b = {
-    service_name: service.name, type_name: service.type_name, name_ml: service.bill_settings.nameMl, fields: service.bill_settings.fields,
-    customer_name: account.customer_name, details: account.details, label: account.label,
-    amount: cycle.amount, due_date: cycle.due_date, centre_name: centre.name,
+    service_name: service.name, type_name: service.type_name, name_ml: service.bill_settings.nameMl,
+    customer_name: account.customer_name, label: account.label, amount: cycle.amount,
   };
   const sent = await triggerNotification({
-    eventKey: EVENT_KEY, centreId: account.centre_id, customerPhone: account.phone, templateParams: reminderValues(b, lang), language: lang, timeout: 20000,
+    eventKey: EVENT_KEY, centreId: account.centre_id, customerPhone: account.phone, language: lang, timeout: 20000,
+    customComponents: [
+      { type: "header", parameters: [{ type: "image", image: { link: publicLink(centre.image) } }] },
+      { type: "body", parameters: reminderValues(b, lang).map((text) => ({ type: "text", text: text || "-" })) },
+    ],
   });
   if (!sent?.success) {
     if (/timeout/i.test(String(sent?.error))) throw httpErr(502, "WhatsApp didn't answer in time. The message may have gone: ask the customer before sending it again.");
@@ -139,6 +139,6 @@ export async function sendReminder(db, locked, { lang, agreed } = {}, staffId, i
   await db.query(
     `UPDATE bill_accounts SET message_lang = $2, remind_ok_at = CASE WHEN remind_ok THEN remind_ok_at ELSE NOW() END, remind_ok = TRUE, updated_at = NOW() WHERE id = $1`,
     [account.id, lang]);
-  await noteInChat(account.centre_id, account.phone, `📨 ${reminderText(b, lang)}`, io)
+  await noteInChat(account.centre_id, account.phone, `📨 ${reminderText(b, lang).replace(/^(\S+ )\*(.+?)\*/gm, "$1$2")}`, io)
     .catch((e) => console.error("[bill reminder] chat line failed:", e.message));
 }

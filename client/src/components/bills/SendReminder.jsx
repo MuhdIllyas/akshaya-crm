@@ -5,13 +5,19 @@ import React, { useState } from "react";
 import { FiSend } from "react-icons/fi";
 import { LANGUAGES, languageName } from "@/utils/bills";
 
-
 const button =
   "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-60";
 const primary =
   "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-navy-700 px-4 text-sm font-semibold text-white hover:bg-navy-800 disabled:opacity-60";
 
-/** bill.reminder: { ready, quiet, lang, text: { ml, en } } */
+// As WhatsApp shows it: the *labels* after an icon are bold
+const asWhatsApp = (text) =>
+  text.split("\n").map((line, i) => {
+    const [, icon, label, rest] = line.match(/^(\S+ )\*(.+?)\*(.*)$/) || [];
+    return <React.Fragment key={i}>{i > 0 && "\n"}{label ? <>{icon}<strong className="font-semibold">{label}</strong>{rest}</> : line}</React.Fragment>;
+  });
+
+/** bill.reminder: { ready, quiet, lang, image, footer, text: { ml, en } } */
 export default function SendReminder({ bill, busy, onSend, onCancel }) {
   const { reminder } = bill;
   const [lang, setLang] = useState(reminder.lang);
@@ -29,9 +35,13 @@ export default function SendReminder({ bill, busy, onSend, onCancel }) {
           ))}
         </div>
       </fieldset>
-      <p lang={lang} aria-label="The message" className="whitespace-pre-line rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm leading-relaxed text-slate-900 [overflow-wrap:anywhere]">
-        {reminder.text[lang]}
-      </p>
+      <div className="overflow-hidden rounded-xl border border-emerald-200 bg-emerald-50">
+        {reminder.image && <img src={`${import.meta.env.VITE_API_URL}${reminder.image}`} alt="Picture at the top of the message" className="block w-full" />}
+        <p lang={lang} aria-label="The message" className="whitespace-pre-line px-4 py-3 text-sm leading-relaxed text-slate-900 [overflow-wrap:anywhere]">
+          {asWhatsApp(reminder.text[lang])}
+          {reminder.footer && <span className="mt-2 block text-xs text-slate-600">{reminder.footer}</span>}
+        </p>
+      </div>
       {!bill.remind_ok && (
         <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-sm text-slate-900">
           <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="h-5 w-5 shrink-0 rounded border-slate-400 text-navy-700 focus:ring-navy-500" />

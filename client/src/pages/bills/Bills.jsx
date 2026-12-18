@@ -61,7 +61,7 @@ function headline(b) {
   }
   const date = b.due_date || b.expected_on;
   const why = b.amount ? rupees(b.amount) : b.period_months && b.due.type === "period" ? `Paid for ${monthsText(b.period_months)}` : b.due.type === "yearly" ? "Every year" : "";
-  return [`${date < today ? "Ended" : "Paid until"} ${shortDate(date)}`, `${why}${told}`];
+  return [`${date < today ? "Ended" : "Paid until"} ${shortDate(date)}`, why ? `${why}${told}` : told.replace(/^, ./, (m) => m.slice(2).toUpperCase())];
 }
 
 export default function Bills() {
@@ -220,12 +220,12 @@ export default function Bills() {
                           <span className="block truncate text-[15px] font-semibold text-slate-900">{b.customer_name}</span>
                           <span className="block text-sm text-slate-600 [overflow-wrap:anywhere]">{[billService(b), b.label || billNumber(b.fields, b.details)].filter(Boolean).join(", ")}</span>
                         </span>
-                        <span className="w-32 shrink-0 text-right sm:w-44 md:text-left">
+                        <span className="w-32 shrink-0 text-right sm:w-44 md:text-left lg:w-32 xl:w-44">
                           <span className="block text-[15px] font-semibold tabular-nums text-slate-900">{big}</span>
                           <span className="block text-sm text-slate-600">{small}</span>
                         </span>
                       </button>
-                      <span aria-hidden="true" className="hidden shrink-0 md:block">
+                      <span aria-hidden="true" className="hidden shrink-0 md:block lg:hidden xl:block">
                         <button type="button" tabIndex={-1} onClick={() => setCurrent(b.id)} className={`${button} w-36`}>{ACTION[b.view]}</button>
                       </span>
                     </div>
