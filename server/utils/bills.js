@@ -18,6 +18,9 @@ import { computeExpiry } from "./expiryRules.js";
 
 const LAPSE_DAYS = 90; // a period that ended this long ago is no longer chased
 const MAX_UNPAID = 3;  // this many periods in a row without the customer: stop following
+const EARLY_DAYS = 10; // people pay some days after the bill: look for the next one this much sooner
+const RETRY_DAYS = 3;  // a bill that should be out and isn't
+const CONTACTS = ["called", "whatsapp", "in_person", "no_answer"];
 const DUE_TYPES = ["after_bill", "yearly", "period"];
 const httpErr = (status, message) => Object.assign(new Error(message), { status });
 const isDate = (v) => isYMD(v) && !Number.isNaN(Date.parse(v)) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
@@ -124,9 +127,17 @@ function periodEnd(ymd, n) {
 /**
  * The period after this payment: { expectedOn } for a bill that has to be looked up,
  * { dueDate } for one that is paid until a date.
+ * expected: when the bill being paid was expected. The entry form doesn't ask for the bill date:
+ * it is known once staff have fetched the bill, and estimated until then.
  */
-export function nextPeriod(due, { today, billDate = null, months = null, paidUntil = null }) {
-  if (due.type === "after_bill") return { expectedOn: plusMonths(billDate || today, due.months) };
+export function nextPeriod(due, { today, billDate = null, months = null, paidUntil = null, expected = null }) {
+  if (due.type === "after_bill") {
+    const n = due.months;
+    if (billDate) return { expectedOn: plusMonths(billDate, n) };
+    if (expected && expected > addDays(today, 15 * n)) return { expectedOn: expected }; // paying the last bill once more
+    if (expected && expected <= today && plusMonths(expected, n) > today) return { expectedOn: plusMonths(expected, n) };
+    return { expectedOn: addDays(plusMonths(today, n), -EARLY_DAYS) };
+  }
   const early = paidUntil && paidUntil >= today; // paying before it ends loses no days
   if (due.type === "yearly") {
     return { dueDate: computeExpiry({ type: "yearly", month: due.month, day: due.day }, early ? addDays(paidUntil, 1) : today) };
@@ -196,7 +207,7 @@ const wakeCalendar = (db, accountId) =>
 
 /**
  * Check the bill part of a new entry, before the entry is inserted.
- * input: { accountId?, details, label, billDate, months, nextDue, remindOk }.
+ * input: { accountId?, details, label, billDate?, months, nextDue, remindOk }.
  * Returns null when the service is not a bill or staff chose not to save it (the entry is then
  * saved as before), else a plan for saveEntryBill with `expiryDate`, the date to put on the entry.
  */
@@ -240,9 +251,11 @@ export async function planEntryBill(db, { input, centreId, serviceId, subcategor
     if (input.billDate < addDays(today, -365)) throw bad("the bill date is more than a year ago");
     billDate = input.billDate;
   }
+  const open = account ? await openCycle(db, account.id) : null;
+  if (due.type === "after_bill") billDate ||= open?.bill_date || null; // staff fetched this bill
   if (due.type === "period" && input.months) months = whole(input.months, 1, 120, `${service.name}: choose the period paid for`);
 
-  const next = nextPeriod(due, { today, billDate, months, paidUntil: account?.paid_until || null });
+  const next = nextPeriod(due, { today, billDate, months, paidUntil: account?.paid_until || null, expected: open?.expected_on || null });
   // staff may correct "paid until" (arrears, several years at once)
   if (next.dueDate && input.nextDue) {
     if (!isDate(input.nextDue) || input.nextDue < today || input.nextDue > addDays(today, 3660)) {
@@ -317,6 +330,8 @@ async function restore(db, cycle, nextId) {
   if (undo.createdCycle) await db.query("DELETE FROM bill_cycles WHERE id = $1", [cycle.id]);
   else if (undo.cycle) await setColumns(db, "bill_cycles", cycle.id, { ...undo.cycle, undo: null, closed_at: null, closed_by: null });
   if (undo.account) await setColumns(db, "bill_accounts", cycle.account_id, undo.account);
+  if (undo.contactId) await db.query("DELETE FROM bill_contacts WHERE id = $1", [undo.contactId]);
+  if (undo.before) await setColumns(db, "bill_cycles", undo.before.id, { bill_date: undo.before.bill_date });
   await wakeCalendar(db, cycle.account_id);
 }
 
@@ -367,8 +382,13 @@ export async function lockOpen(db, cycleId, centreId) {
   return { account, cycle, service };
 }
 
-const remember = (db, { account, cycle }) =>
-  db.query("UPDATE bill_cycles SET undo = $2 WHERE id = $1", [cycle.id, JSON.stringify(snapshot(account, cycle))]);
+const remember = (db, { account, cycle }, more = {}) =>
+  db.query("UPDATE bill_cycles SET undo = $2 WHERE id = $1", [cycle.id, JSON.stringify({ ...snapshot(account, cycle), ...more })]);
+
+const checkBillDate = (v, today) => {
+  if (!isDate(v) || v > today || v < addDays(today, -365)) throw httpErr(400, "Check the bill date");
+  return v;
+};
 
 /** Staff looked the bill up: its amount, last date to pay, and bill date. */
 export async function recordBill(db, locked, { amount, dueDate, billDate }, today = todayIST()) {
@@ -377,19 +397,45 @@ export async function recordBill(db, locked, { amount, dueDate, billDate }, toda
   if (!(n > 0 && n < 1e7)) throw httpErr(400, "Enter the amount");
   if (!isDate(dueDate)) throw httpErr(400, "Enter the last date to pay");
   if (dueDate < addDays(today, -60) || dueDate > addDays(today, 120)) throw httpErr(400, "Check the last date to pay: it is too far from today");
-  if (billDate && (!isDate(billDate) || billDate > today || billDate > dueDate || billDate < addDays(today, -365))) {
-    throw httpErr(400, "Check the bill date");
-  }
+  if (billDate && checkBillDate(billDate, today) > dueDate) throw httpErr(400, "Check the bill date");
   await remember(db, locked);
   await setColumns(db, "bill_cycles", locked.cycle.id, { amount: n, due_date: dueDate, bill_date: billDate || null });
 }
 
-/** The customer was told by phone or in person. */
-export async function recordTold(db, locked, staffId) {
-  await remember(db, locked);
+/**
+ * The new bill isn't out yet: back to Later. billDate = the date of the bill the website still
+ * shows, which is the last one; the next is counted from it.
+ */
+export async function recordNotOut(db, locked, { billDate } = {}, today = todayIST()) {
+  const { cycle, service } = locked;
+  const { due } = service.bill_settings;
+  if (due.type !== "after_bill" || cycle.due_date) throw httpErr(400, "This bill is already saved");
+  const soon = addDays(today, RETRY_DAYS);
+  let expectedOn = soon;
+  let before = null;
+  if (billDate) {
+    const counted = plusMonths(checkBillDate(billDate, today), due.months);
+    if (counted > soon) expectedOn = counted;
+    before = cycle.prev_id && (await db.query(
+      `SELECT c.id, ${D("c.bill_date")} AS bill_date FROM bill_cycles c WHERE c.id = $1 AND (c.bill_date IS NULL OR c.bill_date < $2::date)`,
+      [cycle.prev_id, billDate])).rows[0];
+  }
+  await remember(db, locked, before ? { before } : {});
+  await setColumns(db, "bill_cycles", cycle.id, { expected_on: expectedOn });
+  if (before) await setColumns(db, "bill_cycles", before.id, { bill_date: billDate });
+  return { expectedOn };
+}
+
+/** Staff contacted the customer. Without an answer the bill stays where it is, to try again. */
+export async function recordContact(db, locked, { how } = {}, staffId) {
+  if (!CONTACTS.includes(how)) throw httpErr(400, "Choose how the customer was contacted");
+  const { rows } = await db.query(
+    "INSERT INTO bill_contacts (cycle_id, how, staff_id) VALUES ($1, $2, $3) RETURNING id", [locked.cycle.id, how, staffId]);
+  await remember(db, locked, { contactId: rows[0].id });
+  if (how === "no_answer") return;
   await db.query(
-    `UPDATE bill_cycles SET reminded_at = NOW(), reminded_by = $2, reminded_how = 'told', reminder_count = reminder_count + 1 WHERE id = $1`,
-    [locked.cycle.id, staffId]);
+    `UPDATE bill_cycles SET reminded_at = NOW(), reminded_by = $2, reminded_how = $3, reminder_count = reminder_count + 1 WHERE id = $1`,
+    [locked.cycle.id, staffId, how]);
 }
 
 // The period after one that was not paid here
@@ -406,12 +452,18 @@ function following({ account, cycle, service }, today) {
   return { dueDate: date };
 }
 
-/** 'elsewhere' = paid somewhere else, 'skipped' = no reminder for this one. The next period opens. */
-export async function closeUnpaid(db, locked, state, staffId, today = todayIST()) {
-  const { account, cycle } = locked;
-  const next = following(locked, today);
+/**
+ * 'elsewhere' = paid somewhere else, 'skipped' = no reminder for this one. The next period opens.
+ * billDate: the website showed this bill as paid, so its date is known.
+ */
+export async function closeUnpaid(db, locked, state, staffId, { today = todayIST(), billDate = null } = {}) {
+  const { account, service } = locked;
+  const known = service.bill_settings.due.type === "after_bill" && billDate ? checkBillDate(billDate, today) : null;
+  const cycle = { ...locked.cycle, bill_date: known || locked.cycle.bill_date };
+  const next = following({ ...locked, cycle }, today);
   await remember(db, locked);
-  await db.query("UPDATE bill_cycles SET state = $2, closed_at = NOW(), closed_by = $3 WHERE id = $1", [cycle.id, state, staffId || null]);
+  await db.query("UPDATE bill_cycles SET state = $2, closed_at = NOW(), closed_by = $3, bill_date = $4 WHERE id = $1",
+    [cycle.id, state, staffId || null, cycle.bill_date]);
   await insertOpen(db, account.id, cycle.id, next);
   if (state === "elsewhere" && next.dueDate) await setColumns(db, "bill_accounts", account.id, { paid_until: next.dueDate });
   await quietCalendar(db, account.id);
@@ -507,7 +559,7 @@ export async function rollBills(today = todayIST()) {
         await setColumns(db, "bill_accounts", locked.account.id, { active: false });
         await quietCalendar(db, locked.account.id);
       } else {
-        await closeUnpaid(db, locked, "lapsed", null, today);
+        await closeUnpaid(db, locked, "lapsed", null, { today });
       }
       await db.query("COMMIT");
       moved++;
@@ -550,7 +602,9 @@ const BASE_SQL = `
   SELECT c.id, a.id AS account_id, ${VIEW_SQL} AS view, a.customer_name, a.phone, a.label, a.details, a.remind_ok, a.period_months,
          s.id AS service_id, s.name AS service_name, a.subcategory_id, s.bill_settings->'fields' AS fields, s.bill_settings->'due' AS due,
          ${D("c.expected_on")} AS expected_on, ${D("c.bill_date")} AS bill_date, ${D("c.due_date")} AS due_date, c.amount,
-         ${D("(c.reminded_at AT TIME ZONE 'Asia/Kolkata')")} AS reminded_on, st.name AS reminded_by, c.reminder_count,
+         ${D("(c.reminded_at AT TIME ZONE 'Asia/Kolkata')")} AS reminded_on, st.name AS reminded_by, c.reminded_how, c.reminder_count,
+         (SELECT ${D("(MAX(x.created_at) AT TIME ZONE 'Asia/Kolkata')")} FROM bill_contacts x
+           WHERE x.cycle_id = c.id AND x.how = 'no_answer' AND (c.reminded_at IS NULL OR x.created_at > c.reminded_at)) AS no_answer_on,
          (SELECT ${D("MAX(p.bill_date)")} FROM bill_cycles p WHERE p.account_id = a.id AND p.state <> 'open') AS last_bill_date,
          COALESCE(c.due_date, c.expected_on) AS sort_date
     FROM bill_cycles c
@@ -593,7 +647,11 @@ export async function getBill(cycleId, centreId, today = todayIST()) {
     `SELECT c.id, c.state, c.amount, ${D("COALESCE(se.created_at, c.closed_at AT TIME ZONE 'Asia/Kolkata')")} AS date
        FROM bill_cycles c LEFT JOIN service_entries se ON se.id = c.entry_id
       WHERE c.account_id = $1 AND c.state <> 'open' ORDER BY c.id DESC LIMIT 12`, [rows[0].account_id]);
-  return { ...rows[0], past: past.rows };
+  const contacts = await pool.query(
+    `SELECT x.id, x.how, ${D("(x.created_at AT TIME ZONE 'Asia/Kolkata')")} AS date, st.name AS by
+       FROM bill_contacts x LEFT JOIN staff st ON st.id = x.staff_id
+      WHERE x.cycle_id = $1 ORDER BY x.id DESC LIMIT 10`, [cycleId]);
+  return { ...rows[0], past: past.rows, contacts: contacts.rows };
 }
 
 /** The bills saved for a phone number, for the entry form. */

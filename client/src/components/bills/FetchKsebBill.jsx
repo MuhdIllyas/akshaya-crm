@@ -13,10 +13,11 @@ const button =
 const rupees = (n) => `₹${Number(n).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
 /**
- * consumer, mobile: the bill's saved details.  lastBillDate: to notice that no new bill is out.
- * onBill({ billDate, dueDate, total, payable }): the bill was read.
+ * consumer, mobile: the bill's saved details.
+ * settledOn: the last bill's date, or the day it was paid here. A bill from then or before is not a new one.
+ * onBill({ billDate, dueDate, total, payable, old }): the bill was read.
  */
-export default function FetchKsebBill({ consumer, mobile, lastBillDate = null, onBill }) {
+export default function FetchKsebBill({ consumer, mobile, settledOn = null, onBill }) {
   const uid = useId();
   const [open, setOpen] = useState(null); // { session, captcha }
   const [letters, setLetters] = useState("");
@@ -58,12 +59,12 @@ export default function FetchKsebBill({ consumer, mobile, lastBillDate = null, o
     const bytes = Uint8Array.from(atob(pdf), (c) => c.charCodeAt(0));
     setResult({ bill, url: URL.createObjectURL(new Blob([bytes], { type: "application/pdf" })) });
     setOpen(null);
-    if (bill) onBill?.(bill);
+    if (bill) onBill?.({ ...bill, old: !!settledOn && bill.billDate <= settledOn });
   });
 
   const ready = number.length === 13 && phone.length === 10;
   const b = result?.bill;
-  const old = b && lastBillDate && b.billDate <= lastBillDate;
+  const old = b && settledOn && b.billDate <= settledOn;
 
   return (
     <div className="space-y-3 rounded-xl border border-slate-300 bg-slate-50 p-3">

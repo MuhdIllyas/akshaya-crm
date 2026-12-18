@@ -8,7 +8,7 @@ import { scheduleForEachOrg } from "../tenancy/jobs.js";
 import { logActivity } from "../utils/activityLogger.js";
 import {
   accountsForPhone, canWorkBills, closeUnpaid, findTwin, getBill, listBills, loadBillService, lockOpen,
-  normalizeBillSettings, phone10, recordBill, recordTold, rekeyAccounts, rollBills, stopBill, undoAction, updateAccount,
+  normalizeBillSettings, phone10, recordBill, recordContact, recordNotOut, rekeyAccounts, rollBills, stopBill, undoAction, updateAccount,
 } from "../utils/bills.js";
 import { getKsebBill, refreshKseb, startKseb } from "../utils/ksebBill.js";
 
@@ -61,12 +61,6 @@ router.post("/find", route(async (req, res) => {
   res.json({ match: service ? await findTwin({ centreId, service, details: req.body?.details, phone: req.body?.phone }) : null });
 }));
 
-// "Fetch bill" from KSEB's website: staff type KSEB's CAPTCHA, shown to them in Sahayi
-const ownerOf = (req) => `${req.user.org || ""}:${req.user.id}`;
-router.post("/kseb/start", route(async (req, res) => res.json(await startKseb(ownerOf(req)))));
-router.post("/kseb/captcha", route(async (req, res) => res.json(await refreshKseb(ownerOf(req), req.body?.session))));
-router.post("/kseb/get", route(async (req, res) => res.json(await getKsebBill(ownerOf(req), req.body || {}))));
-
 /* ---------- Service Management ---------- */
 
 router.put("/settings/:serviceId", route(async (req, res) => {
@@ -98,6 +92,12 @@ router.use(route(async (req, res, next) => {
   if (await canWorkBills(req.user)) return next();
   res.status(403).json({ error: "Bills & Renewals is for Customer Relations staff, supervisors and admins" });
 }));
+
+// "Fetch bill" from KSEB's website: staff type KSEB's CAPTCHA, shown to them in Sahayi
+const ownerOf = (req) => `${req.user.org || ""}:${req.user.id}`;
+router.post("/kseb/start", route(async (req, res) => res.json(await startKseb(ownerOf(req)))));
+router.post("/kseb/captcha", route(async (req, res) => res.json(await refreshKseb(ownerOf(req), req.body?.session))));
+router.post("/kseb/get", route(async (req, res) => res.json(await getKsebBill(ownerOf(req), req.body || {}))));
 
 router.post("/list", route(async (req, res) => {
   const { view, q, serviceId, offset } = req.body || {};
@@ -139,8 +139,9 @@ const action = (path, label, fn) =>
   }));
 
 action("bill", "Bill Amount Saved", (db, locked, req) => recordBill(db, locked, req.body || {}));
-action("told", "Customer Told About Bill", (db, locked, req) => recordTold(db, locked, req.user.id));
-action("elsewhere", "Bill Paid Elsewhere", (db, locked, req) => closeUnpaid(db, locked, "elsewhere", req.user.id));
+action("notout", "Bill Not Out Yet", (db, locked, req) => recordNotOut(db, locked, req.body || {}));
+action("contact", "Customer Contacted About Bill", (db, locked, req) => recordContact(db, locked, req.body || {}, req.user.id));
+action("elsewhere", "Bill Paid Elsewhere", (db, locked, req) => closeUnpaid(db, locked, "elsewhere", req.user.id, { billDate: req.body?.billDate }));
 action("skip", "Bill Reminder Skipped", (db, locked, req) => closeUnpaid(db, locked, "skipped", req.user.id));
 action("stop", "Bill No Longer Followed", (db, locked) => stopBill(db, locked));
 

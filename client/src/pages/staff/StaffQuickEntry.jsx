@@ -72,7 +72,7 @@ const StaffQuickEntry = () => {
   const sub = subs.find((s) => String(s.id) === form.subcategory);
   const rule = category && sub ? effectiveRule(category, sub) : null;
   // Tracking details the service asks for (date of birth, file number…)
-  const tFields = category && sub ? resolveFields(category.tracking_fields, sub.tracking_fields) : [];
+  const tFields = category && sub && !isBillService(category) ? resolveFields(category.tracking_fields, sub.tracking_fields) : [];
   const tMissing = missingFields(tFields, form.details, "entry");
 
   const total = Number(form.dept || 0) + Number(form.sc || 0);
@@ -153,7 +153,7 @@ const StaffQuickEntry = () => {
         serviceWalletId: null, // the server uses the wallet set up for this service
         status: balance > 0 ? "pending" : "completed",
         expiryDate: rule?.type === "manual" && !followsBill(category, form.bill) ? form.expiryDate : null,
-        bill: billPayload(category, form.bill),
+        bill: billPayload(category, form.bill, phone),
         payments: list,
         staffId: Number(localStorage.getItem("id")),
         trackingValues: Object.fromEntries(Object.entries(form.details).filter(([k]) => k !== APPLICATION_NUMBER)),

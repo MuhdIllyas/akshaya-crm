@@ -13,12 +13,14 @@ import FetchKsebBill from "@/components/bills/FetchKsebBill";
 
 const VIEWS = [
   ["fetch", "To fetch", "A new bill should be out. Look it up and save the amount. The oldest comes first."],
-  ["ready", "Ready to remind", "The date is near and the customer has not been told."],
+  ["ready", "Ready to remind", "The date is near and the customer has not been told. Contact them, then save how it went."],
   ["sent", "Reminded", "Waiting for the customer to come. An entry for the same bill closes it."],
   ["missing", "Details missing", "Add the missing detail when the customer comes or calls."],
   ["later", "Later", "Nothing to do yet. These move to the other lists when their time comes."],
 ];
 const ACTION = { fetch: "Enter amount", ready: "Tell customer", sent: "Open", missing: "Add details", later: "Open" };
+const CONTACTS = [["called", "Called"], ["whatsapp", "WhatsApp sent"], ["in_person", "Told in person"], ["no_answer", "No answer"]];
+const contactName = (how) => CONTACTS.find(([k]) => k === how)?.[1] || "Told";
 const PAST = { elsewhere: "Paid somewhere else", skipped: "Not reminded", lapsed: "Not paid here" };
 
 const card = "rounded-2xl border border-slate-200 bg-white";
@@ -50,7 +52,7 @@ function headline(b) {
     const gone = b.fields.filter((f) => !b.details?.[f.key]);
     return [gone.length === 1 ? `No ${lowerFirst(gone[0].label)}` : `${gone.length} details missing`, b.due_date ? `Due ${shortDate(b.due_date)}` : `Next bill ${shortDate(b.expected_on)}`];
   }
-  const told = b.reminded_on ? `, told ${shortDate(b.reminded_on)}` : "";
+  const told = b.no_answer_on ? `, no answer ${shortDate(b.no_answer_on)}` : b.reminded_on ? `, told ${shortDate(b.reminded_on)}` : "";
   if (b.due.type === "after_bill") {
     if (!b.due_date) return [b.view === "fetch" ? "New bill expected" : `Expected ${shortDate(b.expected_on)}`, b.last_bill_date ? `Last bill ${shortDate(b.last_bill_date)}` : `Since ${shortDate(b.expected_on)}`];
     return [rupees(b.amount), `${b.due_date < today ? "Was due" : "Due"} ${shortDate(b.due_date)}${told}`];
@@ -246,8 +248,10 @@ function Detail({ bill, onDone, onPay, onFailed }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [editing, setEditing] = useState(bill.view === "missing");
-  const [billForm, setBillForm] = useState({ amount: bill.amount ?? "", dueDate: bill.due_date || "", billDate: bill.bill_date || "" });
+  const asSaved = { amount: bill.amount ?? "", dueDate: bill.due_date || "", billDate: bill.bill_date || "" };
+  const [billForm, setBillForm] = useState(asSaved);
   const [changing, setChanging] = useState(false);
+  const [found, setFound] = useState(null); // what KSEB showed, when it is not simply a new bill to pay
   const isBill = bill.due.type === "after_bill";
   const name = bill.customer_name;
   const needsAmount = isBill && !bill.due_date;
@@ -257,8 +261,8 @@ function Detail({ bill, onDone, onPay, onFailed }) {
     setBusy(true);
     setError("");
     try {
-      await fn();
-      onDone(text, canUndo ? bill.id : null);
+      const out = await fn();
+      onDone(typeof text === "function" ? text(out) : text, canUndo ? bill.id : null);
     } catch (err) {
       setError(billError(err));
       if (err.response?.status === 409) onFailed();
@@ -272,6 +276,20 @@ function Detail({ bill, onDone, onPay, onFailed }) {
     act("bill", `${name}: ${Number(billForm.amount) > 0 ? rupees(billForm.amount) : ""}, due ${shortDate(billForm.dueDate)}. Bill saved.`, billForm).then(() => setChanging(false));
   };
 
+  const contact = (how) => act("contact", `${name}: ${contactName(how)}. Saved.`, { how });
+  // Counted from the bill KSEB still shows, or looked for again in a few days
+  const notOut = (billDate) => act("notout", (d) => `${name}: no new bill yet. It comes back to this list on ${longDate(d.expectedOn)}.`, { billDate });
+  const lastPaid = bill.past.find((p) => p.state === "paid")?.date;
+  const settledOn = [bill.last_bill_date, lastPaid].filter(Boolean).sort().at(-1) || null;
+  const onFetched = (b) => {
+    setFound(null);
+    const toPay = b.payable > 0 && !b.old;
+    setBillForm(toPay ? { amount: String(b.payable), dueDate: b.dueDate, billDate: b.billDate } : asSaved);
+    if (toPay) return;
+    if (b.payable <= 0 && b.old && needsAmount) notOut(b.billDate);
+    else setFound(b);
+  };
+
   const facts = [
     ["Bill", bill.label ? `${bill.service_name} (${bill.label})` : bill.service_name],
     ...bill.fields.map((f) => [f.label, bill.details?.[f.key] || "Not saved"]),
@@ -280,7 +298,6 @@ function Detail({ bill, onDone, onPay, onFailed }) {
       : [["Paid until", longDate(date)]]),
     ...(bill.due.type === "period" && bill.period_months ? [["Usual period", monthsText(bill.period_months)]] : []),
     ...(isBill && bill.last_bill_date ? [["Last bill date", longDate(bill.last_bill_date)]] : []),
-    ...(bill.reminded_on ? [["Told", `${longDate(bill.reminded_on)}${bill.reminded_by ? `, by ${bill.reminded_by}` : ""}`]] : []),
     ["WhatsApp reminders", bill.remind_ok ? "Customer agreed" : "Not agreed"],
   ];
 
@@ -290,10 +307,15 @@ function Detail({ bill, onDone, onPay, onFailed }) {
         <FetchKsebBill
           consumer={bill.details?.consumer_number}
           mobile={bill.details?.registered_mobile}
-          lastBillDate={bill.last_bill_date}
-          onBill={(b) => b.payable > 0 && !(bill.last_bill_date && b.billDate <= bill.last_bill_date)
-            && setBillForm({ amount: String(b.payable), dueDate: b.dueDate, billDate: b.billDate })}
+          settledOn={settledOn}
+          onBill={onFetched}
         />
+      )}
+      {found && found.old && needsAmount && (
+        <button type="button" disabled={busy} onClick={() => notOut(found.billDate)} className={`${button} w-full`}>No new bill yet, look again later</button>
+      )}
+      {found && !found.old && (
+        <button type="button" disabled={busy} onClick={() => act("elsewhere", `${name}: paid somewhere else`, { billDate: found.billDate })} className={`${primary} w-full`}>Paid somewhere else: close this bill</button>
       )}
       <div className="grid grid-cols-2 gap-3">
         <div>
@@ -338,8 +360,15 @@ function Detail({ bill, onDone, onPay, onFailed }) {
       ) : (
         <>
           {(needsAmount && bill.view === "fetch") || changing ? amountForm : null}
-          {bill.view === "ready" && !changing && (
-            <button type="button" disabled={busy} onClick={() => act("told", `${name} has been told`)} className={`${primary} w-full`}>I told the customer</button>
+          {["ready", "sent"].includes(bill.view) && !changing && (
+            <div role="group" aria-labelledby="b-contact">
+              <h3 id="b-contact" className="mb-2 text-sm font-semibold text-slate-900">{bill.view === "sent" ? "Contacted again?" : "How did you contact the customer?"}</h3>
+              <div className="grid grid-cols-2 gap-2">
+                {CONTACTS.map(([how, text]) => (
+                  <button key={how} type="button" disabled={busy} onClick={() => contact(how)} className={`${button} px-2`}>{text}</button>
+                ))}
+              </div>
+            </div>
           )}
           {bill.view !== "fetch" && !changing && (
             <button type="button" onClick={onPay} className={`${bill.view === "sent" ? primary : button} w-full`}>Enter the payment</button>
@@ -355,12 +384,27 @@ function Detail({ bill, onDone, onPay, onFailed }) {
           isBill && bill.due_date && !editing && [changing ? "Keep the amount" : "Change the amount", () => setChanging((c) => !c)],
           isBill && bill.view === "later" && !editing && [changing ? "Not yet" : "The bill is out already", () => setChanging((c) => !c)],
           bill.view !== "later" && ["Paid somewhere else", () => act("elsewhere", `${name}: paid somewhere else`)],
+          bill.view === "fetch" && isBill && !editing && ["The bill isn't out yet", () => notOut()],
           ["ready", "fetch"].includes(bill.view) && ["Don't remind for this bill", () => act("skip", `${name}: no reminder for this bill`)],
           ["Stop following this bill", () => act("stop", `${name}: this bill is no longer followed`)],
         ].filter(Boolean).map(([text, fn]) => (
           <button key={text} type="button" disabled={busy} onClick={fn} className="min-h-[44px] text-left hover:underline disabled:opacity-60">{text}</button>
         ))}
       </div>
+
+      {bill.contacts.length > 0 && (
+        <div className="border-t border-slate-200 pt-3">
+          <h3 className="mb-1 text-sm font-semibold text-slate-900">Contacted</h3>
+          <ul>
+            {bill.contacts.map((c) => (
+              <li key={c.id} className="flex justify-between gap-3 py-1 text-sm text-slate-700">
+                <span>{contactName(c.how)}{c.by ? `, by ${c.by}` : ""}</span>
+                <span className="shrink-0 tabular-nums">{shortDate(c.date)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {bill.past.length > 0 && (
         <div className="border-t border-slate-200 pt-3">

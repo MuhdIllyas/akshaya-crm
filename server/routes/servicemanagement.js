@@ -22,7 +22,7 @@ import {
 import { addDays as addDaysYMD } from '../utils/dates.js';
 import { normalizeStatusList, DEFAULT_STATUS_LIST, setInitialStatus } from "../utils/statusLists.js";
 import { normalizeFieldList, saveEntryFields } from "../utils/trackingFields.js";
-import { planEntryBill, saveEntryBill, entryBill, removeEntryBill, syncEntryBill } from "../utils/bills.js";
+import { loadBillService, planEntryBill, saveEntryBill, entryBill, removeEntryBill, syncEntryBill } from "../utils/bills.js";
 
 // Save the expiry rule sent with a service / subcategory form (undefined = form didn't send one).
 // A service always has a rule; a subcategory's null means "same as the service".
@@ -2082,6 +2082,7 @@ router.post('/entry', authenticateToken, async (req, res) => {
     let serviceName = 'Quick Service', subcategoryName = null, resolvedServiceWalletId = null;
     let finalExpiryDate = null;
     let billPlan = null;
+    let isBill = false; // a paid bill has nothing left to track, whether it is followed or not
 
     if (!isQuickEntry) {
       // 1. Fetch Master Data for Name and Expiry
@@ -2099,6 +2100,7 @@ router.post('/entry', authenticateToken, async (req, res) => {
         input: bill, centreId, serviceId: finalCategoryId, subcategoryId: finalSubcategoryId,
         name: finalCustomerName, phone: customerPhone || phone,
       });
+      isBill = !!(billPlan || (await loadBillService(client, finalCategoryId)));
       finalExpiryDate = billPlan ? billPlan.expiryDate : (await resolveEntryExpiry(client, {
         categoryId: finalCategoryId, subcategoryId: finalSubcategoryId, given: expiryDate,
       })).date;
@@ -2170,12 +2172,12 @@ router.post('/entry', authenticateToken, async (req, res) => {
          RETURNING id`,
         // masked Aadhaar + fingerprint, never the full number
         [serviceEntryId, req.user.id, aadhaarFor?.aadhaar ?? null, customerEmail || null, aadhaarFor?.aadhaar_hash ?? null, aadhaarFor?.aadhaar_last4 ?? null,
-          billPlan ? 'completed' : 'pending'] // a paid bill has nothing left to track
+          isBill ? 'completed' : 'pending']
       );
       // first status from the service's status list
       await setInitialStatus(client, trackingIns.rows[0].id, { changedBy: req.user.id });
       // tracking details (date of birth, file number…); refuses when one required at entry is empty
-      await saveEntryFields(client, trackingIns.rows[0].id, {
+      if (!isBill) await saveEntryFields(client, trackingIns.rows[0].id, {
         categoryId: finalCategoryId, subcategoryId: finalSubcategoryId,
         values: trackingValues, applicationNumber, label: serviceName,
       });
@@ -2429,6 +2431,7 @@ router.post('/entry/bulk', authenticateToken, async (req, res) => {
       const billPlan = await planEntryBill(client, {
         input: svc.bill, centreId, serviceId: svc.categoryId, subcategoryId: svc.subcategoryId, name: customerName, phone,
       });
+      const isBill = !!(billPlan || (await loadBillService(client, svc.categoryId)));
       const svcExpiryDate = billPlan ? billPlan.expiryDate : (await resolveEntryExpiry(client, {
         categoryId: svc.categoryId, subcategoryId: svc.subcategoryId, given: svc.expiryDate,
       })).date;
@@ -2456,14 +2459,14 @@ router.post('/entry/bulk', authenticateToken, async (req, res) => {
         INSERT INTO service_tracking (service_entry_id, assigned_to, status, current_step, progress, updated_at)
         VALUES ($1, $2, $3, 'Application Received', 0, NOW())
         RETURNING id
-      `, [newEntryId, staffId, billPlan ? 'completed' : 'pending']); // a paid bill has nothing left to track
+      `, [newEntryId, staffId, isBill ? 'completed' : 'pending']); // a paid bill has nothing left to track
       await setInitialStatus(client, trackingIns.rows[0].id, { changedBy: req.user.id });
 
       // Fetch Service Name for Logging
       const serviceName = serviceNameById.get(Number(svc.categoryId)) || 'Service';
 
       // Tracking details (date of birth, file number…); refuses when one required at entry is empty
-      await saveEntryFields(client, trackingIns.rows[0].id, {
+      if (!isBill) await saveEntryFields(client, trackingIns.rows[0].id, {
         categoryId: svc.categoryId, subcategoryId: svc.subcategoryId,
         values: svc.trackingValues, applicationNumber: svc.applicationNumber,
         label: services.length > 1 ? serviceName : null,

@@ -1,16 +1,18 @@
 // Which bill is this entry for? Shown in both entry forms when the service is a bill (KSEB, tax,
-// welfare payment). Offers the bills already saved for the customer's mobile number, saves a new
-// one, and shows when the next one is due. See utils/bills.js for the value's shape.
+// welfare payment). Offers the bills already saved for the customer's mobile number, or asks for a
+// new one's own details and nothing else. Looking a bill up and telling the customer happen in
+// Bills & Renewals. See utils/bills.js for the value's shape.
 
 import React, { useEffect, useId, useRef, useState } from "react";
 import { findBill, savedBills } from "@/services/billsApi";
 import { todayIST } from "@/utils/dates";
-import FetchKsebBill from "@/components/bills/FetchKsebBill";
-import { billNumber, digits10, inWords, isKsebBill, longDate, lowerFirst, monthsText, nextPeriod, typePeriod } from "@/utils/bills";
+import { billDetails, billNumber, digits10, inWords, longDate, lowerFirst, monthsText, nextPeriod, typePeriod } from "@/utils/bills";
 
 const control =
   "min-h-[44px] w-full rounded-lg border border-slate-400 bg-white px-3 text-base text-slate-900 focus:border-navy-600 focus:outline-none focus:ring-2 focus:ring-navy-500/30 sm:text-sm";
 const labelCls = "mb-1 block text-sm font-medium text-slate-800";
+const columns = "grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))]"; // the form's column can be narrow on a wide screen
+const check = "h-5 w-5 shrink-0 rounded border-slate-400 text-navy-700 focus:ring-navy-500";
 const tile = (on) =>
   `flex min-h-[56px] cursor-pointer flex-col justify-center rounded-xl border-2 bg-white px-3 py-2 text-left focus-within:ring-2 focus-within:ring-navy-500/40 ${on ? "border-navy-700" : "border-slate-300 hover:border-slate-400"}`;
 
@@ -27,6 +29,7 @@ export default function BillFields({ service, subcategory, phone, value, onChang
   const [accounts, setAccounts] = useState([]);
   const [failed, setFailed] = useState(false);
   const [twin, setTwin] = useState(null);
+  const [open, setOpen] = useState({}); // what staff chose to correct: { details: account id, date: true }
   const today = todayIST();
   const ofType = typePeriod(subcategory);
 
@@ -36,14 +39,14 @@ export default function BillFields({ service, subcategory, phone, value, onChang
   const set = (patch) => live.current.onChange({ ...live.current.value, ...patch });
 
   const blank = (choice) => ({
-    phone: ph, choice, details: {}, label: "", billDate: "", months: due.type === "period" ? ofType || due.choices[0] : null, nextDue: "", remindOk: false,
+    phone: ph, choice, details: {}, own: {}, label: "", months: due.type === "period" ? ofType || due.choices[0] : null, nextDue: "", remindOk: false,
   });
   const fromAccount = (a) => ({
     ...blank(a.id),
     details: a.details || {},
+    own: Object.fromEntries(fields.filter((f) => f.type === "phone").map((f) => [f.key, !!a.details?.[f.key] && digits10(a.details[f.key]) !== ph])),
     label: a.label || "",
     remindOk: !!a.remind_ok,
-    billDate: a.bill_date || "",
     months: due.type === "period" ? ofType || a.period_months || due.choices[0] : null,
   });
 
@@ -113,11 +116,15 @@ export default function BillFields({ service, subcategory, phone, value, onChang
 
   if (!value) return null;
   const follow = !!value.choice && value.choice !== "skip";
-  const next = nextPeriod(due, { today, billDate: value.billDate, months: value.months, paidUntil: (account || twin)?.paid_until });
+  const next = nextPeriod(due, { today, months: value.months, paidUntil: (account || twin)?.paid_until });
   const periods = due.type === "period"
     ? [...new Set([...due.choices, ofType, Number(value.months)].filter(Boolean))].sort((a, b) => a - b)
     : [];
-  const missing = fields.filter((f) => !value.details?.[f.key]?.trim());
+  const details = billDetails(service, value, phone);
+  // the customer's phone is asked for at the top of the form
+  const missing = fields.filter((f) => !details[f.key]?.trim() && (f.type !== "phone" || value.own?.[f.key]));
+  const typing = !account || missing.length > 0 || open.details === account.id;
+  const hasOthers = accounts.length > (account ? 1 : 0); // a name tells two bills apart
 
   const option = (choice, title, sub, onPick) => (
     <label key={choice} className={tile(value.choice === choice)}>
@@ -131,97 +138,109 @@ export default function BillFields({ service, subcategory, phone, value, onChang
     ? `This bill is already saved for ${twin.name} (phone ending ${twin.phoneEnd}). Saving moves it to the customer on this entry.`
     : twin ? "This bill is already saved for this customer. The entry will be added to it."
     : missing.length ? `Without the ${inWords(missing.map((f) => lowerFirst(f.label)), "and")}, this bill waits under Details missing.`
-    : account ? "Saved from last time. Correct them here if something changed."
-    : "Saved for this customer, so nobody types them again.";
+    : "";
 
-  const dateNote = due.type === "after_bill"
-    ? value.billDate ? `${monthsText(due.months)} from the bill date, not from today.` : "Counted from today. Add the bill date for the right day."
+  const dateNote = !next ? ""
     : value.nextDue && value.nextDue !== next.date ? "Date changed by hand."
-    : `${next.from ? `Counted from the old end date, ${longDate(next.from)}, so no days are lost by paying early. ` : due.type === "period" ? "Counted from today. " : ""}Change it if the receipt says otherwise.`;
+    : next.from ? `Counted from the old end date, ${longDate(next.from)}, so no days are lost by paying early.` : "";
+  const link = "min-h-[44px] text-left text-sm font-medium text-navy-700 hover:underline";
 
   return (
     <fieldset className={`min-w-0 rounded-xl border bg-slate-50 p-3 sm:p-4 ${showError && !value.choice ? "border-red-500" : "border-slate-300"}`}>
-      <legend className="px-1 text-sm font-semibold text-slate-900">Which {service.name} is this?</legend>
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        {accounts.map((a) => {
-          const no = billNumber(fields, a.details) || "Details not saved yet";
-          return option(a.id, a.label || no, a.label ? no : a.paid_until ? `Paid until ${longDate(a.paid_until)}` : null, () => onChange(fromAccount(a)));
-        })}
-        {option("new", accounts.length ? "A different one" : "Save this bill", "Type its details", () => onChange(blank("new")))}
-        {option("skip", "Don't save it", "One time only, no reminders", () => onChange(blank("skip")))}
-      </div>
+      <legend className="px-1 text-sm font-semibold text-slate-900">{accounts.length ? `Which ${service.name} is this?` : `${service.name} details`}</legend>
+      {accounts.length > 0 && (
+        <div className={`${columns} gap-2`}>
+          {accounts.map((a) => {
+            const no = billNumber(fields, a.details) || "Details not saved yet";
+            return option(a.id, a.label || no, a.label ? no : a.paid_until ? `Paid until ${longDate(a.paid_until)}` : null, () => onChange(fromAccount(a)));
+          })}
+          {option("new", "A different one", "Type its details", () => onChange(blank("new")))}
+          {option("skip", "Don't save it", "One time only, no reminders", () => onChange(blank("skip")))}
+        </div>
+      )}
       {failed && <p className="mt-2 text-sm text-amber-900">Couldn't check the bills saved for this customer. You can type the details again: Sahayi joins the same bill.</p>}
       {showError && !value.choice && <p className="mt-2 text-sm text-red-700">Choose one of these.</p>}
+      {!accounts.length && value.choice === "skip" && (
+        <div className="flex flex-wrap items-center gap-x-4">
+          <p className="text-sm text-slate-700">One time only: this bill is not saved, and there are no reminders.</p>
+          <button type="button" onClick={() => onChange(blank("new"))} className={link}>Save it instead</button>
+        </div>
+      )}
 
       {follow && (
-        <div className="mt-4 space-y-4">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {fields.map((f) => (
-              <div key={f.key}>
-                <label htmlFor={`${uid}-${f.key}`} className={labelCls}>{f.label}</label>
-                <input
-                  id={`${uid}-${f.key}`}
-                  type={f.type === "phone" ? "tel" : "text"}
-                  inputMode={f.type === "phone" ? "tel" : undefined}
-                  autoComplete="off"
-                  maxLength={100}
-                  value={value.details?.[f.key] || ""}
-                  onChange={(e) => set({ details: { ...value.details, [f.key]: e.target.value } })}
-                  className={control}
-                />
-              </div>
-            ))}
-            <div>
-              <label htmlFor={`${uid}-label`} className={labelCls}>Name for this bill <span className="font-normal text-slate-600">(optional)</span></label>
-              <input id={`${uid}-label`} autoComplete="off" maxLength={40} placeholder="Home, shop…" value={value.label || ""} onChange={(e) => set({ label: e.target.value })} className={control} />
-            </div>
-          </div>
-          <p className="text-sm text-slate-600">{detailsNote}</p>
-          {isKsebBill(service.name, fields) && (
-            <FetchKsebBill
-              consumer={value.details?.consumer_number}
-              mobile={value.details?.registered_mobile}
-              onBill={(b) => {
-                set({ billDate: b.billDate });
-                if (b.payable > 0) onAmount?.(b.payable);
-              }}
-            />
-          )}
-
-          <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2">
-            {due.type === "after_bill" && (
-              <>
+        <div className={`space-y-3 ${accounts.length ? "mt-3" : ""}`}>
+          {typing && (
+            <div className={`${columns} gap-3`}>
+              {fields.map((f) => {
+                const isPhone = f.type === "phone";
+                const own = !!value.own?.[f.key];
+                const input = (
+                  <input
+                    id={`${uid}-${f.key}`}
+                    type={isPhone ? "tel" : "text"}
+                    inputMode={isPhone ? "tel" : undefined}
+                    autoComplete="off"
+                    maxLength={100}
+                    value={value.details?.[f.key] || ""}
+                    onChange={(e) => set({ details: { ...value.details, [f.key]: e.target.value } })}
+                    className={control}
+                  />
+                );
+                if (!isPhone) return <div key={f.key}><label htmlFor={`${uid}-${f.key}`} className={labelCls}>{f.label}</label>{input}</div>;
+                return (
+                  <div key={f.key}>
+                    {own ? <label htmlFor={`${uid}-${f.key}`} className={labelCls}>{f.label}</label> : <p className={labelCls}>{f.label}</p>}
+                    {own && input}
+                    <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-sm text-slate-900">
+                      <input
+                        type="checkbox"
+                        checked={!own}
+                        onChange={(e) => set({ own: { ...value.own, [f.key]: !e.target.checked }, details: { ...value.details, [f.key]: "" } })}
+                        className={check}
+                      />
+                      Same as the customer's phone
+                    </label>
+                  </div>
+                );
+              })}
+              {(hasOthers || account?.label) && (
                 <div>
-                  <label htmlFor={`${uid}-date`} className={labelCls}>Bill date (on the bill)</label>
-                  <input id={`${uid}-date`} type="date" max={today} value={value.billDate || ""} onChange={(e) => set({ billDate: e.target.value })} className={control} />
+                  <label htmlFor={`${uid}-label`} className={labelCls}>Name for this bill <span className="font-normal text-slate-600">(optional)</span></label>
+                  <input id={`${uid}-label`} autoComplete="off" maxLength={40} placeholder="Home, shop…" value={value.label || ""} onChange={(e) => set({ label: e.target.value })} className={control} />
                 </div>
-                <div className="pb-1">
-                  <p className="text-sm text-slate-600">Next bill expected</p>
-                  <p className="text-base font-semibold text-slate-900">{longDate(next.date)}</p>
-                </div>
-              </>
-            )}
-            {due.type === "period" && (
-              <div>
-                <label htmlFor={`${uid}-months`} className={labelCls}>Paying for</label>
-                <select id={`${uid}-months`} value={value.months || ""} onChange={(e) => set({ months: Number(e.target.value), nextDue: "" })} className={control}>
-                  {periods.map((n) => <option key={n} value={n}>{monthsText(n)}</option>)}
-                </select>
-              </div>
-            )}
-            {due.type !== "after_bill" && (
-              <div>
-                <label htmlFor={`${uid}-until`} className={labelCls}>Paid until</label>
-                <input id={`${uid}-until`} type="date" min={today} value={value.nextDue || next.date} onChange={(e) => set({ nextDue: e.target.value })} className={control} />
-              </div>
-            )}
-          </div>
-          <p className="text-sm text-slate-600">{dateNote}</p>
+              )}
+            </div>
+          )}
+          {detailsNote && <p className="text-sm text-slate-600">{detailsNote}</p>}
+
+          {due.type === "period" && !ofType && (
+            <div>
+              <label htmlFor={`${uid}-months`} className={labelCls}>Paying for</label>
+              <select id={`${uid}-months`} value={value.months || ""} onChange={(e) => set({ months: Number(e.target.value), nextDue: "" })} className={control}>
+                {periods.map((n) => <option key={n} value={n}>{monthsText(n)}</option>)}
+              </select>
+            </div>
+          )}
+          {next && (open.date ? (
+            <div>
+              <label htmlFor={`${uid}-until`} className={labelCls}>Paid until</label>
+              <input id={`${uid}-until`} type="date" min={today} value={value.nextDue || next.date} onChange={(e) => set({ nextDue: e.target.value })} className={control} />
+            </div>
+          ) : (
+            <p className="flex flex-wrap items-center gap-x-3 text-sm text-slate-700">
+              <span>Paid until <strong className="font-semibold text-slate-900">{longDate(value.nextDue || next.date)}</strong></span>
+              <button type="button" onClick={() => setOpen((o) => ({ ...o, date: true }))} className={link}>Change</button>
+            </p>
+          ))}
+          {dateNote && <p className="text-sm text-slate-600">{dateNote}</p>}
 
           <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-sm text-slate-900">
-            <input type="checkbox" checked={!!value.remindOk} onChange={(e) => set({ remindOk: e.target.checked })} className="h-5 w-5 shrink-0 rounded border-slate-400 text-navy-700 focus:ring-navy-500" />
+            <input type="checkbox" checked={!!value.remindOk} onChange={(e) => set({ remindOk: e.target.checked })} className={check} />
             Customer agrees to bill reminders on WhatsApp
           </label>
+
+          {!typing && <button type="button" onClick={() => setOpen((o) => ({ ...o, details: account.id }))} className={link}>Correct the details</button>}
+          {!accounts.length && <button type="button" onClick={() => onChange(blank("skip"))} className={link}>Don't save this bill (one time only)</button>}
         </div>
       )}
     </fieldset>

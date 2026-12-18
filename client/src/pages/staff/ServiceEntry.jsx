@@ -1480,7 +1480,7 @@ const ServiceEntry = () => {
   const trackingFieldsFor = (svc) => {
     const cat = categories.find(c => String(c.id) === String(svc.category));
     const sub = cat?.subcategories?.find(x => String(x.id) === String(svc.subcategory));
-    return cat ? resolveTrackingFields(cat.tracking_fields, sub?.tracking_fields) : [];
+    return cat && !isBillService(cat) ? resolveTrackingFields(cat.tracking_fields, sub?.tracking_fields) : [];
   };
   const trackingValuesFor = (svc) => ({ ...(svc.trackingValues || {}), [APPLICATION_NUMBER]: svc.applicationNumber || '' });
 
@@ -1716,7 +1716,7 @@ const ServiceEntry = () => {
         ...(!isEditMode ? {
           trackingValues: svc.trackingValues || {},
           applicationNumber: svc.applicationNumber?.trim() || null,
-          bill: billPayload(serviceOf(svc), svc.bill),
+          bill: billPayload(serviceOf(svc), svc.bill, formData.phone),
         } : {}),
       })),
       payments: formData.payments.map(p => ({
@@ -1811,7 +1811,7 @@ const ServiceEntry = () => {
               // A tracking update is only needed when the user changed something from the defaults.
               // (assignedTo defaults to the logged-in staff, which the server already assigns.)
               const hasTrackingData = (f) =>
-                Boolean(
+                !isBillService(serviceOf(f)) && Boolean(
                   f.applicationNumber ||
                   (f.assignedTo && String(f.assignedTo) !== String(staffId)) ||
                   f.estimatedDelivery ||
@@ -2252,7 +2252,8 @@ const ServiceEntry = () => {
                     const website = categories.find(c => c.id === parseInt(svc.category))?.website || null;
 
                     // ===== Tab state & counters =====
-                    const activeTab = svc.activeTab || 'service';
+                    const paysBill = isBillService(serviceOf(svc)); // a paid bill has nothing to track
+                    const activeTab = paysBill && svc.activeTab === 'tracking' ? 'service' : svc.activeTab || 'service';
                     const trackingFilledCount = [
                       svc.applicationNumber,
                       svc.aadhaar,
@@ -2274,7 +2275,7 @@ const ServiceEntry = () => {
                     // 🔥 UI UPDATE: Hide the specific tabs during Edit mode
                     const tabDefs = [
                       { id: 'service',  label: 'Service',  icon: FiCreditCard, badge: null },
-                      ...(!isEditMode ? [{ id: 'tracking', label: 'Tracking', icon: FiPackage, badge: trackingFilledCount || null, dot: statusIsActive, warn: entryDetailsMissing.length > 0 }] : []),
+                      ...(!isEditMode && !paysBill ? [{ id: 'tracking', label: 'Tracking', icon: FiPackage, badge: trackingFilledCount || null, dot: statusIsActive, warn: entryDetailsMissing.length > 0 }] : []),
                       ...(!isEditMode ? [{ id: 'notes', label: 'Notes', icon: FiMessageCircle, badge: svc.initialNote ? 1 : null }] : []),
                       ...(!isEditMode ? [{ id: 'automations', label: 'Reminders', icon: FiZap, badge: svc.automations?.length || null }] : [])
                     ];
@@ -2420,7 +2421,7 @@ const ServiceEntry = () => {
                                 </div>
                               )}
 
-                              {/* A bill (KSEB, tax, welfare payment): which one, and when the next is due */}
+                              {/* A bill (KSEB, tax, welfare payment): its own details */}
                               {!isEditMode && svc.subcategory && isBillService(serviceOf(svc)) && (
                                 <BillFields
                                   key={svc.category}
@@ -2528,7 +2529,7 @@ const ServiceEntry = () => {
                               )}
 
                               {/* Tab hint when empty */}
-                              {(!isEditMode && trackingFilledCount === 0) && (
+                              {(!isEditMode && !paysBill && trackingFilledCount === 0) && (
                                 <button
                                   type="button"
                                   onClick={() => handleCartChange(index, 'activeTab', 'tracking')}

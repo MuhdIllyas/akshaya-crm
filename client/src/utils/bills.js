@@ -26,9 +26,12 @@ const periodEnd = (ymd, n) => {
   return Number(ymd.slice(8)) === lastDay(ymd) ? `${next.slice(0, 8)}${lastDay(next)}` : next;
 };
 
-/** { date, from } of the next period. from = the old end date, when the customer pays before it. */
-export function nextPeriod(due, { today, billDate, months, paidUntil }) {
-  if (due.type === "after_bill") return { date: plusMonths(billDate || today, due.months), from: null };
+/**
+ * { date, from } of the next period. from = the old end date, when the customer pays before it.
+ * null for a bill that has to be looked up (KSEB): the server works out when to look.
+ */
+export function nextPeriod(due, { today, months, paidUntil }) {
+  if (due.type === "after_bill") return null;
   const from = paidUntil && paidUntil >= today ? paidUntil : null;
   if (due.type === "yearly") {
     return { date: computeExpiry({ type: "yearly", month: due.month, day: due.day }, from ? addDays(from, 1) : today), from };
@@ -69,7 +72,15 @@ export const billNumber = (fields, details) =>
   (fields || []).filter((f) => f.type !== "phone").map((f) => details?.[f.key]).filter(Boolean).join(" · ");
 
 /* ---------- the bill part of an entry form ----------
-   value: { choice: null | "new" | "skip" | account id, details, label, billDate, months, nextDue, remindOk } */
+   value: { choice: null | "new" | "skip" | account id, details, own, label, months, nextDue, remindOk }
+   own: { key: true } for a registered mobile that is not the customer's phone on the entry */
+
+/** The details to save: a registered mobile is the customer's own phone unless staff typed another. */
+export const billDetails = (service, value, phone) => ({
+  ...value.details,
+  ...Object.fromEntries(service.bill_settings.fields
+    .filter((f) => f.type === "phone" && !value.own?.[f.key]).map((f) => [f.key, digits10(phone)])),
+});
 
 /** Why the entry can't be saved yet, or "". */
 export function billProblem(service, value) {
@@ -77,7 +88,7 @@ export function billProblem(service, value) {
   if (!value?.choice) return `Choose which ${service.name} this is`;
   if (value.choice === "skip") return "";
   const bad = service.bill_settings.fields.find((f) =>
-    f.type === "phone" && value.details?.[f.key]?.trim() && digits10(value.details[f.key]).length !== 10);
+    f.type === "phone" && value.own?.[f.key] && value.details?.[f.key]?.trim() && digits10(value.details[f.key]).length !== 10);
   return bad ? `${bad.label}: enter the 10-digit number` : "";
 }
 
@@ -85,13 +96,12 @@ export function billProblem(service, value) {
 export const followsBill = (service, value) => isBillService(service) && value?.choice !== "skip";
 
 /** What to send with the entry. null = not saved as a bill. */
-export function billPayload(service, value) {
+export function billPayload(service, value, phone) {
   if (!isBillService(service) || !value?.choice || value.choice === "skip") return null;
   return {
     accountId: value.choice === "new" ? null : value.choice,
-    details: value.details || {},
+    details: billDetails(service, value, phone),
     label: value.label || "",
-    billDate: value.billDate || null,
     months: value.months ? Number(value.months) : null,
     nextDue: value.nextDue || null,
     remindOk: !!value.remindOk,
