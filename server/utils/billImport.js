@@ -13,7 +13,8 @@ import { EARLY_DAYS, matchKey, phone10 } from "./bills.js";
 function oldDetails(fields, raw, phone) {
   const own = fields.filter((f) => f.type !== "phone");
   const details = {};
-  const text = String(raw || "").trim().replace(/\s+/g, " ");
+  // APP123 and T123 were made up by Sahayi when staff typed no number
+  const text = String(raw || "").trim().replace(/\s+/g, " ").replace(/^(APP|T)\d+$/i, "");
   if (own.length === 1 && text) {
     const [f] = own;
     const digits = text.replace(/\D/g, "");
@@ -95,7 +96,7 @@ export async function planBillImport(db = pool, { centreId = null, today = today
     const lookUp = due.type === "after_bill";
     // two months were counted from the payment, which is some days after the bill
     const expectedOn = lookUp ? addDays(e.date, -EARLY_DAYS) : null;
-    const lacks = !e.key;
+    const lacks = lookUp && !e.key; // a tax reminder needs only the customer
     row.add++;
     if (lacks) row.missing++;
     else if ((lookUp ? expectedOn : addDays(e.date, -e.bill_settings.remindDays)) <= today) row.now++;

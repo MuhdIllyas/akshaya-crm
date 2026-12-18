@@ -29,7 +29,7 @@ try {
     console.log(`\n${org.name || org.slug || "This organization"}: ${bills.length} bill(s) ${save ? "added" : "would come in"}`);
     console.table(rows.map((r) => ({
       Centre: r.centre, Service: r.service, "Old entries": r.entries, [save ? "Added" : "Come in"]: r.add,
-      "to do now": r.now, "number missing": r.missing,
+      "to do now": r.now, "KSEB number needed": r.missing,
       "Left out: date passed": r.past, "marked completed": r.dismissed, "already there": r.already, "no phone or date": r.unusable,
     })));
   }
