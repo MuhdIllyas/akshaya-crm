@@ -1,3 +1,4 @@
+import { dateLabelSql } from "../utils/bills.js";
 import express from 'express';
 import pool from '../db.js';
 import jwt from 'jsonwebtoken';
@@ -1011,9 +1012,9 @@ function buildTrackingFilters(query, user) {
   }
 
   if (expiry === 'upcoming') {
-    conditions.push(`se.expiry_date BETWEEN CURRENT_DATE AND CURRENT_DATE + INTERVAL '30 days' AND st.status NOT IN ('completed', 'paid')`);
+    conditions.push(`se.expiry_date BETWEEN CURRENT_DATE AND CURRENT_DATE + INTERVAL '30 days' AND st.status NOT IN ('completed', 'paid') AND NOT EXISTS (SELECT 1 FROM services b WHERE b.id = se.category_id AND b.service_kind = 'bill')`);
   } else if (expiry === 'overdue') {
-    conditions.push(`se.expiry_date < CURRENT_DATE AND st.status NOT IN ('completed', 'paid')`);
+    conditions.push(`se.expiry_date < CURRENT_DATE AND st.status NOT IN ('completed', 'paid') AND NOT EXISTS (SELECT 1 FROM services b WHERE b.id = se.category_id AND b.service_kind = 'bill')`);
   }
 
   if (reviewed === 'true') conditions.push(`sr.id IS NOT NULL`);
@@ -1068,7 +1069,7 @@ router.get('/entries', authenticateToken, async (req, res) => {
         (st.status_changed_at AT TIME ZONE current_setting('TimeZone')) AS status_changed_at,
         se.created_at,
         se.customer_name, se.phone, se.service_charges, se.department_charges, se.total_charges,
-        se.expiry_date, se.category_id, se.subcategory_id, se.customer_service_id, se.work_source,
+        se.expiry_date, ${dateLabelSql("s")} AS date_label, se.category_id, se.subcategory_id, se.customer_service_id, se.work_source,
         s.name AS service_name, sub.name AS subcategory_name,
         st2.name AS assigned_to_name, se_staff.centre_id,
         sr.service_rating, sr.staff_rating, sr.review_text, sr.submitted_at,
@@ -1399,6 +1400,7 @@ router.get('/:id', authenticateToken, async (req, res) => {
         se.total_charges,
         se.token_id,
         se.expiry_date,
+        ${dateLabelSql("s")} AS date_label,
         se.created_at,
         se.customer_service_id,
         se.work_source,
@@ -1524,6 +1526,7 @@ router.get('/:id', authenticateToken, async (req, res) => {
       email: tracking.email,
       priority: tracking.priority || 'medium',
       expiry_date: serviceEntry.expiry_date ? serviceEntry.expiry_date.toISOString() : null,
+      date_label: serviceEntry.date_label,
       steps: steps,
       updated_at: tracking.updated_at ? tracking.updated_at.toISOString() : null,
       created_at: serviceEntry.created_at ? serviceEntry.created_at.toISOString() : null,

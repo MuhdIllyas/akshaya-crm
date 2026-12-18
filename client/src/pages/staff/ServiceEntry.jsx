@@ -49,7 +49,7 @@ import { resolveStatusList, stageStyle } from "@/utils/statusLists";
 import { resolveFields as resolveTrackingFields, missingFields as missingTrackingFields, APPLICATION_NUMBER } from "@/utils/trackingFields";
 import TrackingFieldsInputs from "@/components/tracking/TrackingFieldsInputs";
 import BillFields from "@/components/bills/BillFields";
-import { billPayload, billProblem, followsBill, isBillService } from "@/utils/bills";
+import { billPayload, billProblem, dateLabel, followsBill, isBillService } from "@/utils/bills";
 
 // UPI payments picker: loaded only when a payment uses a wallet with UPI check on
 const UpiPaymentPicker = React.lazy(() => import('@/components/upi/UpiPaymentPicker'));
@@ -2466,7 +2466,7 @@ const ServiceEntry = () => {
                                 return (
                                   <div>
                                     <label className="block text-xs font-medium text-slate-700 mb-1">
-                                      Service Expiry Date{auto ? '' : ' *'}
+                                      {bill ? dateLabel(serviceOf(svc)) : 'Service Expiry Date'}{auto ? '' : ' *'}
                                     </label>
                                     {auto ? (
                                       <div className="flex items-center gap-2 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-base sm:text-sm text-slate-800">

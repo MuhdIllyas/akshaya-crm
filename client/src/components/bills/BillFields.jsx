@@ -137,6 +137,7 @@ export default function BillFields({ service, subcategory, phone, value, onChang
   const detailsNote = twin && !twin.samePhone
     ? `This bill is already saved for ${twin.name} (phone ending ${twin.phoneEnd}). Saving moves it to the customer on this entry.`
     : twin ? "This bill is already saved for this customer. The entry will be added to it."
+    : missing.length && due.type !== "after_bill" ? "Type what the customer has with them. The rest can be added later."
     : missing.length ? `Without the ${inWords(missing.map((f) => lowerFirst(f.label)), "and")}, this bill waits under Details missing.`
     : "";
 

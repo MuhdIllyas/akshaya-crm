@@ -6,6 +6,10 @@ import { addDays } from "./dates";
 
 export const isBillService = (service) => service?.service_kind === "bill" && !!service.bill_settings;
 
+/** What an entry's date is called: a bill comes back, a document expires. */
+export const dateLabel = (service) =>
+  !isBillService(service) ? "Expiry date" : service.bill_settings.due.type === "after_bill" ? "Next bill" : "Paid until";
+
 export const digits10 = (v) => String(v || "").replace(/\D/g, "").slice(-10);
 
 /** "Consumer number" in the middle of a sentence. KSEB stays KSEB. */

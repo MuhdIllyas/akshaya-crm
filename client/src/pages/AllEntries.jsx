@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { effectiveRule, isAuto, describeRule } from '@/utils/expiryRules';
+import { dateLabel, isBillService } from '@/utils/bills';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 import { toast } from 'react-toastify';
@@ -987,14 +988,14 @@ const AllEntries = () => {
                             className="w-full px-3 py-2 min-h-[42px] border border-slate-300 rounded-xl bg-white focus:ring-2 focus:ring-navy-500/30 focus:border-navy-500 outline-none text-base sm:text-sm"
                           />
                         </div>
-                        {isAuto(modalExpiryRule) && (
+                        {isAuto(modalExpiryRule) && !isBillService(modalCategory) && (
                           <p className="text-sm text-slate-600">
                             Expiry date is set automatically: {describeRule(modalExpiryRule).toLowerCase()}.
                           </p>
                         )}
                         {requiresExpiry && (
                           <div>
-                            <label className="block text-sm text-slate-600 mb-1">Expiry Date</label>
+                            <label className="block text-sm text-slate-600 mb-1">{dateLabel(modalCategory)}</label>
                             <input 
                               type="date" 
                               name="expiryDate"
@@ -1094,7 +1095,7 @@ const AllEntries = () => {
                   <div className="bg-slate-50 p-4 rounded-xl border border-slate-100">
                     {selectedEntry.expiryDate && (
                       <div className="mb-3">
-                        <p className="text-sm text-slate-600">Expiry Date</p>
+                        <p className="text-sm text-slate-600">{dateLabel(modalCategory)}</p>
                         <p className="font-medium text-slate-900">{formatDate(selectedEntry.expiryDate)}</p>
                       </div>
                     )}

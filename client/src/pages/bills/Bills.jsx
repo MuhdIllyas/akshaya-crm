@@ -15,7 +15,7 @@ const VIEWS = [
   ["fetch", "To fetch", "A new bill should be out. Look it up and save the amount. The oldest comes first."],
   ["ready", "Ready to remind", "The date is near and the customer has not been told. Contact them, then save how it went."],
   ["sent", "Reminded", "Waiting for the customer to come. An entry for the same bill closes it."],
-  ["missing", "Details missing", "Add the missing detail when the customer comes or calls."],
+  ["missing", "Details missing", "These can't be looked up until the missing detail is added. Ask the customer, or find it on an old bill."],
   ["later", "Later", "Nothing to do yet. These move to the other lists when their time comes."],
 ];
 const ACTION = { fetch: "Enter amount", ready: "Tell customer", sent: "Open", missing: "Add details", later: "Open" };

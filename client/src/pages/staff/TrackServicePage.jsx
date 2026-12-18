@@ -619,6 +619,7 @@ const TrackServicePage = () => {
         // Format ISO String instantly so it doesn't show 2026-09-21T00:00:00.000Z in UI
         estimatedDelivery: trackingEntry.estimated_delivery && !isNaN(new Date(trackingEntry.estimated_delivery)) ? formatDate(trackingEntry.estimated_delivery) : 'Not set',
         expiryDate: trackingEntry.expiry_date && !isNaN(new Date(trackingEntry.expiry_date)) ? formatDate(trackingEntry.expiry_date) : 'N/A',
+        dateLabel: !trackingEntry.date_label || trackingEntry.date_label === 'Expiry' ? 'Expiry date' : trackingEntry.date_label,
         createdAt: trackingEntry.created_at || trackingEntry.updated_at,
         updatedAt: trackingEntry.updated_at,
         duration: null,
@@ -1648,7 +1649,7 @@ const TrackServicePage = () => {
                 ['Last updated', formatDate(service.updatedAt)],
                 ['Estimated delivery', service.estimatedDelivery || 'Not set'],
                 ['Average time', service.averageTime || 'Not set'],
-                ['Expiry date', service.expiryDate || 'N/A'],
+                [service.dateLabel || 'Expiry date', service.expiryDate || 'N/A'],
               ].map(([k, v]) => (
                 <div key={k} className="flex justify-between py-1.5 gap-4">
                   <dt className="text-gray-500">{k}</dt>

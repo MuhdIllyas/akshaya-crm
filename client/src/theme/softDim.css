@@ -429,6 +429,9 @@
     --cal-announcement-bg: color-mix(in oklab, var(--dm-brand) 24%, var(--dm-card));
     --cal-announcement-border: var(--dm-brand-line);
     --cal-announcement-text: #b8d0ea;
+    --cal-bills-bg: color-mix(in oklab, #0284c7 24%, var(--dm-card));
+    --cal-bills-border: #0284c7;
+    --cal-bills-text: #d5edfb;
     --cal-expiry-bg: color-mix(in oklab, #8b7ac7 24%, var(--dm-card));
     --cal-expiry-border: #8b7ac7;
     --cal-expiry-text: #c4b5fd;

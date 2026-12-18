@@ -40,6 +40,9 @@ import ShareInChat from '@/components/staff/ShareInChat';
 // ----------------------------------------------------------------------
 const isCalendarRow = (e) => !!e && (!e.source || e.source === "calendar_event");
 const isTaskItem = (e) => e?.source === "task";
+// One line a day for Bills & Renewals. Superadmins see the counts; the page is the centres' own.
+const isBillsItem = (e) => e?.source === "bills";
+const billsPath = { admin: "/dashboard/admin/bills", staff: "/dashboard/staff/bills", supervisor: "/dashboard/staff/bills" };
 const canEditItem = (e) => isCalendarRow(e);
 // "Message about …" on the assigned staff name: tasks attach the task card,
 // real calendar events the event card.
@@ -77,6 +80,7 @@ function TooltipCard({ event, position }) {
     start: "text-emerald-800 bg-emerald-50 border-emerald-200",
     announcement: "text-navy-700 bg-slate-100 border-slate-200",
     expiry: "text-violet-800 bg-violet-50 border-violet-200",
+    bills: "text-sky-900 bg-sky-50 border-sky-200",
     task: "text-navy-700 bg-slate-100 border-slate-300",
     holiday: "text-orange-800 bg-orange-50 border-orange-200",
     working: "text-emerald-800 bg-emerald-50 border-emerald-200",
@@ -365,6 +369,7 @@ function AgendaView({
     start: { dot: "bg-emerald-600", label: "Start" },
     announcement: { dot: "bg-navy-500", label: "Announcement" },
     expiry: { dot: "bg-violet-500", label: "Expiry" },
+    bills: { dot: "bg-sky-600", label: "Bills" },
     task: { dot: "bg-slate-500", label: "Task" },
     default: { dot: "bg-slate-400", label: "Event" },
   };
@@ -515,6 +520,7 @@ const eventColors = {
   start: { bg: "var(--cal-start-bg, #d4eadb)", border: "var(--cal-start-border, #3f9a6a)", text: "var(--cal-start-text, #14532d)" },
   announcement: { bg: "var(--cal-announcement-bg, #dbe5f2)", border: "var(--cal-announcement-border, #3b5d8f)", text: "var(--cal-announcement-text, #162c4a)" },
   expiry: { bg: "var(--cal-expiry-bg, #e8e4f6)", border: "var(--cal-expiry-border, #8b7ac7)", text: "var(--cal-expiry-text, #3b2f6b)" },
+  bills: { bg: "var(--cal-bills-bg, #dceffa)", border: "var(--cal-bills-border, #0284c7)", text: "var(--cal-bills-text, #0c4a6e)" },
   task: { bg: "var(--cal-task-bg, #e2e8f0)", border: "var(--cal-task-border, #64748b)", text: "var(--cal-task-text, #0f172a)" },
   holiday: { bg: "var(--cal-holiday-bg, #fef0e0)", border: "var(--cal-holiday-border, #f2a766)", text: "var(--cal-holiday-text, #7c3a0a)" },
   working: { bg: "var(--cal-working-bg, #e3f2e8)", border: "var(--cal-working-border, #7fbf9a)", text: "var(--cal-working-text, #14532d)" },
@@ -577,6 +583,9 @@ function CalendarView({
         </span>
         <span className="flex items-center gap-1">
           <span className="w-2 h-2 bg-violet-500 rounded-full" /> Expiry
+        </span>
+        <span className="flex items-center gap-1">
+          <span className="w-2 h-2 bg-sky-600 rounded-full" /> Bills
         </span>
         <span className="flex items-center gap-1">
           <span className="w-2 h-2 bg-navy-500 rounded-full" /> Announcement
@@ -642,7 +651,7 @@ function CalendarView({
           
           return (
             <div className="min-w-0 overflow-hidden px-1 py-0.5 text-xs font-medium leading-tight">
-              <div className="capitalize truncate">{arg.event.title}</div>
+              <div className={displayType === "bills" ? "whitespace-normal" : "truncate capitalize"}>{arg.event.title}</div>
               {displayType && (
                 <div className="text-[10px] opacity-70 capitalize truncate">
                   {displayType}
@@ -677,13 +686,14 @@ const canOpenServiceTracking = (event) => {
   );
 };
 
-function EventModal({ event, onClose, onDelete, onUpdate, onEdit, onViewService }) {
+function EventModal({ event, onClose, onDelete, onUpdate, onEdit, onViewService, onOpenBills }) {
   if (!event) return null;
 
   const eventTypeLabel = {
     deadline: "Deadline",
     start: "Start",
     expiry: "Expiry",
+    bills: "Bills & Renewals",
     announcement: "Announcement",
     holiday: "Holiday",
     working: "Working Day",
@@ -694,6 +704,7 @@ function EventModal({ event, onClose, onDelete, onUpdate, onEdit, onViewService 
     deadline: "border-orange-200 bg-orange-50",
     start: "border-emerald-200 bg-emerald-50",
     expiry: "border-violet-200 bg-violet-50",
+    bills: "border-sky-200 bg-sky-50",
     announcement: "border-slate-200 bg-slate-100",
     task: "border-slate-300 bg-slate-100",
     holiday: "border-orange-200 bg-orange-50",
@@ -735,7 +746,7 @@ function EventModal({ event, onClose, onDelete, onUpdate, onEdit, onViewService 
           >
             <FiX className="h-5 w-5 text-slate-400" />
           </button>
-          <h2 className="text-xl font-semibold text-slate-900 pr-8 mb-2 capitalize">
+          <h2 className={`text-xl font-semibold text-slate-900 pr-8 mb-2 ${isBillsItem(event) ? "" : "capitalize"}`}>
             {event.title || event.description || event.type}
           </h2>
           {event.status === "completed" && (
@@ -821,8 +832,13 @@ function EventModal({ event, onClose, onDelete, onUpdate, onEdit, onViewService 
             )}
           </div>
           {/* Send this event (or task) as a card to any staff member's chat */}
-          <ShareInChat context={calendarItemContext(event)} className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white py-2 text-sm text-slate-700 hover:bg-slate-50" />
-          <div className="flex gap-2 mt-4 pt-4 border-t">
+          {isBillsItem(event) && onOpenBills && (
+            <button type="button" onClick={onOpenBills} className="mt-5 w-full rounded-xl bg-navy-700 py-2 text-sm font-semibold text-white hover:bg-navy-800">
+              Open Bills &amp; Renewals
+            </button>
+          )}
+          {!isBillsItem(event) && <ShareInChat context={calendarItemContext(event)} className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white py-2 text-sm text-slate-700 hover:bg-slate-50" />}
+          <div className={isBillsItem(event) ? "hidden" : "flex gap-2 mt-4 pt-4 border-t"}>
             {onEdit && canEditItem(event) && (
               <button
                 onClick={() => {
@@ -836,7 +852,7 @@ function EventModal({ event, onClose, onDelete, onUpdate, onEdit, onViewService 
             )}
             
             {/* 🔥 FIX: Check event_type and pass the FULL 'event' object to onUpdate */}
-            {event.status !== "completed" && (
+            {event.status !== "completed" && !isBillsItem(event) && (
               <button
                 onClick={() => {
                   onUpdate(event, { status: "completed" }); // <-- Removed .id here
@@ -1362,6 +1378,7 @@ function CalendarToolbar({
           <option value="start">Start</option>
           <option value="deadline">Deadline</option>
           <option value="expiry">Expiry</option>
+          <option value="bills">Bills</option>
           <option value="announcement">Announcement</option>
         </select>
         {services.length > 0 && (
@@ -1695,7 +1712,8 @@ export default function CalendarPage() {
       }
 
       // 🔥 FIX 2: Allow Global events to bypass the default "Application" UI filter
-      if (filters.type && e.type !== filters.type && !isGlobal) return false;
+      // bills are one line a day, so they show with the default filter too
+      if (filters.type && e.type !== filters.type && !isGlobal && !(isBillsItem(e) && filters.type === "application")) return false;
       if (filters.priority && e.priority !== filters.priority) return false;
       if (filters.event_type && e.event_type !== filters.event_type && !isGlobal) return false;
       if (filters.visibility && e.visibility !== filters.visibility) return false;
@@ -2020,6 +2038,7 @@ export default function CalendarPage() {
 
           // 🔥 Updated Unified Navigation Handler
           onViewService={(event) => openServiceTracking(event)}
+          onOpenBills={billsPath[userRole] ? () => navigate(billsPath[userRole]) : null}
         />
       )}
 

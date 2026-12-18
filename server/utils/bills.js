@@ -18,7 +18,7 @@ import { computeExpiry } from "./expiryRules.js";
 
 const LAPSE_DAYS = 90; // a period that ended this long ago is no longer chased
 const MAX_UNPAID = 3;  // this many periods in a row without the customer: stop following
-const EARLY_DAYS = 10; // people pay some days after the bill: look for the next one this much sooner
+export const EARLY_DAYS = 10; // people pay some days after the bill: look for the next one this much sooner
 const RETRY_DAYS = 3;  // a bill that should be out and isn't
 const CONTACTS = ["called", "whatsapp", "in_person", "no_answer"];
 const DUE_TYPES = ["after_bill", "yearly", "period"];
@@ -589,8 +589,9 @@ export async function canWorkBills(user) {
 
 export const VIEWS = ["fetch", "ready", "sent", "missing", "later"];
 
+// Without its details a KSEB bill can't be looked up; a tax reminder needs only the customer
 const VIEW_SQL = `CASE
-  WHEN EXISTS (SELECT 1 FROM jsonb_array_elements(s.bill_settings->'fields') f WHERE COALESCE(a.details->>(f->>'key'), '') = '') THEN 'missing'
+  WHEN s.bill_settings->'due'->>'type' = 'after_bill' AND EXISTS (SELECT 1 FROM jsonb_array_elements(s.bill_settings->'fields') f WHERE COALESCE(a.details->>(f->>'key'), '') = '') THEN 'missing'
   WHEN s.bill_settings->'due'->>'type' = 'after_bill' AND c.due_date IS NULL THEN
     CASE WHEN c.expected_on <= $2::date THEN 'fetch' ELSE 'later' END
   WHEN c.reminded_at IS NOT NULL THEN 'sent'
@@ -598,8 +599,8 @@ const VIEW_SQL = `CASE
   WHEN COALESCE(c.due_date, c.expected_on) - (s.bill_settings->>'remindDays')::int <= $2::date THEN 'ready'
   ELSE 'later' END`;
 
-const BASE_SQL = `
-  SELECT c.id, a.id AS account_id, ${VIEW_SQL} AS view, a.customer_name, a.phone, a.label, a.details, a.remind_ok, a.period_months,
+const billsSql = (centre) => `
+  SELECT c.id, a.id AS account_id, a.centre_id, ${VIEW_SQL} AS view, a.customer_name, a.phone, a.label, a.details, a.remind_ok, a.period_months,
          s.id AS service_id, s.name AS service_name, a.subcategory_id, s.bill_settings->'fields' AS fields, s.bill_settings->'due' AS due,
          ${D("c.expected_on")} AS expected_on, ${D("c.bill_date")} AS bill_date, ${D("c.due_date")} AS due_date, c.amount,
          ${D("(c.reminded_at AT TIME ZONE 'Asia/Kolkata')")} AS reminded_on, st.name AS reminded_by, c.reminded_how, c.reminder_count,
@@ -611,7 +612,29 @@ const BASE_SQL = `
     JOIN bill_accounts a ON a.id = c.account_id AND a.active
     JOIN services s ON s.id = a.service_id AND s.service_kind = 'bill' AND s.bill_settings IS NOT NULL
     LEFT JOIN staff st ON st.id = c.reminded_by
-   WHERE c.state = 'open' AND a.centre_id = $1`;
+   WHERE c.state = 'open' AND ${centre}`;
+const BASE_SQL = billsSql("a.centre_id = $1");
+
+/**
+ * For the calendar: per centre and day, how many bills to look up and how many have their last day.
+ * What should have been looked up earlier counts for today. centreIds null = every centre.
+ */
+export async function billDays(centreIds = null, today = todayIST()) {
+  const { rows } = await pool.query(
+    `SELECT b.centre_id, ce.name AS centre_name, to_char(b.day, 'YYYY-MM-DD') AS date,
+            COUNT(*) FILTER (WHERE b.look_up)::int AS look_up, COUNT(*) FILTER (WHERE NOT b.look_up)::int AS due
+       FROM (SELECT x.*, CASE WHEN look_up THEN GREATEST(expected_on::date, $2::date) ELSE due_date::date END AS day
+               FROM (SELECT r.*, (r.due->>'type' = 'after_bill' AND r.due_date IS NULL) AS look_up
+                       FROM (${billsSql("($1::int[] IS NULL OR a.centre_id = ANY($1::int[]))")}) r) x
+              WHERE NOT (look_up AND view = 'missing')) b
+       JOIN centres ce ON ce.id = b.centre_id
+      WHERE b.day >= $2::date GROUP BY 1, 2, 3 ORDER BY 3, 2`, [centreIds, today]);
+  return rows;
+}
+
+/** SQL for the name of an entry's date: a bill comes back, a document expires. s = the services alias. */
+export const dateLabelSql = (s) => `CASE WHEN ${s}.service_kind IS DISTINCT FROM 'bill' THEN 'Expiry'
+  WHEN ${s}.bill_settings->'due'->>'type' = 'after_bill' THEN 'Next bill' ELSE 'Paid until' END`;
 
 /** One list with the counts of all of them. q looks at names, phones and the saved details. */
 export async function listBills({ centreId, view, q = "", serviceId = null, offset = 0, limit = 50, today = todayIST() }) {
