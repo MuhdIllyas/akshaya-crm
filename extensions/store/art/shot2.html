@@ -1,0 +1,23 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><style>
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;margin-top:40px}
+.p{padding:24px 26px}
+.p b{font-size:22px;display:block}
+.p span{font-size:16px}
+.never{margin-top:30px;padding:24px 30px;display:flex;gap:48px}
+.never div{font-size:18px}
+.never div::before{content:"✓";color:#059669;font-weight:700;margin-right:10px}
+</style></head><body>
+<h1>Six portals, one click each</h1>
+<p class="sub">Staff type the CAPTCHA. The helper fills in the number and brings the status back to Sahayi.</p>
+<div class="grid">
+ <div class="card p"><b>eDistrict</b><span class="muted">Certificates: Track application</span></div>
+ <div class="card p"><b>UIDAI</b><span class="muted">Aadhaar enrolment and update status</span></div>
+ <div class="card p"><b>UTIITSL</b><span class="muted">PAN card tracking</span></div>
+ <div class="card p"><b>Civil Supplies</b><span class="muted">Ration card application status</span></div>
+ <div class="card p"><b>PEARL</b><span class="muted">Encumbrance and certified copies</span></div>
+ <div class="card p"><b>FSSAI FoSCoS</b><span class="muted">Licence and registration status</span></div>
+</div>
+<div class="card never">
+ <div>Opens a portal only when you click</div><div>You type the CAPTCHA yourself</div><div>Sends only the status, only to Sahayi</div>
+</div>
+</body></html>
