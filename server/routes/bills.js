@@ -10,12 +10,13 @@ import {
   accountsForPhone, canWorkBills, closeUnpaid, findTwin, getBill, listBills, loadBillService, lockOpen,
   normalizeBillSettings, phone10, recordBill, recordTold, rekeyAccounts, rollBills, stopBill, undoAction, updateAccount,
 } from "../utils/bills.js";
+import { getKsebBill, refreshKseb, startKseb } from "../utils/ksebBill.js";
 
 const router = express.Router();
 
 const fail = (res, err) => {
   if (!err.status) console.error("bills.js:", err);
-  res.status(err.status || 500).json({ error: err.status ? err.message : "Something went wrong. Please try again." });
+  res.status(err.status || 500).json({ error: err.status ? err.message : "Something went wrong. Please try again.", ...(err.extra || {}) });
 };
 const route = (fn) => async (req, res, next) => {
   try {
@@ -59,6 +60,12 @@ router.post("/find", route(async (req, res) => {
   const service = centreId && (await loadBillService(pool, req.body?.serviceId));
   res.json({ match: service ? await findTwin({ centreId, service, details: req.body?.details, phone: req.body?.phone }) : null });
 }));
+
+// "Fetch bill" from KSEB's website: staff type KSEB's CAPTCHA, shown to them in Sahayi
+const ownerOf = (req) => `${req.user.org || ""}:${req.user.id}`;
+router.post("/kseb/start", route(async (req, res) => res.json(await startKseb(ownerOf(req)))));
+router.post("/kseb/captcha", route(async (req, res) => res.json(await refreshKseb(ownerOf(req), req.body?.session))));
+router.post("/kseb/get", route(async (req, res) => res.json(await getKsebBill(ownerOf(req), req.body || {}))));
 
 /* ---------- Service Management ---------- */
 

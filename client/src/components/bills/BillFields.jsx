@@ -5,7 +5,8 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { findBill, savedBills } from "@/services/billsApi";
 import { todayIST } from "@/utils/dates";
-import { billNumber, digits10, inWords, longDate, lowerFirst, monthsText, nextPeriod, typePeriod } from "@/utils/bills";
+import FetchKsebBill from "@/components/bills/FetchKsebBill";
+import { billNumber, digits10, inWords, isKsebBill, longDate, lowerFirst, monthsText, nextPeriod, typePeriod } from "@/utils/bills";
 
 const control =
   "min-h-[44px] w-full rounded-lg border border-slate-400 bg-white px-3 text-base text-slate-900 focus:border-navy-600 focus:outline-none focus:ring-2 focus:ring-navy-500/30 sm:text-sm";
@@ -176,6 +177,16 @@ export default function BillFields({ service, subcategory, phone, value, onChang
             </div>
           </div>
           <p className="text-sm text-slate-600">{detailsNote}</p>
+          {isKsebBill(service.name, fields) && (
+            <FetchKsebBill
+              consumer={value.details?.consumer_number}
+              mobile={value.details?.registered_mobile}
+              onBill={(b) => {
+                set({ billDate: b.billDate });
+                if (b.payable > 0) onAmount?.(b.payable);
+              }}
+            />
+          )}
 
           <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2">
             {due.type === "after_bill" && (

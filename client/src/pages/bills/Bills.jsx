@@ -7,8 +7,9 @@ import { useNavigate } from "react-router-dom";
 import { FiPhone, FiRefreshCw } from "react-icons/fi";
 import CustomerPhone from "@/components/contact/CustomerPhone";
 import { billAction, billError, getBill, listBills, updateBillAccount } from "@/services/billsApi";
-import { billNumber, digits10, longDate, lowerFirst, monthsText, shortDate } from "@/utils/bills";
+import { billNumber, digits10, isKsebBill, longDate, lowerFirst, monthsText, shortDate } from "@/utils/bills";
 import { todayIST } from "@/utils/dates";
+import FetchKsebBill from "@/components/bills/FetchKsebBill";
 
 const VIEWS = [
   ["fetch", "To fetch", "A new bill should be out. Look it up and save the amount. The oldest comes first."],
@@ -285,6 +286,15 @@ function Detail({ bill, onDone, onPay, onFailed }) {
 
   const amountForm = (
     <form onSubmit={saveAmount} className="space-y-3">
+      {isKsebBill(bill.service_name, bill.fields) && (
+        <FetchKsebBill
+          consumer={bill.details?.consumer_number}
+          mobile={bill.details?.registered_mobile}
+          lastBillDate={bill.last_bill_date}
+          onBill={(b) => b.payable > 0 && !(bill.last_bill_date && b.billDate <= bill.last_bill_date)
+            && setBillForm({ amount: String(b.payable), dueDate: b.dueDate, billDate: b.billDate })}
+        />
+      )}
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label htmlFor="b-amount" className={labelCls}>Amount (₹)</label>

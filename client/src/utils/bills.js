@@ -60,6 +60,10 @@ export function describeDue(due) {
   return inWords(due.choices.map(monthsText), "or");
 }
 
+/** Can this bill be fetched from KSEB's website inside Sahayi? */
+export const isKsebBill = (name, fields) =>
+  /kseb/i.test(name || "") && ["consumer_number", "registered_mobile"].every((k) => (fields || []).some((f) => f.key === k));
+
 /** The details that tell two bills apart: "1160000000101", "Ward 4 · 12/3" */
 export const billNumber = (fields, details) =>
   (fields || []).filter((f) => f.type !== "phone").map((f) => details?.[f.key]).filter(Boolean).join(" · ");
