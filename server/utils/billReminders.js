@@ -53,7 +53,9 @@ const httpErr = (status, message) => Object.assign(new Error(message), { status 
 /** Which bill it is, as exactly as Sahayi knows: "Motor Welfare", not "Welfare Payments". */
 function billName(b, lang) {
   const type = (b.type_name || (namesABill(b.chosen_type) ? b.chosen_type : "")).trim();
-  const service = b.site === "motor" && !/motor/i.test(b.service_name) ? "Motor Welfare" : b.service_name;
+  // "Welfare Payments" linked to the motor website: its vehicle and employer payments are Motor Welfare, a tailors' fund is not
+  const motor = b.site === "motor" && !/motor/i.test(b.service_name) && (b.type_name || !type || /vehicle|employ/i.test(type));
+  const service = motor ? "Motor Welfare" : b.service_name;
   // "Tailoring" or "VEHICLE PAYMENT" needs the service's name to make sense
   const own = !type ? service : /welfare|tax|fund|kseb|knrk|water/i.test(type) ? type : `${type} - ${service}`;
   if (lang !== "ml") return own;
@@ -61,13 +63,18 @@ function billName(b, lang) {
   return named || inMalayalam(BILLS_ML, own) || own;
 }
 
+const PLATE = /^(kl[\s-]*\d{1,2}[\s-]*[a-z]{0,3}|[a-z]{2}[\s-]*\d{1,2}[\s-]*[a-z]{1,3})[\s-]*\d{1,4}$/i; // KL10AB1234, KL 10 1234, TN 5 B 77
+
 /** "Vehicle number KL10AB1234": each kind of bill calls its number something else. */
 function billNumber(b, lang) {
   return identifying(b.fields || []).map((f) => {
     const value = String(b.details?.[f.key] || "").trim();
     if (!value) return null;
     let label = f.label;
-    if (/vehicle.* or .*employee/i.test(label)) label = /^[a-z]{2}[\s-]*\d/i.test(value) ? "Vehicle number" : "Employee code";
+    const plate = PLATE.test(value);
+    if (/vehicle.* or .*employee/i.test(label)) label = plate ? "Vehicle number" : "Employee code";
+    else if (b.site === "motor" && plate) label = "Vehicle number"; // also where the detail is named "Member number"
+    else if (b.site === "motor" && /employ/i.test(b.chosen_type || "")) label = "Employee code";
     return `${(lang === "ml" && inMalayalam(LABELS_ML, label)) || label} ${value}`;
   }).filter(Boolean).join(", ");
 }
