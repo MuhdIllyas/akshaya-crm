@@ -4,6 +4,7 @@ import express from "express";
 import pool from "../db.js";
 import jwt from "jsonwebtoken";
 import { isStaffLike } from "../utils/roles.js";
+import { billDays, canWorkBills } from "../utils/bills.js";
 
 const router = express.Router();
 
@@ -301,7 +302,7 @@ router.get("/", async (req, res) => {
       LEFT JOIN services sv ON sv.id = se.category_id
       LEFT JOIN subcategories sc ON sc.id = se.subcategory_id
       LEFT JOIN staff sf ON sf.id = se.staff_id
-      ${expiryFilter}
+      ${expiryFilter} AND sv.service_kind IS DISTINCT FROM 'bill' -- a bill comes back, it doesn't expire: see 3A-2
     `;
 
     const expiryRes = await client.query(
@@ -348,6 +349,30 @@ router.get("/", async (req, res) => {
         source: "service_expiry",
       });
     });
+
+    /* ======================================================
+      3A-2. BILLS & RENEWALS: one line a day for those who work them
+    ====================================================== */
+
+    const manager = req.user.role === "superadmin";
+    const billRows = !manager && !(await canWorkBills(req.user)) ? []
+      : await billDays(manager ? (targetCentre ? [parseInt(targetCentre, 10) || 0] : null) : [parseInt(req.user.centre_id, 10)]);
+    const billEvents = billRows.map((r) => ({
+      id: `bills-${r.centre_id}-${r.date}`,
+      title: [r.look_up && `${r.look_up} to look up`, r.due && `${r.due} due`].filter(Boolean).join(", "),
+      description: manager ? r.centre_name : null,
+      date: r.date,
+      start_datetime: null,
+      end_datetime: null,
+      type: "service",
+      event_type: "bills",
+      priority: "medium",
+      status: "active",
+      visibility: "centre",
+      created_at: null,
+      centre_id: r.centre_id,
+      source: "bills",
+    }));
 
     /* ======================================================
       3B. DELIVERY EVENTS
@@ -447,6 +472,7 @@ router.get("/", async (req, res) => {
 
     const serviceTrackingEvents = [
       ...expiryEvents,
+      ...billEvents,
       ...deliveryEvents,
     ];
 

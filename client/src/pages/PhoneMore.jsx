@@ -2,7 +2,7 @@ import React from "react";
 import { Link } from "react-router-dom";
 import {
   FiCalendar, FiEdit3, FiUsers, FiMonitor, FiCreditCard, FiLayers, FiList, FiUser, FiTag, FiDollarSign,
-  FiFileText, FiBell, FiTarget, FiMessageSquare, FiBookOpen, FiVolume2, FiBarChart2, FiTrendingUp, FiSettings, FiMapPin, FiSmartphone, FiCheckSquare, FiClipboard,
+  FiFileText, FiBell, FiTarget, FiMessageSquare, FiBookOpen, FiVolume2, FiBarChart2, FiTrendingUp, FiSettings, FiMapPin, FiSmartphone, FiCheckSquare, FiClipboard, FiRepeat,
 } from "react-icons/fi";
 import { useNotifications } from "../context/NotificationContext";
 import MyAvatar from "@/components/phone/MyAvatar";
@@ -24,6 +24,7 @@ const ITEMS = {
     { to: admin("services"), label: "Services", icon: FiLayers },
     { to: admin("servicelogs"), label: "Service logs", icon: FiList },
     { to: admin("agent-summary"), label: "Agent summary", icon: FiClipboard },
+    { to: admin("bills"), label: "Bills & renewals", icon: FiRepeat },
     { to: admin("customers"), label: "Customers", icon: FiUser },
     { to: admin("token"), label: "Token generator", icon: FiTag },
     { to: admin("attendancemanagement"), label: "Salary", icon: FiDollarSign },

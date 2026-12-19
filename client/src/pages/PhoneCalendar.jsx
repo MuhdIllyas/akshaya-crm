@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { FiCheckSquare, FiAlertTriangle, FiFlag, FiCalendar, FiVolume2, FiChevronDown, FiPackage, FiFileText, FiSun } from "react-icons/fi";
+import { FiCheckSquare, FiAlertTriangle, FiFlag, FiCalendar, FiVolume2, FiChevronDown, FiPackage, FiFileText, FiSun, FiRefreshCw } from "react-icons/fi";
 import { getEvents } from "/src/services/eventsApi";
 import { LoadError, SectionTitle } from "@/components/phone/PhoneParts";
 import { plural } from "@/utils/phoneDash";
@@ -14,6 +14,7 @@ import { todayIST, addDays, ymdIST } from "@/utils/dates";
 const KINDS = {
   task: { text: "Task", icon: FiCheckSquare, tone: "bg-navy-100 text-navy-900" },
   expiry: { text: "Expiry", icon: FiAlertTriangle, tone: "bg-violet-100 text-violet-950" },
+  bills: { text: "Bills & Renewals", icon: FiRefreshCw, tone: "bg-teal-100 text-teal-950" },
   delivery: { text: "Delivery", icon: FiPackage, tone: "bg-sky-100 text-sky-950" },
   application: { text: "Application", icon: FiFileText, tone: "bg-emerald-100 text-emerald-950" },
   holiday: { text: "Holiday", icon: FiSun, tone: "bg-rose-100 text-rose-950" },
@@ -24,6 +25,7 @@ const KINDS = {
 const kindOf = (e) => {
   if (e.source === "task" || e.type === "task") return "task";
   if (e.event_type === "expiry") return "expiry";
+  if (e.source === "bills") return "bills";
   // a delivery date comes from a service entry: "delivery-<id>", a service deadline
   if (String(e.id).startsWith("delivery-") || (e.type === "service" && e.event_type === "deadline")) return "delivery";
   if (e.event_type === "announcement") return "announcement";
@@ -35,10 +37,11 @@ const kindOf = (e) => {
 const isGlobal = (e) => String(e.visibility || "").toLowerCase() === "global";
 /* Which items a chip shows. Admins and superadmins start on "Applications", as on the
    computer calendar: a centre's expiries and deliveries would bury everything else, so
-   they are one tap away, not shown by default. Events for everyone always get through. */
+   they are one tap away, not shown by default. Events for everyone always get through,
+   and so do bills, which are one line a day. */
 const MATCH = {
   all: () => true,
-  application: (e) => e.kind === "application" || isGlobal(e),
+  application: (e) => e.kind === "application" || e.kind === "bills" || isGlobal(e),
   task: (e) => e.kind === "task",
   expiry: (e) => e.kind === "expiry",
   delivery: (e) => e.kind === "delivery",
@@ -152,7 +155,7 @@ const PhoneCalendar = () => {
                   const isOpen = open === e.key;
                   const time = timeOf(e);
                   const done = e.kind === "task" && e.status === "completed";
-                  const more = e.description || e.service_name || e.customer_name || e.assigned_staff_name || e.kind === "task";
+                  const more = (e.kind === "bills" && role !== "superadmin") || e.description || e.service_name || e.customer_name || e.assigned_staff_name || e.kind === "task";
                   return (
                     <li key={e.key} className="rounded-2xl bg-white shadow-sm">
                       <button type="button" disabled={!more} aria-expanded={more ? isOpen : undefined} onClick={() => setOpen(isOpen ? null : e.key)}
@@ -173,6 +176,9 @@ const PhoneCalendar = () => {
                           {e.service_name && <p>Service: {e.service_name}</p>}
                           {e.customer_name && <p>Customer: {e.customer_name}</p>}
                           {e.assigned_staff_name && <p>{e.kind === "announcement" ? "From" : "For"}: {e.assigned_staff_name}</p>}
+                          {e.kind === "bills" && role !== "superadmin" && (
+                            <Link to={`${base}/bills`} className="inline-flex min-h-[44px] items-center font-semibold text-navy-700 underline underline-offset-2">Open Bills &amp; Renewals</Link>
+                          )}
                           {e.kind === "task" && (
                             <Link to={`${base}/tasks`} className="mt-2 inline-flex min-h-[44px] items-center font-semibold text-navy-700 underline underline-offset-2">Open Tasks</Link>
                           )}

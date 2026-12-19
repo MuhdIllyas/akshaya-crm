@@ -1,6 +1,6 @@
 // Portal agents: check an application's status on its government portal and update Sahayi.
 //
-// A service is checked on a portal when services.portal is set (Service Management).
+// A service is checked on a portal when services.portal is set (Service Management); a type can have its own.
 // Each open application of such a service with an application number is checked about once a
 // day (cron below, in small batches), or at once with "Check now".
 //
@@ -23,7 +23,7 @@ import { logActivity } from "./activityLogger.js";
 import { closeFollowUps, PORTAL_TASK_SOURCE, FOLLOW_UP_SOURCE } from "./statusFollowUps.js";
 import { createTask, SYSTEM_ACTOR } from "../services/taskService.js";
 import { activeStaffSql } from "./staffStatus.js";
-import { followedSql, NOT_FOLLOWED } from "./agentsStart.js";
+import { followedSql, NOT_FOLLOWED, PORTAL_SQL } from "./agentsStart.js";
 import { settleTaskCards } from "./autoTaskChat.js";
 import {
   resolveStatusList, findStatus, currentStatus, statusForStage, progressFor, normalizeStage, shouldMove, STAGES,
@@ -104,7 +104,7 @@ const justChecked = (row) => row.checked_ms_ago != null && Number(row.checked_ms
 async function loadApplication(db, trackingId, lock = false) {
   const { rows } = await db.query(
     `SELECT st.*, se.category_id, se.subcategory_id, se.customer_name, se.phone, se.staff_id AS entry_staff_id,
-            se.customer_service_id, sf.centre_id, s.name AS service_name, s.portal,
+            se.customer_service_id, sf.centre_id, s.name AS service_name, ${PORTAL_SQL} AS portal,
             ${followedSql()} AS followed,
             s.status_list AS service_list, sub.status_list AS sub_list,
             EXTRACT(EPOCH FROM (LOCALTIMESTAMP - st.portal_checked_at)) * 1000 AS checked_ms_ago
@@ -474,9 +474,9 @@ export async function runDuePortalChecks({ limit = BATCH } = {}) {
        FROM service_tracking st
        JOIN service_entries se ON se.id = st.service_entry_id
        JOIN services s ON s.id = se.category_id
-      WHERE s.portal = ANY($1::text[])
+      WHERE ${PORTAL_SQL} = ANY($1::text[])
         AND st.status IN ('pending', 'in_progress', 'resubmit', 'rejected')
-        AND CASE WHEN s.portal = 'passport' THEN ${passport.READY_SQL}
+        AND CASE WHEN ${PORTAL_SQL} = 'passport' THEN ${passport.READY_SQL}
                  ELSE COALESCE(st.application_number, '') NOT IN ('', 'N/A', 'NA', 'n/a') END
         AND COALESCE((st.portal_state->>'closed')::boolean, FALSE) = FALSE
         AND (st.portal_next_check_at IS NULL OR st.portal_next_check_at <= NOW())
@@ -522,7 +522,7 @@ export async function runRecheckTasks({ trackingIds = null } = {}) {
          JOIN service_entries se ON se.id = st.service_entry_id
          JOIN services s ON s.id = se.category_id
          LEFT JOIN subcategories sub ON sub.id = se.subcategory_id
-        WHERE s.portal = $1
+        WHERE ${PORTAL_SQL} = $1
           AND st.status IN ('pending', 'in_progress', 'resubmit', 'rejected')
           AND ($4::int[] IS NULL OR st.id = ANY($4::int[]))
           AND se.created_at > LOCALTIMESTAMP - make_interval(days => $3)
@@ -602,7 +602,7 @@ export async function runMissingNumberTasks({ trackingIds = null } = {}) {
          JOIN service_entries se ON se.id = st.service_entry_id
          JOIN services s ON s.id = se.category_id
          LEFT JOIN subcategories sub ON sub.id = se.subcategory_id
-        WHERE s.portal = $1
+        WHERE ${PORTAL_SQL} = $1
           AND st.status IN ('pending', 'in_progress', 'resubmit', 'rejected')
           AND ($4::int[] IS NULL OR st.id = ANY($4::int[]))
           AND se.created_at BETWEEN LOCALTIMESTAMP - make_interval(days => $3) AND LOCALTIMESTAMP - make_interval(days => $2)
@@ -645,7 +645,7 @@ export async function runMissingNumberTasks({ trackingIds = null } = {}) {
 /** Closes "Add the application number" tasks once the number is there. */
 export async function closeMissingNumberTasks() {
   const { rows } = await pool.query(
-    `SELECT t.id, st.application_number, s.portal
+    `SELECT t.id, st.application_number, ${PORTAL_SQL} AS portal
        FROM tasks t
        JOIN service_tracking st ON st.id = t.related_tracking_id
        JOIN service_entries se ON se.id = st.service_entry_id
@@ -690,7 +690,7 @@ export async function runMissingFileNumberTasks() {
            JOIN services s ON s.id = se.category_id
            JOIN scheduled_actions sa ON sa.service_entry_id = se.id AND sa.status <> 'cancelled'
            JOIN service_automation_presets p ON p.id = sa.preset_id AND COALESCE(p.default_trigger->>'anchor', '') <> ''
-          WHERE s.portal = 'passport'
+          WHERE ${PORTAL_SQL} = 'passport'
             AND ${followedSql()}
             AND st.status IN ('pending', 'in_progress', 'resubmit', 'rejected')
             AND COALESCE(st.tracking_values->>'file_number', '') = ''

@@ -22,6 +22,8 @@ import ExpiryRuleField from "@/components/ExpiryRuleField";
 import StatusListSection from "@/components/tracking/StatusListSection";
 import TrackingFieldsSection from "@/components/tracking/TrackingFieldsSection";
 import PortalSection from "@/components/tracking/PortalSection";
+import TypeWebsiteField from "@/components/TypeWebsiteField";
+import BillSettingsSection from "@/components/bills/BillSettingsSection";
 import { serviceRule, describeRule } from "@/utils/expiryRules";
 
 /* ---------------- shared styles ---------------- */
@@ -41,6 +43,9 @@ const formatCurrency = (amount) =>
     currency: "INR",
     minimumFractionDigits: 0,
   }).format(amount || 0);
+
+// Services are shared by every centre, so only the superadmin deletes them (the server checks too)
+const canDelete = () => localStorage.getItem("role") === "superadmin";
 
 const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -196,6 +201,8 @@ const ServiceManagement = () => {
   const [editSubcategoryDocuments, setEditSubcategoryDocuments] = useState([]);
   const [newSubcategoryExpiryRule, setNewSubcategoryExpiryRule] = useState(null); // null = same as the service
   const [editSubcategoryExpiryRule, setEditSubcategoryExpiryRule] = useState(null);
+  const [newSubcategoryWebsite, setNewSubcategoryWebsite] = useState(""); // "" = same as the service
+  const [editSubcategoryWebsite, setEditSubcategoryWebsite] = useState("");
 
   const [loading, setLoading] = useState(true); // first load only
   const [refreshing, setRefreshing] = useState(false);
@@ -329,6 +336,7 @@ const ServiceManagement = () => {
     setNewSubcategoryServiceCharges("");
     setNewSubcategoryDocuments([]);
     setNewSubcategoryExpiryRule(null);
+    setNewSubcategoryWebsite("");
   };
 
   const toggleServiceDetails = (id) => {
@@ -356,6 +364,7 @@ const ServiceManagement = () => {
         requires_wallet: services.find((s) => s.id === serviceId)?.requires_wallet || false,
         requiredDocuments: toDocumentPayload(newSubcategoryDocuments),
         expiry_rule: newSubcategoryExpiryRule,
+        website: newSubcategoryWebsite,
       });
 
       await refetchServices();
@@ -418,6 +427,7 @@ const ServiceManagement = () => {
     setEditSubcategoryServiceCharges(subcategory.service_charges);
     setEditSubcategoryDocuments(toPickedDocuments(subcategory.required_documents));
     setEditSubcategoryExpiryRule(subcategory.expiry_rule || null);
+    setEditSubcategoryWebsite(subcategory.website || "");
     setShowEditSubcategoryModal(true);
   };
 
@@ -436,6 +446,7 @@ const ServiceManagement = () => {
         requires_wallet: services.find((s) => s.id === editingSubcategoryServiceId)?.requires_wallet || false,
         requiredDocuments: toDocumentPayload(editSubcategoryDocuments),
         expiry_rule: editSubcategoryExpiryRule,
+        website: editSubcategoryWebsite,
       });
 
       await refetchServices();
@@ -783,14 +794,16 @@ const ServiceManagement = () => {
                       <button onClick={() => openEditModal(service)} className={iconBtn} title="Edit service" aria-label={`Edit ${service.name}`}>
                         <FiEdit2 className="h-4 w-4" />
                       </button>
-                      <button
-                        onClick={() => handleDeleteService(service)}
-                        className="rounded-md p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-navy-500"
-                        title="Delete service"
-                        aria-label={`Delete ${service.name}`}
-                      >
-                        <FiTrash2 className="h-4 w-4" />
-                      </button>
+                      {canDelete() && (
+                        <button
+                          onClick={() => handleDeleteService(service)}
+                          className="rounded-md p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-navy-500"
+                          title="Delete service"
+                          aria-label={`Delete ${service.name}`}
+                        >
+                          <FiTrash2 className="h-4 w-4" />
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -824,6 +837,12 @@ const ServiceManagement = () => {
                               <p className="text-xs text-slate-500">No documents listed.</p>
                             )}
                           </section>
+
+                          <BillSettingsSection
+                            service={service}
+                            canEdit={["admin", "superadmin"].includes(localStorage.getItem("role"))}
+                            onSaved={refetchServices}
+                          />
 
                           <StatusListSection
                             service={service}
@@ -923,6 +942,17 @@ const ServiceManagement = () => {
                                               ) : (
                                                 <p className="text-xs text-slate-500">No documents listed.</p>
                                               )}
+                                              {subCat.website && (
+                                                <p className="text-xs text-slate-600">
+                                                  Website: <a href={subCat.website} target="_blank" rel="noopener noreferrer" className="font-medium text-navy-700 hover:underline [overflow-wrap:anywhere]">{subCat.website}</a>
+                                                </p>
+                                              )}
+                                              <BillSettingsSection
+                                                service={service}
+                                                subcategory={subCat}
+                                                canEdit={["admin", "superadmin"].includes(localStorage.getItem("role"))}
+                                                onSaved={refetchServices}
+                                              />
                                               <StatusListSection
                                                 service={service}
                                                 subcategory={subCat}
@@ -937,6 +967,14 @@ const ServiceManagement = () => {
                                                 canEdit={["admin", "superadmin"].includes(localStorage.getItem("role"))}
                                                 onSaved={refetchServices}
                                               />
+                                              {service.service_kind !== "bill" && (
+                                                <PortalSection
+                                                  service={service}
+                                                  subcategory={subCat}
+                                                  canEdit={["admin", "superadmin"].includes(localStorage.getItem("role"))}
+                                                  onSaved={refetchServices}
+                                                />
+                                              )}
                                               <div className="flex justify-end gap-2">
                                                 <button
                                                   onClick={() => openEditSubcategoryModal(service.id, subCat)}
@@ -944,12 +982,14 @@ const ServiceManagement = () => {
                                                 >
                                                   <FiEdit2 className="h-3.5 w-3.5" /> Edit
                                                 </button>
-                                                <button
-                                                  onClick={() => handleDeleteSubcategory(service.id, subCat.id, subCat.name)}
-                                                  className="inline-flex items-center gap-1.5 rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-100"
-                                                >
-                                                  <FiTrash2 className="h-3.5 w-3.5" /> Delete
-                                                </button>
+                                                {canDelete() && (
+                                                  <button
+                                                    onClick={() => handleDeleteSubcategory(service.id, subCat.id, subCat.name)}
+                                                    className="inline-flex items-center gap-1.5 rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-100"
+                                                  >
+                                                    <FiTrash2 className="h-3.5 w-3.5" /> Delete
+                                                  </button>
+                                                )}
                                               </div>
                                             </div>
                                           </motion.div>
@@ -1001,6 +1041,7 @@ const ServiceManagement = () => {
                                     />
                                   </Field>
                                 </div>
+                                <TypeWebsiteField value={newSubcategoryWebsite} onChange={setNewSubcategoryWebsite} serviceWebsite={service.website} className={inputCls} />
                                 <Field label="Required documents" hint="Pick from the document list; add a note if needed">
 <DocumentPicker value={newSubcategoryDocuments} onChange={setNewSubcategoryDocuments} />
 <ExpiryRuleField allowInherit value={newSubcategoryExpiryRule} onChange={setNewSubcategoryExpiryRule} inheritedRule={serviceRule(service)} />
@@ -1285,6 +1326,7 @@ const ServiceManagement = () => {
             <Field label="Required documents" hint="Pick from the document list; add a note if needed">
 <DocumentPicker value={editSubcategoryDocuments} onChange={setEditSubcategoryDocuments} />
 </Field>
+            <TypeWebsiteField value={editSubcategoryWebsite} onChange={setEditSubcategoryWebsite} serviceWebsite={services.find((s) => s.id === editingSubcategoryServiceId)?.website} className={inputCls} />
             <ExpiryRuleField
               allowInherit
               value={editSubcategoryExpiryRule}

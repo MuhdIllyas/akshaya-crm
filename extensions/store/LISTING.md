@@ -1,6 +1,6 @@
 # Chrome Web Store: what to fill in
 
-Upload: `sahayi-portal-helper-1.6.3.zip` (this folder).
+Upload: `sahayi-portal-helper-1.6.4.zip` (this folder).
 Privacy policy: https://akshayasahayi.com/extension-privacy.html (live once it is on the website)
 
 ---
@@ -10,7 +10,7 @@ Privacy policy: https://akshayasahayi.com/extension-privacy.html (live once it i
 **Name** (comes from the zip): Sahayi Portal Helper
 
 **Short description** (comes from the zip, max 132 characters):
-Opened from Sahayi on eDistrict, UIDAI, UTIITSL, Civil Supplies, PEARL or FSSAI, reads the application's status and updates Sahayi.
+For Akshaya centre staff: reads an application's status on the portal page opened from Sahayi and updates it in Sahayi.
 
 **Detailed description** (paste):
 
@@ -19,13 +19,7 @@ For staff of Akshaya centres that use Sahayi (akshayasahayi.com).
 
 When you open a customer's application from Sahayi on a government status page, the Portal Helper fills in the application number for you. After you type the CAPTCHA yourself, it reads the status shown and updates the application in Sahayi, so nobody has to copy it by hand.
 
-Works with:
-• eDistrict (Kerala): Track Application
-• UIDAI: Check Enrolment / Update Status
-• UTIITSL: Track PAN card
-• Civil Supplies (Kerala): Application status
-• PEARL (Kerala Registration): Encumbrance and certified copy status
-• FSSAI FoSCoS: Track application
+It works on the status pages of the portals Akshaya centres use most, such as Kerala's eDistrict for certificates and the Aadhaar and PAN status pages. Sahayi shows the "Open on …" button only for the services it supports.
 
 What it does not do:
 • It never opens a portal by itself: only when you click "Open on …" in Sahayi.
@@ -101,4 +95,4 @@ Then **Submit for review**. If it asks whether to publish automatically after ap
 
 ## Later updates
 
-Raise `"version"` in `manifest.json` (e.g. 1.6.4), make a new zip, then in the dashboard: **Package → Upload new package → Submit for review**. Installed copies update by themselves within a day or so.
+Raise `"version"` in `manifest.json` (e.g. 1.6.5), make a new zip, then in the dashboard: **Package → Upload new package → Submit for review**. Installed copies update by themselves within a day or so.

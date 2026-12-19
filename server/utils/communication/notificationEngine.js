@@ -6,9 +6,10 @@ import pool from '../../db.js'; // Adjust path if your db.js is located elsewher
  * * @param {string} eventKey - The CRM trigger (e.g., 'service_tracking', 'pending_payment')
  * @param {number} centreId - The ID of the centre triggering the message
  * @param {string} customerPhone - The recipient's WhatsApp number
+ * @param {string} language - The approved language of the template to send ('en', 'ml')
  * @param {Array} templateParams - Array of variables to inject into the template (e.g., [CustomerName, Status, Notes])
  */
-export const triggerNotification = async ({ eventKey, centreId, customerPhone, templateParams = [], customComponents = null }) => {
+export const triggerNotification = async ({ eventKey, centreId, customerPhone, templateParams = [], customComponents = null, language = 'en', timeout = 0 }) => {
   try {
     // 1. Find which Communication Account this centre uses
     const accountQuery = await pool.query(`
@@ -60,7 +61,7 @@ export const triggerNotification = async ({ eventKey, centreId, customerPhone, t
       type: 'template',
       template: {
         name: template.provider_template_name,
-        language: { code: "en" , policy: "deterministic" },
+        language: { code: language, policy: "deterministic" },
         components: componentsToUse 
       }
     };
@@ -70,7 +71,8 @@ export const triggerNotification = async ({ eventKey, centreId, customerPhone, t
       headers: {
         'Authorization': `Bearer ${account.access_token}`,
         'Content-Type': 'application/json'
-      }
+      },
+      timeout // ms; 0 = wait as long as it takes
     });
 
     console.log(`[Notification Engine] ✅ Successfully sent '${eventKey}' to ${formattedPhone}`);

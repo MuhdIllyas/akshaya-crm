@@ -5,7 +5,7 @@
 import pool from "../db.js";
 import { activeStaffSql } from "./staffStatus.js";
 import { PORTALS, isChecked, lastState, numberOf, missingFor } from "./portalAgents.js";
-import { AGENTS_START_SQL, followedSql } from "./agentsStart.js";
+import { AGENTS_START_SQL, followedSql, PORTAL_SQL } from "./agentsStart.js";
 import { findFollowUps, FOLLOW_UP_SOURCE, PORTAL_TASK_SOURCE } from "./statusFollowUps.js";
 
 const ROUND_DAYS = 3;         // portals without their own recheckDays
@@ -28,7 +28,7 @@ async function openApplications({ staffId = null, centreId = null } = {}) {
               FLOOR(EXTRACT(EPOCH FROM (LOCALTIMESTAMP - GREATEST(se.created_at, st.portal_checked_at))) / 86400)::int AS days,
               FLOOR(EXTRACT(EPOCH FROM (LOCALTIMESTAMP - GREATEST(se.created_at, st.portal_ok_at))) / 86400)::int AS ok_days,
               FLOOR(EXTRACT(EPOCH FROM (LOCALTIMESTAMP - se.created_at)) / 86400)::int AS age,
-              se.id AS service_entry_id, se.customer_name, s.name AS service_name, sub.name AS subcategory_name, s.portal,
+              se.id AS service_entry_id, se.customer_name, s.name AS service_name, sub.name AS subcategory_name, ${PORTAL_SQL} AS portal,
               own.centre_id, c.name AS centre_name, ${OWNER} AS owner_id,
               COALESCE(CASE WHEN ${OWNER} = asg.id THEN asg.name END, own.name) AS owner_name,
               EXISTS (SELECT 1 FROM tasks t WHERE t.related_tracking_id = st.id AND t.source = '${PORTAL_TASK_SOURCE}'
@@ -40,7 +40,7 @@ async function openApplications({ staffId = null, centreId = null } = {}) {
          LEFT JOIN staff own ON own.id = se.staff_id
          LEFT JOIN staff asg ON asg.id = st.assigned_to
          LEFT JOIN centres c ON c.id = own.centre_id
-        WHERE s.portal = ANY($1::text[])
+        WHERE ${PORTAL_SQL} = ANY($1::text[])
           AND st.status IN ('pending', 'in_progress', 'resubmit', 'rejected')
           AND se.created_at > LOCALTIMESTAMP - make_interval(days => $2)
           AND ${followedSql()}

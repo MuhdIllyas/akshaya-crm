@@ -10,6 +10,7 @@ import { cleanParam } from "./automationParams.js";
 import { sendMessage } from "./messageRouter.js";
 import { resolveStatusList, currentStatus } from "./statusLists.js";
 import { PORTALS, lastState } from "./portalAgents.js";
+import { PORTAL_SQL } from "./agentsStart.js";
 
 export const MAX_TEXT = 400;       // the template has room for about this much
 const QUIET_FROM = 21, QUIET_TO = 8; // as scheduled reminders: no messages from 9 PM to 8 AM
@@ -24,7 +25,7 @@ async function loadTask(id, user) {
     `SELECT t.id, t.title, t.status AS task_status, t.source, t.assigned_to, t.related_service_entry_id, t.customer_asked_at, t.customer_asked_text, t.customer_asked_by,
             ab.name AS customer_asked_by_name,
             se.customer_name, se.phone, sf.centre_id,
-            s.name AS service_name, s.portal, s.status_list AS service_list, sub.name AS subcategory_name, sub.status_list AS sub_list,
+            s.name AS service_name, ${PORTAL_SQL} AS portal, s.status_list AS service_list, sub.name AS subcategory_name, sub.status_list AS sub_list,
             st.id AS tracking_id, st.application_number, st.status, st.status_key, st.current_step, st.public_token, st.portal_state, st.tracking_values
        FROM tasks t
        LEFT JOIN service_entries se ON se.id = t.related_service_entry_id
@@ -45,12 +46,15 @@ async function loadTask(id, user) {
   return t;
 }
 
+/** Between 9 PM and 8 AM customers are not messaged. */
+export const isQuietNow = () => istHour() >= QUIET_FROM || istHour() < QUIET_TO;
+
 /** Why the customer can't be messaged, in words for staff; null when they can. */
 function blockedBy(t) {
   if (!["pending", "in_progress"].includes(t.task_status || "pending")) return "This task is closed.";
   if (!String(t.phone || "").replace(/\D/g, "")) return "This entry has no customer phone number.";
   if (!t.tracking_id || !t.public_token) return "This entry isn't being tracked yet, so there is no status message to send.";
-  if (istHour() >= QUIET_FROM || istHour() < QUIET_TO) return "Customers are not messaged between 9 PM and 8 AM.";
+  if (isQuietNow()) return "Customers are not messaged between 9 PM and 8 AM.";
   return null;
 }
 
@@ -111,24 +115,25 @@ export async function askCustomer(taskId, user, rawText, io) {
     action: "Customer asked", description: `Asked the customer on WhatsApp from the task "${t.title}"`,
     performed_by: user.id, performed_by_role: user.role,
   }).catch((e) => console.error("[ask customer] activity log failed:", e.message));
-  await showInChat(t, text, io).catch((e) => console.error("[ask customer] chat line failed:", e.message));
+  const asked = `📨 Asked about ${t.service_name || "the application"}${t.application_number ? ` (${t.application_number})` : ""}:\n${text}`;
+  await noteInChat(t.centre_id, t.phone, asked, io).catch((e) => console.error("[ask customer] chat line failed:", e.message));
 
   return { ok: true, asked: askedInfo(await loadTask(taskId, user)) };
 }
 
-/** A line in the customer's WhatsApp chat, if there is one, so whoever reads the reply knows what was asked. */
-async function showInChat(t, text, io) {
+/** A line in the customer's WhatsApp chat, if there is one, so whoever reads the reply knows what was sent. */
+export async function noteInChat(centreId, phone, message, io) {
   const { rows } = await pool.query(
     `SELECT id FROM chat_conversations
       WHERE channel = 'whatsapp' AND centre_id = $1 AND status <> 'deleted'
         AND RIGHT(regexp_replace(COALESCE(phone_number, ''), '\\D', '', 'g'), 10) = $2
       ORDER BY last_message_at DESC NULLS LAST LIMIT 1`,
-    [t.centre_id, String(t.phone).replace(/\D/g, "").slice(-10)]
+    [centreId, String(phone).replace(/\D/g, "").slice(-10)]
   );
   if (!rows.length) return;
   await sendMessage({
     conversation_id: rows[0].id, sender_id: null, sender_type: "system",
-    message: `📨 Asked about ${t.service_name || "the application"}${t.application_number ? ` (${t.application_number})` : ""}:\n${text}`,
+    message,
     message_type: "template", direction: "outgoing", io,
   });
 }

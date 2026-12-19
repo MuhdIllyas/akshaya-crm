@@ -1,3 +1,4 @@
+import { dateLabelSql } from "../../utils/bills.js";
 import express from 'express';
 import jwt from 'jsonwebtoken';
 import multer from 'multer';
@@ -901,6 +902,7 @@ router.get('/:serviceEntryId/summary', authenticateToken, async (req, res) => {
         st.priority,
         st.average_time,
         se.expiry_date,           -- FIXED: Lives in service_entries
+        ${dateLabelSql("s")} AS date_label,
         st.notes,
         COALESCE(st.updated_at, se.updated_at) as updated_at
       FROM service_entries se

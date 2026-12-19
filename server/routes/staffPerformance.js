@@ -428,6 +428,7 @@ router.get('/dashboard', async (req, res) => {
         AND se.expiry_date IS NOT NULL
         AND se.is_expiry_dismissed = FALSE
         AND se.expiry_date::date BETWEEN CURRENT_DATE AND CURRENT_DATE + 7
+        AND NOT EXISTS (SELECT 1 FROM services b WHERE b.id = se.category_id AND b.service_kind = 'bill') -- Bills & Renewals
     `;
     const deliveriesQuery = `
       SELECT
@@ -1710,6 +1711,7 @@ router.get('/workspace-init', async (req, res) => {
           AND se.expiry_date IS NOT NULL
           AND se.is_expiry_dismissed = FALSE
           AND se.expiry_date >= (NOW() AT TIME ZONE 'Asia/Kolkata')::date -- past expiries are no longer events
+          AND sv.service_kind IS DISTINCT FROM 'bill' -- followed in Bills & Renewals
           ${eventWindow('se.expiry_date', 2, 3)}
       `, [staffId, ...windowArgs]),
 

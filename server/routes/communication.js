@@ -3,6 +3,7 @@ import pool from '../db.js';
 import jwt from 'jsonwebtoken';
 import { whatsappWebhookUrl } from '../tenancy/links.js';
 import { featureEnabled } from '../tenancy/limits.js';
+import { deleteImage, imageType, imageUpload, opensPublicly, publicLink, saveImage } from '../utils/reminderImage.js';
 
 const router = express.Router();
 
@@ -50,7 +51,7 @@ router.get('/accounts', authenticateSuperadmin, async (req, res) => {
   try {
     // The developer API key is never sent back, only whether one is saved.
     const result = await pool.query(
-      `SELECT id, name, phone_number, is_active, channel_id, use_for_portal_otp,
+      `SELECT id, name, phone_number, is_active, channel_id, use_for_portal_otp, reminder_image,
               (api_key IS NOT NULL AND api_key <> '') AS has_api_key
          FROM communication_accounts ORDER BY id ASC`
     );
@@ -225,6 +226,29 @@ router.put('/accounts/:id/mappings', authenticateSuperadmin, async (req, res) =>
     res.status(500).json({ error: 'Failed to update mappings' });
   } finally {
     client.release();
+  }
+});
+
+// The picture at the top of the bill reminder sent from this account (multipart: image)
+router.put('/accounts/:id/reminder-image', authenticateSuperadmin, imageUpload, async (req, res) => {
+  const type = imageType(req.file?.buffer);
+  if (!type) return res.status(400).json({ error: 'Choose a JPG or PNG picture' });
+  let saved = null;
+  try {
+    const { rows } = await pool.query('SELECT reminder_image FROM communication_accounts WHERE id = $1', [req.params.id]);
+    if (!rows.length) return res.status(404).json({ error: 'Account not found' });
+    saved = await saveImage(req.file.buffer, type);
+    await pool.query('UPDATE communication_accounts SET reminder_image = $2 WHERE id = $1', [req.params.id, saved]);
+    await deleteImage(rows[0].reminder_image);
+    const opens = await opensPublicly(saved);
+    res.json({
+      reminder_image: saved,
+      warning: opens ? null : `Saved, but the picture doesn't open at ${publicLink(saved)}, so WhatsApp can't show it. Check PUBLIC_API_URL on the server.`,
+    });
+  } catch (err) {
+    if (saved) await deleteImage(saved);
+    console.error('Error saving the reminder picture:', err.message);
+    res.status(500).json({ error: 'Failed to save the picture' });
   }
 });
 

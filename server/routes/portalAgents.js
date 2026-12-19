@@ -7,7 +7,7 @@ import pool from "../db.js";
 import { scheduleForEachOrg } from "../tenancy/jobs.js";
 import { currentTenant } from "../tenancy/context.js";
 import { PORTALS, PORTAL_OPTIONS, portalNumber, numberOf, missingFor, isChecked, checkApplication, reportPortalStatus, runDuePortalChecks, runMissingFileNumberTasks, closeFileNumberTasks, runRecheckTasks, runMissingNumberTasks, closeMissingNumberTasks, lastState, numberWarning } from "../utils/portalAgents.js";
-import { followedSql, getAgentsStart, setAgentsStart } from "../utils/agentsStart.js";
+import { followedSql, PORTAL_SQL, getAgentsStart, setAgentsStart } from "../utils/agentsStart.js";
 import { ENTRY_MANAGERS } from "../utils/roles.js";
 import { checkRound, agentSummary, mySummary, sendWeeklySummary } from "../utils/portalRound.js";
 
@@ -69,7 +69,7 @@ async function applicationFor(req) {
     `SELECT st.id, st.application_number, st.portal_state,
             (st.portal_checked_at AT TIME ZONE current_setting('TimeZone')) AS portal_checked_at, (st.portal_ok_at AT TIME ZONE current_setting('TimeZone')) AS portal_ok_at,
             (st.portal_changed_at AT TIME ZONE current_setting('TimeZone')) AS portal_changed_at, (st.portal_next_check_at AT TIME ZONE current_setting('TimeZone')) AS portal_next_check_at,
-            st.portal_error, st.status_key, st.tracking_values, s.portal, sf.centre_id,
+            st.portal_error, st.status_key, st.tracking_values, ${PORTAL_SQL} AS portal, sf.centre_id,
             ${followedSql()} AS followed,
             sub.name AS subcategory_name
        FROM service_tracking st
@@ -105,7 +105,8 @@ router.post("/number-check", async (req, res) => {
     const sub = Number(req.body?.subcategoryId) || null;
     if (!Number.isInteger(service) || service <= 0) return res.json({ warning: null });
     const { rows } = await pool.query(
-      `SELECT s.portal, (SELECT name FROM subcategories WHERE id = $2 AND service_id = s.id) AS sub FROM services s WHERE s.id = $1`,
+      `SELECT NULLIF(COALESCE(t.portal, s.portal), 'none') AS portal, t.name AS sub
+         FROM services s LEFT JOIN subcategories t ON t.id = $2 AND t.service_id = s.id WHERE s.id = $1`,
       [service, sub]
     );
     res.json({ warning: rows[0]?.portal ? numberWarning(rows[0].portal, rows[0].sub, String(req.body?.number || "").slice(0, 60)) : null });
@@ -164,7 +165,7 @@ router.put("/start-date", async (req, res) => {
 router.put("/services/:id", async (req, res) => {
   if (!["admin", "superadmin"].includes(role(req))) return res.status(403).json({ error: "Only an admin can change this" });
   const portal = req.body?.portal ? String(req.body.portal) : null;
-  if (portal && !PORTALS[portal]) return res.status(400).json({ error: "Unknown portal" });
+  if (portal && !Object.hasOwn(PORTALS, portal)) return res.status(400).json({ error: "Unknown portal" });
   try {
     const { rows } = await pool.query(`UPDATE services SET portal = $2 WHERE id = $1 RETURNING id, name, portal`, [Number(req.params.id), portal]);
     if (!rows.length) return res.status(404).json({ error: "Service not found" });
@@ -177,6 +178,30 @@ router.put("/services/:id", async (req, res) => {
     res.json(rows[0]);
   } catch (err) {
     console.error("portal-agents service:", err);
+    res.status(500).json({ error: "Could not save" });
+  }
+});
+
+/** The same for one type: a portal of its own, "none" = not checked, null = as the service. */
+router.put("/services/:id/types/:typeId", async (req, res) => {
+  if (!["admin", "superadmin"].includes(role(req))) return res.status(403).json({ error: "Only an admin can change this" });
+  const portal = req.body?.portal ? String(req.body.portal) : null;
+  if (portal && portal !== "none" && !Object.hasOwn(PORTALS, portal)) return res.status(400).json({ error: "Unknown portal" });
+  try {
+    const { rows } = await pool.query(
+      `UPDATE subcategories t SET portal = $3 FROM services s
+        WHERE t.id = $2 AND t.service_id = $1 AND s.id = t.service_id RETURNING t.id, t.name, t.portal, s.name AS service`,
+      [Number(req.params.id) || 0, Number(req.params.typeId) || 0, portal]);
+    if (!rows.length) return res.status(404).json({ error: "Type not found" });
+    await pool.query(
+      `INSERT INTO audit_logs (action, performed_by, details, centre_id, created_at) VALUES ($1, $2, $3, $4, NOW())`,
+      ["Portal Check Updated", req.user.username || String(req.user.id),
+       `"${rows[0].service}", type "${rows[0].name}": ${!portal ? "same as the service" : portal === "none" ? "not checked on a portal" : `checked on ${PORTALS[portal].label}`}`,
+       req.user.centre_id || null]
+    );
+    res.json(rows[0]);
+  } catch (err) {
+    console.error("portal-agents type:", err);
     res.status(500).json({ error: "Could not save" });
   }
 });

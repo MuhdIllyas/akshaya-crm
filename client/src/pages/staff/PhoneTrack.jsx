@@ -413,7 +413,7 @@ export const PhoneTrackDetail = ({ id }) => {
         )}
         <Fact label="Tracking no.">TR-{entry.id}</Fact>
         <Fact label="Expected delivery">{day(entry.estimated_delivery) || "Not set"}</Fact>
-        {entry.expiry_date && <Fact label="Expires">{day(entry.expiry_date)}</Fact>}
+        {entry.expiry_date && <Fact label={!entry.date_label || entry.date_label === "Expiry" ? "Expires" : entry.date_label}>{day(entry.expiry_date)}</Fact>}
         <Fact label="Handled by">{entry.assigned_to_name || "Nobody yet"}</Fact>
         {entry.phone && <Fact label="Customer's phone">{entry.phone}</Fact>}
         <Fact label="Entered">{day(entry.created_at) || "Unknown"}</Fact>

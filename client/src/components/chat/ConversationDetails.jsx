@@ -541,7 +541,7 @@ const ConversationDetails = ({
                         {serviceDetails.average_time || "N/A"}
                       </span>
                     </KV>
-                    <KV label="Expiry">{formatShortDate(serviceDetails.expiry_date)}</KV>
+                    <KV label={serviceDetails.date_label || "Expiry"}>{formatShortDate(serviceDetails.expiry_date)}</KV>
                     <KV label="Updated">{formatShortDate(serviceDetails.updated_at)}</KV>
                   </div>
 
