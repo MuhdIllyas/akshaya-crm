@@ -11,7 +11,7 @@ import {
   accountsForPhone, canWorkBills, closeUnpaid, findTwin, getBill, listBills, loadBillService, lockOpen,
   normalizeBillSettings, phone10, recordBill, recordContact, recordNotOut, rekeyAccounts, rollBills, stopBill, undoAction, updateAccount,
 } from "../utils/bills.js";
-import { reminderPreview, sendReminder } from "../utils/billReminders.js";
+import { reminderState, sendReminder } from "../utils/billReminders.js";
 import { getFetched, refreshFetch, startFetch } from "../utils/billSites.js";
 
 const router = express.Router();
@@ -144,7 +144,7 @@ router.put("/accounts/:accountId", route(async (req, res) => {
 router.get("/:id", route(async (req, res) => {
   const bill = await getBill(id(req.params.id), centreOf(req));
   if (!bill) return res.status(404).json({ error: "That bill is no longer open" });
-  res.json({ ...bill, reminder: await reminderPreview(bill) });
+  res.json({ ...bill, reminder: await reminderState(bill) });
 }));
 
 // One action on an open period. The activity log names the service and customer, never the bill's details.

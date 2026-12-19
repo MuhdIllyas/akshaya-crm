@@ -3,7 +3,6 @@ import pool from '../db.js';
 import jwt from 'jsonwebtoken';
 import { whatsappWebhookUrl } from '../tenancy/links.js';
 import { featureEnabled } from '../tenancy/limits.js';
-import { TEMPLATE_WORDING } from '../utils/billReminders.js';
 import { deleteImage, imageType, imageUpload, opensPublicly, publicLink, saveImage } from '../utils/reminderImage.js';
 
 const router = express.Router();
@@ -252,8 +251,5 @@ router.put('/accounts/:id/reminder-image', authenticateSuperadmin, imageUpload, 
     res.status(500).json({ error: 'Failed to save the picture' });
   }
 });
-
-// The wording Sahayi expects of its bill reminder template, to copy when the template is created
-router.get('/bill-reminder-wording', authenticateSuperadmin, (req, res) => res.json(TEMPLATE_WORDING));
 
 export default router;
