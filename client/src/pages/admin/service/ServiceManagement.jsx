@@ -44,6 +44,9 @@ const formatCurrency = (amount) =>
     minimumFractionDigits: 0,
   }).format(amount || 0);
 
+// Services are shared by every centre, so only the superadmin deletes them (the server checks too)
+const canDelete = () => localStorage.getItem("role") === "superadmin";
+
 const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /* ---------------- small building blocks ---------------- */
@@ -791,14 +794,16 @@ const ServiceManagement = () => {
                       <button onClick={() => openEditModal(service)} className={iconBtn} title="Edit service" aria-label={`Edit ${service.name}`}>
                         <FiEdit2 className="h-4 w-4" />
                       </button>
-                      <button
-                        onClick={() => handleDeleteService(service)}
-                        className="rounded-md p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-navy-500"
-                        title="Delete service"
-                        aria-label={`Delete ${service.name}`}
-                      >
-                        <FiTrash2 className="h-4 w-4" />
-                      </button>
+                      {canDelete() && (
+                        <button
+                          onClick={() => handleDeleteService(service)}
+                          className="rounded-md p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-navy-500"
+                          title="Delete service"
+                          aria-label={`Delete ${service.name}`}
+                        >
+                          <FiTrash2 className="h-4 w-4" />
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -977,12 +982,14 @@ const ServiceManagement = () => {
                                                 >
                                                   <FiEdit2 className="h-3.5 w-3.5" /> Edit
                                                 </button>
-                                                <button
-                                                  onClick={() => handleDeleteSubcategory(service.id, subCat.id, subCat.name)}
-                                                  className="inline-flex items-center gap-1.5 rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-100"
-                                                >
-                                                  <FiTrash2 className="h-3.5 w-3.5" /> Delete
-                                                </button>
+                                                {canDelete() && (
+                                                  <button
+                                                    onClick={() => handleDeleteSubcategory(service.id, subCat.id, subCat.name)}
+                                                    className="inline-flex items-center gap-1.5 rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-100"
+                                                  >
+                                                    <FiTrash2 className="h-3.5 w-3.5" /> Delete
+                                                  </button>
+                                                )}
                                               </div>
                                             </div>
                                           </motion.div>

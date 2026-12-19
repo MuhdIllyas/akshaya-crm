@@ -134,7 +134,7 @@ export const updateService = async (id, serviceData) => {
   return await api.put(`/services/${id}`, serviceData);
 };
 
-// Delete a service (admin only)
+// Delete a service (superadmin only)
 export const deleteService = async (id) => {
   console.log('serviceService.js: Deleting service:', id);
   return await api.delete(`/services/${id}`);
@@ -146,7 +146,7 @@ export const addSubcategory = async (serviceId, subcategoryData) => {
   return await api.post(`/services/${serviceId}/subcategories`, subcategoryData);
 };
 
-// Delete a subcategory (admin only)
+// Delete a subcategory (superadmin only)
 export const deleteSubcategory = async (serviceId, subId) => {
   console.log('serviceService.js: Deleting subcategory:', { serviceId, subId });
   return await api.delete(`/services/${serviceId}/subcategories/${subId}`);

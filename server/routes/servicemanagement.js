@@ -145,6 +145,13 @@ const authenticateToken = (req, res, next) => {
   }
 };
 
+// Services and their types are shared by every centre: admins keep them current, and only the
+// superadmin removes one, as that removes it from all centres.
+const only = (roles, error) => (req, res, next) =>
+  roles.includes(req.user.role) ? next() : res.status(403).json({ error });
+const canEditServices = only(['admin', 'superadmin'], 'Only an admin can change services');
+const canDeleteServices = only(['superadmin'], 'Only the superadmin can delete this: every centre uses it');
+
 // ==========================================
 // CENTRAL COMMUNICATION ENGINE INTEGRATION
 // ==========================================
@@ -592,7 +599,7 @@ router.get('/workflow_services', authenticateToken, async (req, res) => {
 });
 
 // POST /api/servicemanagement/services
-router.post('/services', authenticateToken, async (req, res) => {
+router.post('/services', authenticateToken, canEditServices, async (req, res) => {
   const {
     name, description, wallet_id, website, status,
     department_charges, service_charges, requires_wallet,
@@ -700,7 +707,7 @@ router.post('/services', authenticateToken, async (req, res) => {
 });
 
 // PUT /api/servicemanagement/services/:id
-router.put('/services/:id', authenticateToken, async (req, res) => {
+router.put('/services/:id', authenticateToken, canEditServices, async (req, res) => {
   const { id } = req.params;
   const {
     name, description, wallet_id, website, status,
@@ -857,7 +864,7 @@ router.put('/services/:id', authenticateToken, async (req, res) => {
 });
 
 // DELETE /api/servicemanagement/services/:id
-router.delete('/services/:id', authenticateToken, async (req, res) => {
+router.delete('/services/:id', authenticateToken, canDeleteServices, async (req, res) => {
   const { id } = req.params;
   const client = await pool.connect();
   try {
@@ -890,7 +897,7 @@ router.delete('/services/:id', authenticateToken, async (req, res) => {
 });
 
 // POST /api/servicemanagement/services/:id/subcategories
-router.post('/services/:id/subcategories', authenticateToken, async (req, res) => {
+router.post('/services/:id/subcategories', authenticateToken, canEditServices, async (req, res) => {
   const { id } = req.params;
   const { name, department_charges, service_charges, requires_wallet, requiredDocuments } = req.body;
   const client = await pool.connect();
@@ -964,7 +971,7 @@ router.post('/services/:id/subcategories', authenticateToken, async (req, res) =
 });
 
 // DELETE /api/servicemanagement/services/:id/subcategories/:subId
-router.delete('/services/:id/subcategories/:subId', authenticateToken, async (req, res) => {
+router.delete('/services/:id/subcategories/:subId', authenticateToken, canDeleteServices, async (req, res) => {
   const { id, subId } = req.params;
   const client = await pool.connect();
   try {
@@ -998,7 +1005,7 @@ router.delete('/services/:id/subcategories/:subId', authenticateToken, async (re
 });
 
 // PUT /api/servicemanagement/services/:id/subcategories/:subId
-router.put('/services/:id/subcategories/:subId', authenticateToken, async (req, res) => {
+router.put('/services/:id/subcategories/:subId', authenticateToken, canEditServices, async (req, res) => {
   const { id, subId } = req.params;
   const { name, department_charges, service_charges, requires_wallet, requiredDocuments } = req.body;
   
