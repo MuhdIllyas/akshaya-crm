@@ -96,7 +96,7 @@ export function normalizeBillSettings(raw) {
 /* ---------- details ---------- */
 
 /** The details that tell two bills apart: not a mobile, nor a date of birth. */
-const identifying = (fields) => fields.filter((f) => !f.type);
+export const identifying = (fields) => fields.filter((f) => !f.type);
 
 /** Clean submitted details to the service's fields. Unknown keys are dropped. */
 export function cleanDetails(fields, values) {
@@ -173,7 +173,7 @@ const CYCLE = `c.id, c.account_id, c.prev_id, c.state, ${D("c.expected_on")} AS 
 export async function loadBillService(db, serviceId, subcategoryId = null) {
   const { rows } = await db.query(
     `SELECT s.id, s.name, s.service_kind, COALESCE(t.bill_settings, s.bill_settings) AS bill_settings,
-            CASE WHEN t.bill_settings IS NOT NULL THEN t.id END AS scope, CASE WHEN t.bill_settings IS NOT NULL THEN t.name END AS type_name
+            CASE WHEN t.bill_settings IS NOT NULL THEN t.id END AS scope, CASE WHEN t.bill_settings IS NOT NULL THEN t.name END AS type_name, t.name AS chosen_type
        FROM services s LEFT JOIN subcategories t ON t.id = $2 AND t.service_id = s.id WHERE s.id = $1`,
     [parseInt(serviceId, 10) || 0, parseInt(subcategoryId, 10) || null]);
   const s = rows[0];
