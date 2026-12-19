@@ -123,7 +123,9 @@ export default function BillFields({ service, subcategory, phone, value, onChang
   const details = billDetails(service, value, phone);
   // the customer's phone is asked for at the top of the form
   const missing = fields.filter((f) => !details[f.key]?.trim() && (f.type !== "phone" || value.own?.[f.key]));
-  const typing = !account || missing.length > 0 || open.details === account.id;
+  // by what is saved, not by what is typed: the boxes must not close on the first character
+  const unsaved = !!account && fields.some((f) => f.type !== "phone" && !account.details?.[f.key]?.trim());
+  const typing = !account || unsaved || open.details === account.id;
   const hasOthers = accounts.length > (account ? 1 : 0); // a name tells two bills apart
 
   const option = (choice, title, sub, onPick) => (
@@ -134,16 +136,21 @@ export default function BillFields({ service, subcategory, phone, value, onChang
     </label>
   );
 
+  const missingNote = (list) =>
+    !list.length ? ""
+    : due.type !== "after_bill" ? "Type what the customer has with them. The rest can be added later."
+    : `Without the ${inWords(list.map((f) => lowerFirst(f.label)), "and")}, this bill waits under Details missing.`;
+  // The longest this note gets. Its space is kept, so nothing below moves under the mouse while typing.
+  const longestNote = missingNote(fields.filter((f) => f.type !== "phone" || value.own?.[f.key]));
   const detailsNote = twin && !twin.samePhone
-    ? `This bill is already saved for ${twin.name} (phone ending ${twin.phoneEnd}). Saving moves it to the customer on this entry.`
-    : twin ? "This bill is already saved for this customer. The entry will be added to it."
-    : missing.length && due.type !== "after_bill" ? "Type what the customer has with them. The rest can be added later."
-    : missing.length ? `Without the ${inWords(missing.map((f) => lowerFirst(f.label)), "and")}, this bill waits under Details missing.`
-    : "";
+    ? `Already saved for ${twin.name} (phone ending ${twin.phoneEnd}). Saving moves it to this customer.`
+    : twin ? "Already saved for this customer. The entry will be added to it."
+    : missingNote(missing);
 
   const dateNote = !next ? ""
     : value.nextDue && value.nextDue !== next.date ? "Date changed by hand."
-    : next.from ? `Counted from the old end date, ${longDate(next.from)}, so no days are lost by paying early.` : "";
+    : next.from ? `Counted from the old end date, ${longDate(next.from)}.`
+    : due.type === "yearly" ? "The same day every year." : "Counted from today.";
   const link = "min-h-[44px] text-left text-sm font-medium text-navy-700 hover:underline";
 
   return (
@@ -213,7 +220,12 @@ export default function BillFields({ service, subcategory, phone, value, onChang
               )}
             </div>
           )}
-          {detailsNote && <p className="text-sm text-slate-600">{detailsNote}</p>}
+          {typing && (
+            <div className="grid min-h-10 text-sm text-slate-600 [&>p]:col-start-1 [&>p]:row-start-1">
+              <p aria-hidden="true" className="invisible">{longestNote}</p>
+              <p role="status">{detailsNote}</p>
+            </div>
+          )}
 
           {due.type === "period" && !ofType && (
             <div>
